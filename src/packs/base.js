@@ -80,7 +80,7 @@ export default {
     yojinbo: { name: '用心棒', type: 'card', cost: 2, reserve: true, tags: ['companion'], play: [{ sw: 2 }] },
     chizu: { name: '抜け道の地図', type: 'card', cost: 3, reserve: true, play: [{ bt: 1 }, { sk: 1 }] },
     seiten: { name: '黄金の聖典', type: 'card', cost: 7, reserve: true, vp: 6, play: [{ gd: 1 }] },
-    komori: { name: 'コウモリの群れ', type: 'monster', sw: 2, reserve: true, reward: [{ gd: 1 }] },
+    komori: { name: 'コウモリの群れ', type: 'monster', sw: 2, reserve: true, reward: [{ gd: 1 }, { cl: -1 }] },
 
     // ---- ダンジョンの山札 ----
     // 普通のカード

@@ -4,7 +4,8 @@ const LS_NET = 'ryukutsu.net';
 
 export function netConfig() {
   const c = { ...(window.RYU_CONFIG || {}) };
-  try { const o = JSON.parse(localStorage.getItem(LS_NET) || '{}'); if (o.meteredApp || o.turnUser) Object.assign(c, o); } catch {}
+  try { // 同じ github.io の『まちかど億万長者』で入れた設定があれば引き継ぐ
+    const o = JSON.parse(localStorage.getItem(LS_NET) || localStorage.getItem('okuman.net') || '{}'); if (o.meteredApp || o.turnUser) Object.assign(c, o); } catch {}
   return c;
 }
 export function saveNetConfig(o) { try { localStorage.setItem(LS_NET, JSON.stringify(o)); } catch {} }

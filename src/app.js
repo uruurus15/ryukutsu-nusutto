@@ -402,15 +402,42 @@ function hint(s, me, myTurn) {
   const n = app.reach.rooms.size;
   return `光っている部屋をクリックで移動${n ? '' : '（足が足りない）'}・光る札を買う／倒す・終わったら「手番終了」`;
 }
+const TOUCH = matchMedia('(hover: none)').matches;
+function confirmBox(html, yesLabel, yes) {
+  const m = modal(`<div class="cf">${html}</div><div class="pbtns"><button class="btn primary" id="cf-y">${yesLabel}</button><button class="btn" data-close>やめる</button></div>`);
+  $('#cf-y').onclick = () => { m.close(); yes(); };
+}
 function tryBuy(a, id) {
-  const s = app.view; if (!s || s.turn !== app.me || s.pend) return;
+  const s = app.view; if (!s) return;
+  const mine = s.turn === app.me && !s.pend && !s.over;
+  // タッチ端末: 1回目のタップは拡大表示、ボタンで確定
+  if (TOUCH) {
+    const c = E.card(s, id), verb = c.type === 'monster' ? '倒す' : c.type === 'device' ? '使う' : '買う';
+    const m = modal(`<div class="zoomcard">${cardHTML(s, id)}</div><div class="pbtns">${mine ? `<button class="btn primary" id="zb">${verb}</button>` : ''}<button class="btn" data-close>閉じる</button></div>`);
+    if (mine) $('#zb').onclick = () => { m.close(); act(a); };
+    return;
+  }
+  if (!mine) return;
   act(a);
 }
 function onRoomClick(rid) {
   const s = app.view; if (!s) return;
   if (s.pend?.kind === 'tele' && s.pend.pid === app.me) { if (s.pend.to.includes(rid)) act({ room: rid }); return; }
   const r = app.reach?.byRoom.get(rid);
-  if (r) act({ t: 'move', tunnel: r.tunnel });
+  if (r) {
+    const p = s.players[app.me], R = E.defs(s).rules;
+    const e = E.exits(s, p.room).find(x => x.i === r.tunnel);
+    const hurt = Math.max(0, (e.t.mon || 0) - s.ts.sw);
+    const room = E.room(s, rid);
+    const go = () => act({ t: 'move', tunnel: r.tunnel });
+    if (hurt) {
+      const ko = p.dmg + hurt >= R.health;
+      const deep = room?.deep || E.isDeep(s, p.room);
+      return confirmBox(`<p>この通路には牙（怪物）が${e.t.mon}匹。剣が${hurt}足りないので <b>${hurt}ダメージ</b> を受けます。</p>${ko ? `<p class="warn">体力が尽きて気絶します${deep ? '（深層なので0点！）' : ''}</p>` : ''}`, '進む', go);
+    }
+    if (room?.crystal && rid !== p.room) return confirmBox('<p>水晶洞に入ると、この手番はもう歩けません。</p>', '進む', go);
+    go();
+  }
   else if (s.turn === app.me && rid !== s.players[app.me].room) {
     const e = E.exits(s, s.players[app.me].room).find(x => x.to === rid);
     toast(e ? E.canMove(s, app.me, e).why || '移動できません' : 'となりの部屋ではありません');

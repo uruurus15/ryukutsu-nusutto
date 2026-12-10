@@ -62,7 +62,7 @@ for (let g = 0; g < N; g++) {
     const a = botAction(s, pid);
     const r = dispatch(s, pid, a);
     if (r.err) { bad(`g${g}: ${JSON.stringify(a)} → ${r.err}`); break; }
-    for (const e of s.fx) { if (e.k === 'dragon') stat.fires++; if (e.k === 'buy' || e.k === 'fight' || e.k === 'device') stat.seen.add(e.card); }
+    for (const e of s.fx) { if (e.k === 'dragon') { stat.fires++; stat.dhit = (stat.dhit || 0) + e.draws.filter(d => d >= 0).length; stat.ddraw = (stat.ddraw || 0) + e.draws.length; } if (e.k === 'dmg') stat.dmg = (stat.dmg || 0) + e.n; if (e.k === 'buy' || e.k === 'fight' || e.k === 'device') stat.seen.add(e.card); }
     steps++;
     if (steps % 50 === 0) invariants(s, 'g' + g);
   }
@@ -76,6 +76,7 @@ for (let g = 0; g < N; g++) {
 const avg = a => (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1);
 console.log(`試合 ${stat.rounds.length}/${N}  平均ラウンド ${avg(stat.rounds)} (最小${Math.min(...stat.rounds)} 最大${Math.max(...stat.rounds)})`);
 console.log(`脱出 ${(stat.escaped / stat.players * 100).toFixed(0)}%  深層で気絶 ${(stat.koDeep / stat.players * 100).toFixed(0)}%  浅層で気絶 ${(stat.koShallow / stat.players * 100).toFixed(0)}%  時間切れ終了 ${stat.timeUp}`);
+console.log(`竜ダメージ/人 ${(stat.dhit / stat.players).toFixed(2)}  総ダメージ/人 ${(stat.dmg / stat.players).toFixed(2)}  命中率 ${(stat.dhit / stat.ddraw * 100).toFixed(0)}%`);
 console.log(`1位の平均点 ${avg(stat.win)}  竜の襲撃/試合 ${(stat.fires / stat.rounds.length).toFixed(1)}`);
 if (EXTRA.length) { const ex = PACKS.filter(p => EXTRA.includes(p.id)).flatMap(p => Object.keys(p.cards)); console.log('拡張カードの登場:', ex.map(id => `${id}:${stat.seen.has(id) ? 'あり' : 'なし'}`).join(' ')); }
 console.log(fails ? `NG ${fails}件` : 'OK');
