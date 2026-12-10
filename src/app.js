@@ -222,7 +222,19 @@ function isBot(i) {
   return false;
 }
 function kickBot() {
-  if (app.mode === 'guest' || !app.s || app.s.over) return;
+  // ゲストの自動操作（__ryu.setAuto(true)。検証用・離席時用）: 受け取った状態から自分の手を決めて送る
+  if (app.mode === 'guest') {
+    clearTimeout(app.botTimer);
+    const v = app.view;
+    if (!app.auto || !v || v.over || actor(v) !== app.me || app.busy || app.queue.length) return;
+    app.botTimer = setTimeout(() => {
+      const w = app.view; if (!w || w.over || actor(w) !== app.me || app.busy) return;
+      const a = botAction(w, app.me); if (a) act(a);
+      app.botTimer = setTimeout(kickBot, 3000); // 応答が来なければ再試行
+    }, 450 / FX.speed);
+    return;
+  }
+  if (!app.s || app.s.over) return;
   clearTimeout(app.botTimer);
   const who = actor(app.s);
   const seat = app.lobby.seats[who];
