@@ -1,0 +1,148 @@
+# イラスト一括生成（Qwen-Image ローカル）。既にあるものはスキップ。
+# 使い方: C:\Users\hamuh\ComfyUI\.venv\Scripts\python.exe tools/gen_art.py [name ...]
+import json, subprocess, sys, pathlib, shutil
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+RAW = ROOT / 'assets' / 'raw'
+RAW.mkdir(parents=True, exist_ok=True)
+PY = r'C:\Users\hamuh\ComfyUI\.venv\Scripts\python.exe'
+SCRIPT = r'C:\Users\hamuh\.claude\skills\qwen-image\scripts\qwen_image.py'
+
+STYLE = ('Fantasy storybook game card illustration, painterly digital painting with clean shapes and strong silhouette, '
+         'warm torchlight against deep teal and purple cave shadows, slightly whimsical and adventurous, high detail, '
+         'no text, no letters, no numbers, no frame, no border, no watermark.')
+CUT = ('A single isolated object centered in the frame with generous margin, on a perfectly plain flat pure white background, '
+       'no shadow on the background, no ground. ')
+
+SPECS = []
+def add(name, prompt, aspect='1:1', w=None, h=None):
+    SPECS.append((name, prompt, aspect, w, h))
+
+CARDS = {
+    # 最初のデッキ
+    'shinobi': 'a hooded young thief tiptoeing silently along a dark stone corridor, finger on lips',
+    'nukiashi': 'close-up of soft leather boots stepping lightly over a sleeping rat on cave stones',
+    'gachan': 'a clumsy thief tripping and dropping a pile of metal pots and pans with a loud crash, startled expression',
+    'tanto': 'an old worn short dagger with a wrapped leather hilt lying on a mossy stone',
+    # 常設
+    'yojinbo': 'a burly bodyguard mercenary with a big axe and a scar, grinning confidently, torchlight',
+    'chizu': 'an old parchment map with secret passages unrolled on a wooden table, a candle and compass',
+    'seiten': 'an ornate golden holy book glowing with light on a stone pedestal',
+    'komori': 'a swarm of small purple bats with glowing eyes flying out of a dark cave',
+    # 山札
+    'mihari': 'two sleepy dungeon guards changing shifts at a torch-lit gate, one yawning, a thief sneaking past behind',
+    'nageknife': 'three throwing knives flying through the air leaving silver streaks in a dark cave',
+    'kemuri': 'a smoke bomb bursting into thick grey-purple smoke, a thief vanishing inside it',
+    'uwasa': 'a small hidden tunnel opening behind a loose brick wall, faint light beyond',
+    'suzu': 'a fine cloak with many tiny golden bells sewn on, hanging on a hook',
+    'tebukuro': 'a pair of black thief gloves holding sparkling gold coins',
+    'tate': 'a round shield made of shimmering red dragon scales',
+    'nioi': 'a curious thief sniffing the air as golden sparkles of treasure drift from a dark passage',
+    'kagewatari': 'a thief stepping into a shadow on the wall and emerging from another shadow, magical dark wisps',
+    'nanatsu': 'a thief tool roll laid open with lockpicks, rope, hook, small saw, chalk and lantern',
+    'sokonuke': 'a small but brave halfling warrior shouting and charging with a sword raised high',
+    'yomigaeri': 'a thief tossing an old useless trinket into a deep dark chasm with determination',
+    'shinkai': 'ghostly blue whispers swirling up from a bottomless chasm deep underground',
+    'kusari': 'a kusarigama sickle and chain weapon spinning in motion',
+    'oneten': 'a thief diving into a huge overflowing pile of gold coins with joy',
+    'hayagake': 'a pair of magical winged running boots with motion lines',
+    'shinmai': 'a careful thief testing the floor with a long pole before stepping, pressure plate trap visible',
+    'ookami': 'a signal fire with tall column of smoke rising up through a cave chimney',
+    'kagi': 'a large iron ring full of many old keys of different shapes',
+    'chizushi': 'a boastful mapmaker with a big feathered hat pointing at a huge map, exaggerating',
+    'kaji': 'a young blacksmith apprentice hammering a glowing sword on an anvil, sparks flying',
+    'ginyu': 'a cheerful bard playing a lute and singing in a cave, music notes glowing',
+    'neko': 'a sly black cat carrying a gold coin in its mouth, sneaking',
+    'kishi': 'a down-on-his-luck knight in dented armor with a chipped greatsword, determined face',
+    'yakushi': 'a kind traveling herbalist with a basket of glowing herbs and potion bottles',
+    'kogyoku': 'a large brilliant cut red ruby glowing on dark velvet',
+    'suigyoku': 'a large brilliant emerald glowing green on dark velvet',
+    'hoshi': 'a fallen star fragment, a radiant crystal shard emitting starlight',
+    'kohaku': 'a polished amber stone with a tiny ancient insect inside, warm glow',
+    'nezumi': 'a big fat cave rat with red eyes and sharp teeth, menacing but slightly comical',
+    'hone': 'a skeleton sentry with a rusty spear and shield guarding a door',
+    'kumo': 'a giant venomous purple spider with glowing green fangs on its web',
+    'ogre': 'a huge ogre cook with an apron and a giant cleaver stirring a cauldron',
+    'tokage': 'a basilisk lizard with glowing petrifying eyes, stone statues behind it',
+    'mimic': 'a treasure chest mimic monster with sharp teeth and a long tongue',
+    'yurei': 'a lost pale blue ghost floating sadly with a little lantern',
+    'goblin': 'a gang of three mischievous goblin thieves with sacks and daggers',
+    'saidan': 'a forgotten mossy stone altar glowing with soft healing green light',
+    'kakushi': 'a secret revolving bookshelf door half open in a stone wall',
+    'lever': 'a big rusty lever next to a rope bridge over a chasm',
+    'tsubo': 'an ornate greedy-looking ceramic pot overflowing with coins, with a grinning face painted on it',
+    'shrine': 'a small stone shrine with paper charms that wards off dragons, calm blue glow',
+    # 見本拡張
+    'korinoya': 'an arrow made of blue ice flying and leaving frost crystals',
+    'yukiotoko': 'a cute but grumpy baby yeti with white fur throwing a snowball',
+    'hyoketsu': 'an hourglass filled with frozen blue sand covered in frost',
+    'shirokitsune': 'a white fox spirit with glowing blue eyes guiding the way through an icy cave',
+}
+for k, d in CARDS.items():
+    add('c_' + k, d.capitalize() + '. ' + STYLE)
+
+TOK = {
+    't_potion': 'a small round glass potion bottle with glowing red liquid and a cork',
+    't_potion2': 'a large ornate glass potion flask with glowing red liquid',
+    't_coin2': 'a small leather pouch with a few gold coins spilling out',
+    't_coin5': 'a clay pot full of gold coins',
+    't_egg': 'a speckled dragon egg, dark green with golden spots',
+    't_hush': 'a small paper packet of sparkling silver powder',
+    't_focus': 'a stick of incense with purple swirling smoke',
+    't_focus2': 'an ornate golden incense burner with glowing blue smoke',
+    't_boots': 'a single white feather glowing with wind swirls',
+    't_chalice': 'a silver chalice with a crescent moon emblem, glowing softly',
+    't_key': 'an ornate golden skeleton key',
+    't_bag': 'a big leather adventurer backpack with straps',
+    't_crown': 'a golden crown with dragon motifs and red gems',
+    'art_5': 'a small golden idol statue of a cat',
+    'art_10': 'an ancient jeweled dagger in a golden sheath',
+    'art_15': 'a crystal skull with glowing blue eyes',
+    'art_20': 'a golden harp with gemstones',
+    'art_25': 'a royal scepter with a large glowing orb',
+    'art_30': 'a magnificent dragon heart gem, huge glowing red crystal in gold setting',
+    'p0': 'a cute chibi thief figure board game pawn painted red, hooded, standing',
+    'p1': 'a cute chibi thief figure board game pawn painted blue, hooded, standing',
+    'p2': 'a cute chibi thief figure board game pawn painted green, hooded, standing',
+    'p3': 'a cute chibi thief figure board game pawn painted yellow, hooded, standing',
+    'dragon': 'a huge fearsome red dragon flying with wings spread and mouth open breathing, full body side view',
+}
+for k, d in TOK.items():
+    add(k, CUT + d + '. Fantasy game icon, painterly, clean silhouette, no text, no letters.')
+
+add('title', 'Wide key visual for a fantasy deck-building board game: a group of four small hooded thieves sneaking through a vast cave '
+    'full of glittering treasure piles and ancient artifacts, a giant red dragon sleeping curled on a mountain of gold in the background, '
+    'one eye slightly open, torchlight and crystal glow, dramatic and fun. ' + STYLE, '16:9')
+add('board', 'Top-down view of a huge underground dungeon cave system seen from above like an old adventure map: rough dark stone, '
+    'glowing crystal clusters, underground streams, scattered bones and coins, deeper areas toward the bottom becoming darker red with lava glow, '
+    'the top edge shows grass and daylight of the surface. Low contrast and soft so game pieces can be placed on top, no rooms drawn, no paths, '
+    'no text. Painterly fantasy map texture.', None, 800, 1120)
+
+
+def run(name, prompt, aspect, w, h):
+    out = RAW / f'{name}.png'
+    if out.exists():
+        return
+    pf = RAW / f'_{name}.txt'
+    pf.write_text(prompt, encoding='utf-8')
+    args = [PY, SCRIPT, '--prompt-file', str(pf), '--out', str(RAW / '_tmp'), '--name', name]
+    if w: args += ['--width', str(w), '--height', str(h)]
+    else: args += ['--aspect', aspect]
+    r = subprocess.run(args, capture_output=True, text=True, encoding='utf-8')
+    pf.unlink(missing_ok=True)
+    try:
+        j = json.loads(r.stdout.strip().splitlines()[-1])
+    except Exception:
+        print('FAIL', name, r.stdout[-300:], r.stderr[-300:], flush=True); return
+    if not j.get('ok'):
+        print('FAIL', name, j, flush=True); return
+    shutil.move(j['images'][0]['path'], out)
+    print('ok', name, j['images'][0].get('seconds'), flush=True)
+
+
+if __name__ == '__main__':
+    only = set(sys.argv[1:])
+    for n, p, a, w, h in SPECS:
+        if only and n not in only: continue
+        run(n, p, a, w, h)
+    print('done', flush=True)

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>竜窟のぬすっと</title>
+<meta name="description" content="友だちと最大4人で遊べる、デッキ構築ダンジョン探索ボードゲーム">
+<link rel="icon" href="assets/img/t_egg.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&family=Dela+Gothic+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=2026.12.10a">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="config.js?v=2026.12.10a"></script>
+</head>
+<body>
+<div id="app">
+  <section id="scr-title" class="screen active">
+    <div class="title-bg"></div>
+    <div class="title-box">
+      <h1 class="logo"><span class="logo-sub">竜を起こさず、秘宝を盗め</span>竜窟の<br>ぬすっと</h1>
+      <label class="fld">なまえ <input id="in-name" maxlength="8" placeholder="なまえ"></label>
+      <div class="title-btns">
+        <button class="btn big primary" id="btn-solo">ひとりで遊ぶ<small>CPUと対戦</small></button>
+        <button class="btn big" id="btn-host">部屋をつくる<small>友だちを招待（2〜4人）</small></button>
+        <div class="join-row"><input id="in-code" maxlength="5" placeholder="部屋コード" autocomplete="off"><button class="btn" id="btn-join">部屋に入る</button></div>
+        <button class="btn small ghost" id="btn-resume" hidden>前回の続きから（ホスト）</button>
+        <button class="btn small ghost" id="btn-rules">あそびかた</button>
+      </div>
+    </div>
+    <div class="title-foot"><span id="ver"></span> ・ 通信はP2P（WebRTC） ・ <a href="#" id="lnk-net">通信の設定</a> ・ ジャンルに着想を得たオリジナル作品</div>
+  </section>
+
+  <section id="scr-lobby" class="screen">
+    <div class="lobby">
+      <h2>ロビー</h2>
+      <div id="lobby-code"></div>
+      <div id="lobby-status" class="small"></div>
+      <div id="seats"></div>
+      <div class="lrow"><label>地図 <select id="lobby-map"></select></label></div>
+      <div class="lrow"><div class="lh">拡張パック</div><div id="lobby-packs"></div></div>
+      <div class="pbtns"><button class="btn big primary" id="btn-start">はじめる</button><button class="btn ghost" id="btn-leave">タイトルへ</button></div>
+    </div>
+  </section>
+
+  <section id="scr-game" class="screen">
+    <header class="top">
+      <div id="turninfo"></div>
+      <div id="rage"></div>
+      <div id="bag"></div>
+      <div id="clank"></div>
+      <div id="countdown"></div>
+      <div class="tbtns"><button class="btn small" id="btn-fast" title="演出を速く">⏩</button><button class="btn small" id="btn-sound">🔊</button><button class="btn small" id="btn-log">記録</button><button class="btn small" id="btn-help">？</button></div>
+    </header>
+    <main class="gm">
+      <div id="board"></div>
+      <div class="side">
+        <div class="sec-h">ダンジョンの列 <small id="deckn"></small></div>
+        <div id="row"></div>
+        <div class="sec-h">いつでも <small>常設</small></div>
+        <div class="resmk"><div id="reserve"></div><div id="market"></div></div>
+        <div id="players"></div>
+      </div>
+    </main>
+    <footer class="me">
+      <div id="res"></div>
+      <div class="handwrap"><div id="hint"></div><div id="hand"></div></div>
+      <div class="playwrap"><div id="playedlbl" class="small"></div><div id="played"></div></div>
+      <div class="mebtns"><div id="secrets"></div><button class="btn small" id="btn-deck">デッキを見る</button><button class="btn" id="btn-all">全部出す</button><button class="btn big" id="btn-end">手番終了</button></div>
+    </footer>
+    <div id="pend" hidden></div>
+    <div id="logwrap"><div id="log"></div></div>
+    <div id="chat"><div id="chatlog"></div><input id="chatin" maxlength="60" placeholder="チャット（Enterで送信）"></div>
+  </section>
+</div>
+<canvas id="fxcanvas"></canvas>
+<div id="fx"></div>
+<div id="toast"></div>
+<div id="modal" hidden><div id="modal-box" class="modal-box"></div></div>
+<script type="importmap">{"imports":{"./src/app.js":"./src/app.js?v=2026.12.10a","./src/audio.js":"./src/audio.js?v=2026.12.10a","./src/bot.js":"./src/bot.js?v=2026.12.10a","./src/engine.js":"./src/engine.js?v=2026.12.10a","./src/fx.js":"./src/fx.js?v=2026.12.10a","./src/net.js":"./src/net.js?v=2026.12.10a","./src/packs/base.js":"./src/packs/base.js?v=2026.12.10a","./src/packs/frost.js":"./src/packs/frost.js?v=2026.12.10a","./src/packs/index.js":"./src/packs/index.js?v=2026.12.10a","./src/text.js":"./src/text.js?v=2026.12.10a","./src/version.js":"./src/version.js?v=2026.12.10a","./src/view.js":"./src/view.js?v=2026.12.10a"}}</script>
+<script type="module" src="src/app.js?v=2026.12.10a"></script>
+</body>
+</html>

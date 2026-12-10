@@ -1,0 +1,172 @@
+// CPU。dispatch に渡す行動を1つ返す。
+import { defs, card, exits, canMove, moveCost, capacity, adjacent, isDeep, supply, room } from './engine.js';
+
+export function cardValue(s, id, p) {
+  const c = card(s, id);
+  if (!c) return 0;
+  let v = 0;
+  const walk = ops => {
+    for (const o of ops || []) {
+      v += (o.sk || 0) * 1 + (o.sw || 0) * 0.8 + (o.bt || 0) * 1.3 + (o.gd || 0) * 0.9 + (o.draw || 0) * 1.4 + (o.heal || 0) * (p.dmg > 3 ? 1.5 : 0.6);
+      v -= (o.cl || 0) * 0.45;
+      if (o.tele) v += 1.5;
+      if (o.trash) v += 0.6;
+      if (o.choose) v += 1.6;
+      if (o.then) { const b = v; walk(o.then); v = b + (v - b) * 0.55; }
+    }
+  };
+  walk(c.play);
+  v += (c.vp || 0) * 0.55;
+  return v;
+}
+
+// 最短経路（足の数＋怪物の重み）
+function plan(s, pid) {
+  const p = s.players[pid], M = defs(s).map;
+  const dist = new Map([[p.room, 0]]), prev = new Map();
+  const q = [p.room];
+  const weight = e => moveCost(e.t) + (e.t.mon || 0) * (p.dmg >= 5 ? 2.5 : 0.9);
+  while (q.length) {
+    q.sort((a, b) => dist.get(a) - dist.get(b));
+    const u = q.shift();
+    if (u === 0) continue;
+    for (const e of exits(s, u)) {
+      if (e.t.lock && !p.items.key) continue;
+      if (e.to === 0 && !p.artifacts.length) continue;
+      const d = dist.get(u) + weight(e) + (room(s, e.to)?.crystal ? 0.5 : 0);
+      if (!dist.has(e.to) || d < dist.get(e.to)) { dist.set(e.to, d); prev.set(e.to, { from: u, e }); q.push(e.to); }
+    }
+  }
+  return { dist, prev };
+}
+function firstStep(pl, target, start) {
+  let cur = target, step = null;
+  while (cur !== start) { const pv = pl.prev.get(cur); if (!pv) return null; step = pv.e; cur = pv.from; }
+  return step;
+}
+
+function chooseTarget(s, pid) {
+  const p = s.players[pid], R = defs(s).rules;
+  const pl = plan(s, pid);
+  const hp = R.health - p.dmg;
+  const danger = (R.rageTrack[s.rage] + (s.countdown ? 2 : 0)) * (p.clank + p.bag + 1) / (s.dragon + 4 + s.players.reduce((a, q) => a + q.bag + q.clank, 0));
+  const wantOut = p.artifacts.length && (p.artifacts.length >= capacity(p) || hp <= 4 || s.countdown || s.round > 14 || Math.max(...p.artifacts) >= 20);
+  if (wantOut) return { target: 0, pl };
+  let best = null, bv = -1e9;
+  for (const [rid, d] of pl.dist) {
+    if (rid === 0) continue;
+    const st = s.rooms[rid];
+    let v = 0;
+    if (st.artifact && p.artifacts.length < capacity(p)) {
+      const deep = isDeep(s, rid);
+      v += st.artifact * (hp >= 6 || !deep ? 1 : 0.4) + (p.artifacts.length ? -Math.max(...p.artifacts) * 0.8 : 0);
+    }
+    if (st.secrets.length && !p.took[rid]) v += 3;
+    if (room(s, rid).market && p.gold >= R.marketPrice) v += 6;
+    if (v <= 0) continue;
+    const sc = v - d * 2.2;
+    if (sc > bv) { bv = sc; best = rid; }
+  }
+  if (best == null) return { target: p.artifacts.length ? 0 : null, pl };
+  return { target: best, pl };
+}
+
+export function botAction(s, pid) {
+  const p = s.players[pid], D = defs(s), R = D.rules, ts = s.ts;
+  const pd = s.pend;
+  if (pd && pd.pid === pid) {
+    switch (pd.kind) {
+      case 'choose': {
+        let bi = 0, bv = -1;
+        pd.opts.forEach((o, i) => { const v = o.reduce((a, x) => a + (x.sk || 0) + (x.sw || 0) * (ts.sw < 3 ? 1 : 0.5) + (x.bt || 0) * 1.3 - (x.cl || 0) * 0.5, 0); if (v > bv) { bv = v; bi = i; } });
+        return { i: bi };
+      }
+      case 'tele': {
+        const { target, pl } = chooseTarget(s, pid);
+        let best = pd.to[0], bd = 1e9;
+        for (const r of pd.to) { const d = target == null ? 0 : distFrom(s, pid, r, target); if (d < bd) { bd = d; best = r; } }
+        return { room: best };
+      }
+      case 'trash': {
+        let i = p.hand.findIndex(c => c === 'gachan');
+        if (i >= 0) return { zone: 'hand', i };
+        i = p.discard.findIndex(c => c === 'gachan');
+        if (i >= 0) return { zone: 'discard', i };
+        i = p.discard.findIndex(c => c === 'shinobi');
+        if (i >= 0) return { zone: 'discard', i };
+        return { skip: true };
+      }
+      case 'artifact': {
+        const hp = R.health - p.dmg;
+        return { take: pd.v >= 10 || hp >= 4 || s.round > 6 || true };
+      }
+    }
+  }
+  if (s.turn !== pid) return null;
+  if (p.hand.length) return { t: 'play', i: 0 };
+  // 取っておいた秘密を使う
+  for (const id of p.secrets) {
+    if (id === 'hush' && p.clank >= 2) return { t: 'secret', id };
+    if (id === 'focus' || id === 'focus2') return { t: 'secret', id };
+    if (id === 'boots') return { t: 'secret', id };
+  }
+  // 市場
+  if (room(s, p.room)?.market && p.gold >= R.marketPrice) {
+    if (!p.items.bag && s.market.bag > 0 && p.artifacts.length >= 1 && !s.countdown) return { t: 'market', item: 'bag' };
+    if (s.market.crown > 0) return { t: 'market', item: 'crown' };
+    if (!p.items.key && s.market.key > 0) return { t: 'market', item: 'key' };
+  }
+  // 移動（足を先に使い切る）
+  const { target, pl } = chooseTarget(s, pid);
+  if (target != null && target !== p.room) {
+    const e = firstStep(pl, target, p.room);
+    if (e && canMove(s, pid, e).ok) {
+      const hurt = Math.max(0, (e.t.mon || 0) - ts.sw);
+      if (!(hurt && R.health - p.dmg <= hurt + 1)) return { t: 'move', tunnel: e.i };
+    }
+  }
+  // 怪物退治
+  let bm = null, bmv = 0;
+  s.row.forEach((id, i) => { if (!id) return; const c = card(s, id); if (c.type === 'monster' && ts.sw >= c.sw) { const v = c.sw + 1; if (v > bmv) { bmv = v; bm = { t: 'buy', row: i }; } } });
+  if (bm) return bm;
+  // 購入
+  let best = null, bv = 0.8;
+  s.row.forEach((id, i) => {
+    if (!id) return; const c = card(s, id);
+    if (c.type === 'monster' || ts.sk < c.cost) return;
+    let v = c.type === 'device' ? deviceValue(s, pid, c) : cardValue(s, id, p) + c.cost * 0.25;
+    if (v > bv) { bv = v; best = { t: 'buy', row: i }; }
+  });
+  for (const [id, n] of Object.entries(s.reserve)) {
+    if (!(n > 0)) continue; const c = card(s, id);
+    if (c.type === 'monster') { if (ts.sw >= c.sw && !best) return { t: 'buy', res: id }; continue; }
+    if (ts.sk < c.cost) continue;
+    const v = cardValue(s, id, p) + c.cost * 0.2 - 0.3;
+    if (v > bv) { bv = v; best = { t: 'buy', res: id }; }
+  }
+  if (best) return best;
+  // 余った剣で常設の怪物
+  const mon = Object.keys(s.reserve).find(id => card(s, id).type === 'monster');
+  if (mon && ts.sw >= card(s, mon).sw) return { t: 'buy', res: mon };
+  return { t: 'end' };
+}
+function deviceValue(s, pid, c) {
+  const p = s.players[pid];
+  let v = 0;
+  for (const o of c.reward || []) {
+    if (o.heal) v += Math.min(o.heal, p.dmg) * 2;
+    if (o.cl) v += Math.min(-o.cl, p.clank) * 0.8;
+    if (o.gd) v += o.gd * 0.9;
+    if (o.rage) v += 1.5;
+    if (o.tele) v += 1;
+    if (o.draw) v += 1.2;
+  }
+  return v;
+}
+function distFrom(s, pid, from, target) {
+  const p = s.players[pid];
+  const save = p.room; p.room = from;
+  const pl = plan(s, pid);
+  p.room = save;
+  return pl.dist.get(target) ?? 1e9;
+}

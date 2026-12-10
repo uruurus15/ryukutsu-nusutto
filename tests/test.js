@@ -1,0 +1,82 @@
+// node tests/test.js [試合数] [人数] [パック,...]
+import { newGame, dispatch, defs, supply, card, maskFor } from '../src/engine.js';
+import { botAction } from '../src/bot.js';
+import { PACKS } from '../src/packs/index.js';
+
+const N = +(process.argv[2] || 40);
+const NP = process.argv[3] ? [+process.argv[3]] : [2, 3, 4];
+const EXTRA = (process.argv[4] || '').split(',').filter(Boolean);
+let fails = 0;
+const bad = (m) => { fails++; if (fails < 15) console.log('NG', m); };
+
+// ---- データの検査 ----
+const ops = ['sk', 'sw', 'bt', 'cl', 'gd', 'draw', 'heal', 'tele', 'trash', 'choose', 'if', 'then', 'else', 'allCl', 'rage', 'dmg'];
+const conds = ['companion', 'artifact', 'deep', 'gem', 'key'];
+function checkOps(where, list) {
+  for (const o of list || []) {
+    for (const k of Object.keys(o)) if (!ops.includes(k)) bad(`${where}: 不明な効果 ${k}`);
+    if (o.if && !conds.includes(o.if)) bad(`${where}: 不明な条件 ${o.if}`);
+    if (o.then) checkOps(where, o.then); if (o.else) checkOps(where, o.else);
+    if (o.choose) o.choose.forEach(x => checkOps(where, x));
+  }
+}
+for (const pk of PACKS) {
+  for (const [id, c] of Object.entries(pk.cards || {})) {
+    if (!['card', 'monster', 'device'].includes(c.type)) bad(`${id}: type`);
+    if (c.type === 'monster' && !(c.sw > 0)) bad(`${id}: sw`);
+    if (c.type !== 'monster' && c.cost == null) bad(`${id}: cost`);
+    checkOps(id, c.play); checkOps(id, c.reward); checkOps(id, c.arrive);
+  }
+  for (const m of pk.maps || []) {
+    const ids = new Set(m.rooms.map(r => r.id));
+    for (const t of m.tunnels) if (!ids.has(t.a) || !ids.has(t.b)) bad(`${m.id}: 通路 ${t.a}-${t.b}`);
+    // 全部屋に入口から行けて、入口に戻れる（鍵あり想定）
+    const adj = new Map(), radj = new Map();
+    for (const t of m.tunnels) { (adj.get(t.a) || adj.set(t.a, []).get(t.a)).push(t.b); (radj.get(t.b) || radj.set(t.b, []).get(t.b)).push(t.a); if (!t.oneway) { (adj.get(t.b) || adj.set(t.b, []).get(t.b)).push(t.a); (radj.get(t.a) || radj.set(t.a, []).get(t.a)).push(t.b); } }
+    const reach = (g) => { const seen = new Set([m.start]), q = [m.start]; while (q.length) { const u = q.pop(); for (const v of g.get(u) || []) if (!seen.has(v)) { seen.add(v); q.push(v); } } return seen; };
+    const f = reach(adj), b = reach(radj);
+    for (const r of m.rooms) { if (!f.has(r.id)) bad(`${m.id}: 部屋${r.id}に行けない`); if (!b.has(r.id)) bad(`${m.id}: 部屋${r.id}から戻れない`); }
+  }
+}
+
+// ---- 自動対戦 ----
+const stat = { rounds: [], escaped: 0, koDeep: 0, koShallow: 0, players: 0, timeUp: 0, win: [], top: [], fires: 0, seen: new Set() };
+function invariants(s, tag) {
+  const D = defs(s), R = D.rules;
+  s.players.forEach((p, i) => {
+    if (supply(s, p) < 0) bad(`${tag}: P${i} キューブが負`);
+    if (p.dmg > R.health) bad(`${tag}: P${i} dmg>health`);
+    const nCards = p.deck.length + p.hand.length + p.discard.length + p.play.length + p.trashed.length;
+    if (nCards < 10) bad(`${tag}: P${i} カード消失 ${nCards}`);
+  });
+  const rowN = s.row.filter(Boolean).length;
+  if (s.dragon < 0) bad(`${tag}: dragon<0`);
+  const m = maskFor(s, 0); if (m.players[1]?.hand.length) bad('mask');
+}
+for (let g = 0; g < N; g++) {
+  const np = NP[g % NP.length];
+  const s = newGame({ players: Array.from({ length: np }, (_, i) => ({ name: 'CPU' + i, cpu: true })), packs: EXTRA, seed: 1000 + g });
+  let steps = 0;
+  while (!s.over && steps < 20000) {
+    const pid = s.pend ? s.pend.pid : s.turn;
+    const a = botAction(s, pid);
+    const r = dispatch(s, pid, a);
+    if (r.err) { bad(`g${g}: ${JSON.stringify(a)} → ${r.err}`); break; }
+    for (const e of s.fx) { if (e.k === 'dragon') stat.fires++; if (e.k === 'buy' || e.k === 'fight' || e.k === 'device') stat.seen.add(e.card); }
+    steps++;
+    if (steps % 50 === 0) invariants(s, 'g' + g);
+  }
+  if (!s.over) { bad(`g${g}: 終わらない round=${s.round}`); continue; }
+  stat.rounds.push(s.round);
+  stat.players += np;
+  s.players.forEach(p => { if (p.status === 'escaped') stat.escaped++; else if (p.deep) stat.koDeep++; else stat.koShallow++; });
+  if (s.countdown?.step >= defs(s).rules.countdown.length) stat.timeUp++;
+  stat.win.push(s.result.scores[s.result.rank[0]].total);
+}
+const avg = a => (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1);
+console.log(`試合 ${stat.rounds.length}/${N}  平均ラウンド ${avg(stat.rounds)} (最小${Math.min(...stat.rounds)} 最大${Math.max(...stat.rounds)})`);
+console.log(`脱出 ${(stat.escaped / stat.players * 100).toFixed(0)}%  深層で気絶 ${(stat.koDeep / stat.players * 100).toFixed(0)}%  浅層で気絶 ${(stat.koShallow / stat.players * 100).toFixed(0)}%  時間切れ終了 ${stat.timeUp}`);
+console.log(`1位の平均点 ${avg(stat.win)}  竜の襲撃/試合 ${(stat.fires / stat.rounds.length).toFixed(1)}`);
+if (EXTRA.length) { const ex = PACKS.filter(p => EXTRA.includes(p.id)).flatMap(p => Object.keys(p.cards)); console.log('拡張カードの登場:', ex.map(id => `${id}:${stat.seen.has(id) ? 'あり' : 'なし'}`).join(' ')); }
+console.log(fails ? `NG ${fails}件` : 'OK');
+process.exit(fails ? 1 : 0);

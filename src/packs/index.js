@@ -1,0 +1,40 @@
+// パックの登録所。拡張パックはここに import を1行足すだけで遊べる。
+import base from './base.js';
+import frost from './frost.js';
+
+export const PACKS = [base, frost];
+export const PACK_BY_ID = Object.fromEntries(PACKS.map(p => [p.id, p]));
+
+// 選んだパックを1つにまとめる（後のパックが前のパックを上書き）
+export function compose(packIds, mapId) {
+  const ids = ['base', ...packIds.filter(x => x !== 'base')];
+  const out = { cards: {}, rules: {}, reserve: [], market: [], secrets: { small: [], big: [] }, starter: null, maps: {}, deck: [] };
+  for (const id of ids) {
+    const p = PACK_BY_ID[id];
+    if (!p) continue;
+    Object.assign(out.rules, p.rules || {});
+    for (const [cid, c] of Object.entries(p.cards || {})) out.cards[cid] = { id: cid, pack: id, ...c };
+    if (p.starter) out.starter = p.starter;
+    if (p.reserve) out.reserve = p.reserve;
+    if (p.market) out.market = p.market;
+    for (const k of ['small', 'big']) if (p.secrets?.[k]) out.secrets[k] = mergeById(out.secrets[k], p.secrets[k]);
+    for (const m of p.maps || []) out.maps[m.id] = { pack: id, ...m };
+    for (const cid of p.removeCards || []) delete out.cards[cid];
+  }
+  const map = out.maps[mapId] || Object.values(out.maps)[0];
+  Object.assign(out.rules, map.rules || {});
+  out.map = map;
+  for (const c of Object.values(out.cards)) if (!c.starter && !c.reserve) for (let i = 0; i < (c.count || 1); i++) out.deck.push(c.id);
+  return out;
+}
+function mergeById(a, b) {
+  const m = new Map(a.map(x => [x.id, x]));
+  for (const x of b) m.set(x.id, x);
+  return [...m.values()];
+}
+export function allMaps(packIds = []) {
+  const ids = ['base', ...packIds.filter(x => x !== 'base')];
+  const r = [];
+  for (const id of ids) for (const m of PACK_BY_ID[id]?.maps || []) r.push({ id: m.id, name: m.name, pack: id });
+  return r;
+}

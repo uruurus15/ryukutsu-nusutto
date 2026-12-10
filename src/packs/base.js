@@ -1,0 +1,191 @@
+// 基本パック「竜窟のぬすっと」
+// ジャンル(デッキ構築ダンジョン探索)に着想を得たオリジナル設計。カード・マップ・数値はすべて自作。
+//
+// 効果の書き方（DSL）: 配列の各要素を順に実行する
+//   {sk:n} 技 / {sw:n} 剣 / {bt:n} 足 / {cl:n} 物音(マイナスで消す) / {gd:n} 金貨 / {draw:n} 引く
+//   {heal:n} 回復 / {tele:1} 隣の部屋へ瞬間移動 / {trash:1} 手札か捨て札から1枚除外(任意)
+//   {choose:[[...],[...]]} どちらか選ぶ / {if:'条件', then:[...], else:[...]}
+//   {allCl:n} 全員に物音（登場時） / {rage:n} 竜の怒り / {dmg:n} 自分にダメージ
+//   条件: 'companion'(ほかの仲間が場にある) 'artifact'(秘宝を持っている) 'deep'(深層にいる)
+//         'gem'(ほかの宝石が場にある) 'key'(合鍵を持っている)
+// 種類: card(デッキに入る) / monster(剣で倒す→reward) / device(技で使う→reward、デッキに入らない)
+// fire:true は竜の紋章（場に出たとき竜が襲ってくる）。tags: companion / gem / weapon
+// arrive: 列に出たときの効果（全員対象は allCl など）
+
+export default {
+  id: 'base',
+  name: '基本パック',
+  desc: 'はじまりの竜窟。最初に遊ぶ標準セット。',
+
+  rules: {
+    handSize: 5,
+    health: 9,               // 体力（ダメージキューブがこの数で気絶）
+    cubesPerPlayer: 30,      // 各自のキューブ総数（物音＋ダメージで使う）
+    dragonCubes: 22,         // 袋に最初から入っている竜の黒玉
+    rageTrack: [2, 2, 3, 3, 4, 4, 5, 5], // 竜の怒り（襲撃時に引く数）
+    rageStart: { 1: 1, 2: 1, 3: 0, 4: 0 }, // 人数ごとの初期位置
+    rowSize: 6,
+    marketPrice: 6,
+    escapeBonus: 20,         // 秘宝を持って脱出したボーナス
+    countdown: [1, 2, 3, null], // 脱出者が出た後: 各段で追加の玉数、null で終了
+    goldVp: 1,               // 金貨1枚=1点
+    secretPerRoomPerPlayer: 1,
+  },
+
+  // 最初のデッキ（各自）
+  starter: [
+    ['shinobi', 5], ['nukiashi', 2], ['gachan', 2], ['tanto', 1],
+  ],
+
+  // いつでも買える／戦える常設
+  reserve: [
+    { card: 'yojinbo', count: 12 },
+    { card: 'chizu', count: 12 },
+    { card: 'seiten', count: 10 },
+    { card: 'komori', count: 99 },
+  ],
+
+  market: [
+    { id: 'key', name: '合鍵', count: 2, desc: '鍵のかかった通路を通れる' },
+    { id: 'bag', name: '大きな袋', count: 2, desc: '秘宝をもう1つ持てる' },
+    { id: 'crown', name: '竜王の冠', count: 3, vp: [9, 8, 7], desc: '買った順に 9/8/7 点' },
+  ],
+
+  // 秘密トークン（部屋に伏せて置く）
+  secrets: {
+    small: [
+      { id: 'potion', name: '癒しの小瓶', count: 4, use: [{ heal: 1 }] },
+      { id: 'coin2', name: '金貨袋', count: 4, use: [{ gd: 2 }] },
+      { id: 'egg', name: '竜の卵', count: 3, vp: 3, rage: 1 },
+      { id: 'hush', name: '静寂の粉', count: 3, use: [{ cl: -2 }], keep: true },
+      { id: 'focus', name: '集中の香', count: 3, use: [{ sk: 2 }], keep: true },
+      { id: 'boots', name: '風の羽根', count: 3, use: [{ bt: 1 }], keep: true },
+    ],
+    big: [
+      { id: 'potion2', name: '癒しの大瓶', count: 2, use: [{ heal: 2 }] },
+      { id: 'coin5', name: '金貨の壺', count: 3, use: [{ gd: 5 }] },
+      { id: 'chalice', name: '月の杯', count: 3, vp: 5 },
+      { id: 'focus2', name: '賢者の香', count: 2, use: [{ sk: 4 }], keep: true },
+    ],
+  },
+
+  cards: {
+    // ---- 最初のデッキ ----
+    shinobi: { name: '忍び足', type: 'card', cost: 0, starter: true, play: [{ sk: 1 }] },
+    nukiashi: { name: '抜き足', type: 'card', cost: 0, starter: true, play: [{ bt: 1 }] },
+    gachan: { name: 'ガチャン！', type: 'card', cost: 0, starter: true, play: [{ sk: 1 }, { cl: 2 }] },
+    tanto: { name: '古びた短刀', type: 'card', cost: 0, starter: true, tags: ['weapon'], play: [{ sw: 1 }] },
+
+    // ---- 常設 ----
+    yojinbo: { name: '用心棒', type: 'card', cost: 2, reserve: true, tags: ['companion'], play: [{ sw: 2 }] },
+    chizu: { name: '抜け道の地図', type: 'card', cost: 3, reserve: true, play: [{ bt: 1 }, { sk: 1 }] },
+    seiten: { name: '黄金の聖典', type: 'card', cost: 7, reserve: true, vp: 6, play: [{ gd: 1 }] },
+    komori: { name: 'コウモリの群れ', type: 'monster', sw: 2, reserve: true, reward: [{ gd: 1 }] },
+
+    // ---- ダンジョンの山札 ----
+    // 普通のカード
+    mihari: { name: '見張りの交代', type: 'card', cost: 3, count: 3, play: [{ sk: 2 }] },
+    nageknife: { name: '投げナイフ', type: 'card', cost: 3, count: 3, tags: ['weapon'], play: [{ sw: 2 }, { cl: 1 }] },
+    kemuri: { name: '煙玉', type: 'card', cost: 4, count: 2, play: [{ bt: 1 }, { cl: -2 }] },
+    uwasa: { name: '抜け穴の噂', type: 'card', cost: 3, count: 3, play: [{ bt: 1 }, { draw: 1 }] },
+    suzu: { name: '鈴つきの外套', type: 'card', cost: 2, count: 3, play: [{ sk: 2 }, { cl: 2 }] },
+    tebukuro: { name: '盗賊の手袋', type: 'card', cost: 4, count: 2, play: [{ sk: 1 }, { gd: 2 }] },
+    tate: { name: '竜鱗の盾', type: 'card', cost: 5, count: 1, fire: true, tags: ['weapon'], play: [{ sw: 1 }, { heal: 1 }] },
+    nioi: { name: '宝の匂い', type: 'card', cost: 3, count: 2, play: [{ if: 'artifact', then: [{ sk: 3 }], else: [{ sk: 1 }, { bt: 1 }] }] },
+    kagewatari: { name: '影渡り', type: 'card', cost: 6, count: 1, play: [{ tele: 1 }, { sk: 1 }] },
+    nanatsu: { name: '七つ道具', type: 'card', cost: 4, count: 2, play: [{ choose: [[{ sk: 2 }], [{ sw: 2 }], [{ bt: 1 }, { cl: -1 }]] }] },
+    sokonuke: { name: '底抜けの勇気', type: 'card', cost: 5, count: 2, fire: true, tags: ['weapon'], play: [{ sw: 3 }, { cl: 2 }] },
+    yomigaeri: { name: '捨て身の覚悟', type: 'card', cost: 2, count: 2, play: [{ sk: 1 }, { trash: 1 }] },
+    shinkai: { name: '深層の囁き', type: 'card', cost: 4, count: 2, play: [{ sk: 1 }, { if: 'deep', then: [{ sk: 2 }, { bt: 1 }] }] },
+    kusari: { name: '鎖鎌', type: 'card', cost: 4, count: 2, tags: ['weapon'], play: [{ sw: 2 }, { bt: 1 }] },
+    oneten: { name: '一攫千金', type: 'card', cost: 6, count: 1, fire: true, play: [{ gd: 3 }, { draw: 1 }, { cl: 1 }] },
+    hayagake: { name: '早駆けの靴', type: 'card', cost: 5, count: 2, play: [{ bt: 2 }] },
+    shinmai: { name: '慎重な一歩', type: 'card', cost: 3, count: 2, play: [{ sk: 1 }, { cl: -2 }] },
+    ookami: { name: '狼煙', type: 'card', cost: 3, count: 1, fire: true, arrive: [{ allCl: 1 }], play: [{ sk: 3 }, { cl: 1 }] },
+    kagi: { name: '盗っ人の鍵束', type: 'card', cost: 4, count: 1, play: [{ sk: 1 }, { if: 'key', then: [{ gd: 2 }], else: [{ bt: 1 }] }] },
+    // 仲間
+    chizushi: { name: 'ほら吹き地図師', type: 'card', cost: 4, count: 2, tags: ['companion'], play: [{ bt: 1 }, { sk: 1 }, { if: 'companion', then: [{ draw: 1 }] }] },
+    kaji: { name: '鍛冶屋の見習い', type: 'card', cost: 4, count: 2, tags: ['companion'], play: [{ sw: 2 }, { if: 'companion', then: [{ sk: 1 }] }] },
+    ginyu: { name: '吟遊詩人', type: 'card', cost: 5, count: 2, tags: ['companion'], play: [{ sk: 2 }, { cl: 1 }, { if: 'companion', then: [{ sk: 2 }] }] },
+    neko: { name: '盗み猫', type: 'card', cost: 3, count: 2, tags: ['companion'], play: [{ gd: 1 }, { cl: -1 }] },
+    kishi: { name: '落ちぶれ騎士', type: 'card', cost: 6, count: 1, fire: true, tags: ['companion', 'weapon'], play: [{ sw: 3 }, { sk: 1 }] },
+    yakushi: { name: '旅の薬師', type: 'card', cost: 5, count: 1, tags: ['companion'], play: [{ heal: 1 }, { sk: 1 }, { draw: 1 }] },
+    // 宝石（得点）
+    kogyoku: { name: '紅玉', type: 'card', cost: 5, count: 2, fire: true, tags: ['gem'], vp: 3, play: [{ sk: 1 }] },
+    suigyoku: { name: '翠玉', type: 'card', cost: 6, count: 2, tags: ['gem'], vp: 4, play: [{ sk: 1 }, { if: 'gem', then: [{ sk: 1 }] }] },
+    hoshi: { name: '星のかけら', type: 'card', cost: 8, count: 1, fire: true, tags: ['gem'], vp: 7, play: [{ sk: 2 }] },
+    kohaku: { name: '琥珀の虫入り', type: 'card', cost: 3, count: 2, tags: ['gem'], vp: 2, play: [{ cl: 1 }] },
+
+    // 怪物（剣で倒す）
+    nezumi: { name: '洞窟ネズミ', type: 'monster', sw: 1, count: 3, reward: [{ gd: 1 }] },
+    hone: { name: '骨の番兵', type: 'monster', sw: 3, count: 2, reward: [{ gd: 2 }, { sk: 1 }] },
+    kumo: { name: '毒グモ', type: 'monster', sw: 2, count: 2, arrive: [{ allCl: 1 }], reward: [{ draw: 1 }] },
+    ogre: { name: 'オーガの料理番', type: 'monster', sw: 5, count: 1, fire: true, reward: [{ gd: 5 }] },
+    tokage: { name: '石化トカゲ', type: 'monster', sw: 4, count: 1, fire: true, reward: [{ gd: 3 }, { heal: 1 }] },
+    mimic: { name: '宝箱もどき', type: 'monster', sw: 4, count: 1, reward: [{ gd: 4 }] },
+    yurei: { name: '迷い幽霊', type: 'monster', sw: 2, count: 2, fire: true, reward: [{ cl: -2 }, { sk: 1 }] },
+    goblin: { name: '小鬼の盗賊団', type: 'monster', sw: 3, count: 2, reward: [{ gd: 2 }, { bt: 1 }] },
+
+    // 仕掛け（技で使う）
+    saidan: { name: '忘れられた祭壇', type: 'device', cost: 4, count: 1, reward: [{ heal: 2 }] },
+    kakushi: { name: '隠し扉', type: 'device', cost: 3, count: 2, reward: [{ tele: 1 }] },
+    lever: { name: '吊り橋のレバー', type: 'device', cost: 2, count: 1, reward: [{ cl: -3 }] },
+    tsubo: { name: '欲張りの壺', type: 'device', cost: 5, count: 1, fire: true, reward: [{ gd: 4 }, { cl: 1 }] },
+    shrine: { name: '竜除けの祠', type: 'device', cost: 6, count: 1, reward: [{ rage: -1 }, { draw: 1 }] },
+  },
+
+  maps: [
+    {
+      id: 'ryukutsu',
+      name: '竜窟（標準）',
+      w: 1000, h: 1400,
+      depthY: 745,           // この y より下が深層（描画用）
+      exit: { x: 500, y: 40 }, // 地上の出口
+      start: 1,
+      rooms: [
+        // id, x, y, 種類
+        { id: 1, x: 500, y: 150, name: '入口の広間', entrance: true },
+        { id: 2, x: 290, y: 240, secret: 'small' },
+        { id: 3, x: 710, y: 240 },
+        { id: 4, x: 130, y: 370, market: true, name: '地下の闇市' },
+        { id: 5, x: 410, y: 370, secret: 'small' },
+        { id: 6, x: 610, y: 380 },
+        { id: 7, x: 870, y: 360, artifact: 5 },
+        { id: 8, x: 260, y: 520, crystal: true },
+        { id: 9, x: 500, y: 540, market: true, name: '鼠の商会' },
+        { id: 10, x: 760, y: 510, secret: 'small' },
+        { id: 11, x: 90, y: 640, artifact: 10 },
+        { id: 12, x: 350, y: 670 },
+        { id: 13, x: 640, y: 670, secret: 'small' },
+        { id: 14, x: 910, y: 650, artifact: 10 },
+        // ---- 深層 ----
+        { id: 15, x: 190, y: 830, deep: true, secret: 'small' },
+        { id: 16, x: 480, y: 830, deep: true, crystal: true, artifact: 15 },
+        { id: 17, x: 780, y: 830, deep: true, secret: 'big' },
+        { id: 18, x: 80, y: 980, deep: true, artifact: 20 },
+        { id: 19, x: 330, y: 990, deep: true, secret: 'big' },
+        { id: 20, x: 620, y: 990, deep: true, secret: 'small' },
+        { id: 21, x: 910, y: 980, deep: true, artifact: 20 },
+        { id: 22, x: 200, y: 1130, deep: true, crystal: true },
+        { id: 23, x: 470, y: 1150, deep: true, artifact: 25 },
+        { id: 24, x: 760, y: 1130, deep: true, secret: 'big' },
+        { id: 25, x: 340, y: 1290, deep: true, artifact: 30 },
+        { id: 26, x: 640, y: 1290, deep: true, artifact: 25 },
+        { id: 27, x: 910, y: 1270, deep: true, secret: 'small' },
+      ],
+      // a,b: 部屋 / foot: 追加の足 / mon: 怪物の数（剣で払うか1つにつき1ダメージ） / lock: 合鍵が必要 / oneway: a→b のみ
+      tunnels: [
+        { a: 1, b: 2 }, { a: 1, b: 3 },
+        { a: 2, b: 4, mon: 1 }, { a: 2, b: 5 }, { a: 3, b: 6 }, { a: 3, b: 7, foot: 1 },
+        { a: 4, b: 8 }, { a: 5, b: 8 }, { a: 5, b: 9 }, { a: 6, b: 9 }, { a: 6, b: 10 }, { a: 7, b: 10, mon: 1 },
+        { a: 4, b: 11, lock: true }, { a: 8, b: 12 }, { a: 9, b: 12 }, { a: 9, b: 13 }, { a: 10, b: 13 }, { a: 10, b: 14, mon: 2 },
+        { a: 11, b: 12, oneway: true }, { a: 7, b: 14, foot: 2 },
+        { a: 12, b: 15 }, { a: 12, b: 16, mon: 1 }, { a: 13, b: 16 }, { a: 13, b: 17, foot: 1 }, { a: 14, b: 17 },
+        { a: 15, b: 18, lock: true }, { a: 15, b: 19 }, { a: 16, b: 19 }, { a: 16, b: 20 }, { a: 17, b: 20, mon: 1 }, { a: 17, b: 21 },
+        { a: 18, b: 22 }, { a: 19, b: 22 }, { a: 19, b: 23, mon: 1, foot: 1 }, { a: 20, b: 23 }, { a: 20, b: 24 }, { a: 21, b: 24, lock: true },
+        { a: 22, b: 25, mon: 2 }, { a: 23, b: 25 }, { a: 23, b: 26 }, { a: 24, b: 26, foot: 1 }, { a: 24, b: 27 }, { a: 21, b: 27, mon: 1 },
+        { a: 26, b: 20, oneway: true },
+      ],
+    },
+  ],
+};
