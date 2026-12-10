@@ -90,7 +90,7 @@ TOK = {
     't_hush': 'a small paper packet of sparkling silver powder',
     't_focus': 'a stick of incense with purple swirling smoke',
     't_focus2': 'an ornate golden incense burner with glowing blue smoke',
-    't_boots': 'a single white feather glowing with wind swirls',
+    't_boots': 'a single bright turquoise and green feather with swirling green wind magic around it',
     't_chalice': 'a silver chalice with a crescent moon emblem, glowing softly',
     't_key': 'an ornate golden skeleton key',
     't_bag': 'a big leather adventurer backpack with straps',
