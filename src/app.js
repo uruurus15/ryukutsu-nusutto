@@ -518,14 +518,14 @@ function renderPend(s) {
     el.innerHTML = `${src}<div class="pq">除外するカードを1枚選ぶ（デッキから永久に取り除く）</div>
       <div class="tr">${p.hand.map((id, i) => `<div class="pickc" data-z="hand" data-i="${i}">${cardHTML(s, id)}<small>手札</small></div>`).join('')}${p.discard.map((id, i) => `<div class="pickc" data-z="discard" data-i="${i}">${cardHTML(s, id)}<small>捨て札</small></div>`).join('')}</div>
       <div class="pbtns"><button class="btn" id="pskip">除外しない</button></div>`;
-    $$('.pick', el).forEach(b => b.onclick = () => act({ zone: b.dataset.z, i: +b.dataset.i }));
+    $$('.pickc', el).forEach(b => b.onclick = () => act({ zone: b.dataset.z, i: +b.dataset.i }));
     $('#pskip').onclick = () => act({ skip: true });
   } else if (pd.kind === 'discardDraw') {
     const p = s.players[app.me];
     el.innerHTML = `${src}<div class="pq">捨てる手札を1枚選ぶ（捨てたら${pd.n}枚引く）</div>
       <div class="tr">${p.hand.map((id, i) => `<div class="pickc" data-i="${i}">${cardHTML(s, id)}</div>`).join('')}</div>
       <div class="pbtns"><button class="btn" id="pskip">捨てない</button></div>`;
-    $$('.pick', el).forEach(b => b.onclick = () => act({ i: +b.dataset.i }));
+    $$('.pickc', el).forEach(b => b.onclick = () => act({ i: +b.dataset.i }));
     $('#pskip').onclick = () => act({ skip: true });
   } else if (pd.kind === 'replaceRow') {
     el.innerHTML = `${src}<div class="pq">入れ替える列の札をクリック</div><div class="pbtns"><button class="btn" id="pskip">入れ替えない</button></div>`;
