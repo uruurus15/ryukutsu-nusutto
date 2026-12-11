@@ -34,13 +34,13 @@ export default {
 
   // 最初のデッキ（各自）
   starter: [
-    ['shinobi', 6], ['nukiashi', 1], ['gachan', 2], ['tanto', 1],
+    ['shinobi', 6], ['nukiashi', 2], ['gachan', 2],
   ],
 
   // いつでも買える／戦える常設
   reserve: [
     { card: 'yojinbo', count: 12 },
-    { card: 'chizu', count: 12 },
+    { card: 'chizu', count: 6 },
     { card: 'seiten', count: 10 },
     { card: 'komori', count: 99 },
   ],
@@ -74,11 +74,10 @@ export default {
     shinobi: { name: '忍び足', type: 'card', cost: 0, starter: true, play: [{ sk: 1 }] },
     nukiashi: { name: '抜き足', type: 'card', cost: 0, starter: true, play: [{ bt: 1 }] },
     gachan: { name: 'ガチャン！', type: 'card', cost: 0, starter: true, play: [{ sk: 1 }, { cl: 4 }] },
-    tanto: { name: '古びた短刀', type: 'card', cost: 0, starter: true, tags: ['weapon'], play: [{ sw: 1 }] },
 
     // ---- 常設 ----
     yojinbo: { name: '用心棒', type: 'card', cost: 2, reserve: true, tags: ['companion'], play: [{ sw: 2 }] },
-    chizu: { name: '抜け道の地図', type: 'card', cost: 3, reserve: true, play: [{ bt: 1 }, { sk: 1 }] },
+    chizu: { name: '抜け道の地図', type: 'card', cost: 3, reserve: true, play: [{ bt: 2 }] },
     seiten: { name: '黄金の聖典', type: 'card', cost: 7, reserve: true, vp: 6, play: [{ gd: 1 }] },
     komori: { name: 'コウモリの群れ', type: 'monster', sw: 2, reserve: true, reward: [{ gd: 1 }, { cl: -1 }] },
 
@@ -93,13 +92,13 @@ export default {
     tate: { name: '竜鱗の盾', type: 'card', cost: 5, count: 1, fire: true, tags: ['weapon'], play: [{ sw: 1 }, { heal: 1 }] },
     nioi: { name: '宝の匂い', type: 'card', cost: 3, count: 2, play: [{ if: 'artifact', then: [{ sk: 3 }], else: [{ sk: 1 }, { bt: 1 }] }] },
     kagewatari: { name: '影渡り', type: 'card', cost: 6, count: 1, play: [{ tele: 1 }, { sk: 1 }] },
-    nanatsu: { name: '七つ道具', type: 'card', cost: 4, count: 2, play: [{ choose: [[{ sk: 2 }], [{ sw: 2 }], [{ bt: 1 }, { cl: -1 }]] }] },
+    nanatsu: { name: '七つ道具', type: 'card', cost: 4, count: 2, play: [{ choose: [[{ sk: 2 }], [{ sw: 2 }], [{ bt: 2 }]] }] },
     sokonuke: { name: '底抜けの勇気', type: 'card', cost: 5, count: 2, fire: true, tags: ['weapon'], play: [{ sw: 3 }, { cl: 4 }] },
     yomigaeri: { name: '捨て身の覚悟', type: 'card', cost: 2, count: 2, play: [{ sk: 1 }, { trash: 1 }] },
     shinkai: { name: '深層の囁き', type: 'card', cost: 4, count: 2, play: [{ sk: 1 }, { if: 'deep', then: [{ sk: 2 }, { bt: 1 }] }] },
     kusari: { name: '鎖鎌', type: 'card', cost: 4, count: 2, tags: ['weapon'], play: [{ sw: 2 }, { bt: 1 }] },
     oneten: { name: '一攫千金', type: 'card', cost: 6, count: 1, fire: true, play: [{ gd: 3 }, { draw: 1 }, { cl: 2 }] },
-    hayagake: { name: '早駆けの靴', type: 'card', cost: 5, count: 2, play: [{ bt: 2 }] },
+    hayagake: { name: '早駆けの靴', type: 'card', cost: 5, count: 2, play: [{ bt: 3 }] },
     shinmai: { name: '慎重な一歩', type: 'card', cost: 3, count: 2, play: [{ sk: 1 }, { cl: -2 }] },
     ookami: { name: '狼煙', type: 'card', cost: 3, count: 1, fire: true, arrive: [{ allCl: 2 }], play: [{ sk: 3 }, { cl: 2 }] },
     kagi: { name: '盗っ人の鍵束', type: 'card', cost: 4, count: 1, play: [{ sk: 1 }, { if: 'key', then: [{ gd: 2 }], else: [{ bt: 1 }] }] },

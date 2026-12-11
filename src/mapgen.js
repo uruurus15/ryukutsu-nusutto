@@ -17,11 +17,12 @@ export const TARGET = {
   deepSwords: [0, 2],       // 一番近い深層の秘宝へ、足が最小の道で出会う牙の数（最小）
   monTotal: [11, 15],        // 地図全体の牙の合計
   footTotal: [8, 11],       // 地図全体の「足+」の合計
-  deepTrip: [15, 19.5],     // 深層の秘宝までの往復の足（平均）
-  deepTripMon: [0, 1.0],    // その往復で出会う牙（平均）。多いと深層で倒れやすい
+  deepTrip: [15, 20],     // 深層の秘宝までの往復の足（平均）
+  deepTripMon: [0, 1.3],    // その往復で出会う牙（平均）。多いと深層で倒れやすい
   marketDetour: [0, 1.5],   // 深層の秘宝へ向かう途中で市場に寄る回り道の足（平均、近い方の市場）
   minDist: 125,             // 部屋どうしの最小の間隔（以上）。狭いと通路の印が重なる
   drops: 1,                 // 2段以上落ちる一方通行の数（以上）
+  gap30: 2,                 // 30点の秘宝は15点より足いくつ以上遠いか
   gap40: 2,                 // 40点の秘宝は30点より足いくつ以上遠いか
   locks: 1,                 // 錠の通路の数（以上）
   lockSave: 2,              // どの錠も、使えば秘宝か出口までの道が足いくつ以上短くなるか
@@ -139,6 +140,7 @@ export function analyze(m) {
     artAtDeepTop: (() => { const ids = new Set(m.rooms.filter(r => r.deep).map(r => r.id)); const top = new Set();
       for (const t of m.tunnels) { if (ids.has(t.a) !== ids.has(t.b)) top.add(ids.has(t.a) ? t.a : t.b); }
       return m.rooms.filter(r => top.has(r.id) && r.artifact).length; })(),
+    gap30: (() => { const a = m.rooms.find(x => x.artifact === 30), b = m.rooms.find(x => x.artifact === 15); return a && b ? (fwdK.get(a.id)?.[0] ?? 99) - (fwdK.get(b.id)?.[0] ?? 99) : null; })(),
     gap40: (() => { const a = m.rooms.find(x => x.artifact === 40), b = m.rooms.find(x => x.artifact === 30); return a && b ? (fwdK.get(a.id)?.[0] ?? 99) - (fwdK.get(b.id)?.[0] ?? 99) : null; })(),
     lockSave: Math.min(...m.tunnels.filter(t => t.lock).map(t => lockSaving(m, t)), 99),
     lockExtra: m.tunnels.filter(t => t.lock && (t.foot || t.mon)).length,
@@ -162,6 +164,7 @@ export function problems(a) {
   if (a.deadBottom) out.push(`deadBottom=${a.deadBottom}`);
   if (a.special40 != null && a.special40 < 1) out.push('special40=0');
   if (a.artAtDeepTop) out.push(`artAtDeepTop=${a.artAtDeepTop}`);
+  if (a.gap30 != null && a.gap30 < TARGET.gap30) out.push(`gap30=${a.gap30}`);
   if (a.gap40 != null && a.gap40 < TARGET.gap40) out.push(`gap40=${a.gap40}`);
   if (a.locks < TARGET.locks) out.push(`locks=${a.locks}`);
   if (a.lockSave < TARGET.lockSave) out.push(`lockSave=${a.lockSave}`);
@@ -310,7 +313,16 @@ export function attempt(R) {
   };
   // 秘宝は深層の2段目から下（深層に入って1歩は歩かないと取れない）。40点以外は40点より足2以上近い部屋に
   const d40 = dist.get(r40.id)[0];
-  if (!place(deepRooms.filter(r => !r.market && r !== r40 && rowOf(r) >= 6 && dist.get(r.id)[0] <= d40 - 2), DEEP_ART.filter(v => v !== 40))) return null;
+  // 点が高いほど深い段に置く: 15 は深層2段目、20 は2〜3段目、25 は3〜4段目、30 は4〜5段目（40 は最下段）
+  const TIER = { 15: [6, 6], 20: [6, 7], 25: [7, 8], 30: [8, 9] };
+  const artCand = r => !r.market && !r.artifact && r !== r40 && dist.get(r.id)[0] <= d40 - 2;
+  for (const v of [30, 25, 25, 20, 20, 15]) {
+    const [lo, hi] = TIER[v];
+    const cs = R.shuffle(deepRooms.filter(r => artCand(r) && rowOf(r) >= lo && rowOf(r) <= hi));
+    const r = cs.find(r => ![...adj.get(r.id)].some(id => rooms[id - 1].artifact)) || cs[0];
+    if (!r) return null;
+    r.artifact = v;
+  }
   // 錠: 上層1・深層1を目安に。使うと秘宝か出口までの道が足2以上短くなる通路だけ（足+・牙は付けない）
   for (const zone of [t2 => level(t2) < DEPTH_Y && level(t2) > 300, t2 => level(t2) > DEPTH_Y]) {
     for (const t2 of R.shuffle(tunnels.filter(x => plain(x) && zone(x)))) {

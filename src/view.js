@@ -1,6 +1,6 @@
 // 盤面（SVG）とカードの描画
 import { defs, card, exits, canMove, moveCost, secretDef } from './engine.js';
-import { cardText, TYPE_NAME, TAG_NAME, IC } from './text.js';
+import { cardText, opsText, TYPE_NAME, TAG_NAME, IC } from './text.js';
 
 export const COLORS = ['#e8484f', '#3d8bff', '#2fbf71', '#f2b01e'];
 export const COLOR_NAMES = ['赤', '青', '緑', '黄'];
@@ -32,8 +32,26 @@ export function cardHTML(s, id, opts = {}) {
   </div>`;
 }
 
+// 場に出したカードなどの1行表示（絵・名前・効果）
+export function cardLine(s, id) {
+  const c = card(s, id);
+  if (!c) return '';
+  return `<div class="cline t-${c.type}"><div class="clart" style="background-image:url(${cardArt(c)})"></div><div class="cltx"><b>${esc(c.name)}</b> ${cardText(c, nameOf(s))}</div></div>`;
+}
+
 // ---------------- 盤面 ----------------
 const SECRET_IMG = id => img('t_' + id);
+// 通路の印（盤面のSVG座標で半径22くらい）
+const TUN_ICON = {
+  // 足跡: 足+（この通路は足が余分に要る）
+  foot: '<circle class="bg" r="22"/><g fill="#fff"><ellipse cx="-1" cy="6" rx="7" ry="10"/><circle cx="-9" cy="-9" r="3"/><circle cx="-3" cy="-12" r="3.2"/><circle cx="4" cy="-11" r="3"/><circle cx="9" cy="-6" r="2.6"/></g>',
+  // 牙: 怪物（剣で払うか、ダメージ）
+  mon: '<circle class="bg" r="22"/><path fill="#fff" d="M-15,-9 Q0,-15 15,-9 L15,-5 L9,-5 L5,13 L1,-5 L-1,-5 L-5,13 L-9,-5 L-15,-5 Z"/>',
+  // 錠前: 合鍵が要る
+  lock: '<rect class="bg" x="-21" y="-21" width="42" height="42" rx="9"/><path fill="none" stroke="#fff" stroke-width="4" d="M-7,-2 V-8 A7,7 0 0 1 7,-8 V-2"/><rect fill="#fff" x="-11" y="-3" width="22" height="16" rx="3"/><circle fill="#445" cx="0" cy="5" r="2.6"/>',
+};
+export const TUN_SVG = TUN_ICON;
+const TUN_TIP = { foot: '足+: この通路は足が余分に1つ要る', mon: '牙（怪物）: 1つにつき剣1で払う。足りないと1ダメージ', lock: '錠: 合鍵を持っていないと通れない' };
 export class Board {
   constructor(el, onRoom) {
     this.el = el; this.onRoom = onRoom; this.built = null;
@@ -47,30 +65,29 @@ export class Board {
     // 深層の境目
     t += `<rect x="0" y="${M.depthY}" width="${M.w}" height="${M.h - M.depthY}" fill="url(#deepg)"/>`;
     t += `<line x1="0" y1="${M.depthY}" x2="${M.w}" y2="${M.depthY}" class="depthline"/>`;
-    t += `<text x="20" y="${M.depthY + 30}" class="depthlabel">ここから深層 — 力尽きると得点なし</text>`;
     // 通路
     const tunnels = M.tunnels.map((tn, i) => ({ ...tn, i, A: R.get(tn.a), B: R.get(tn.b) }));
     tunnels.push({ a: M.start, b: 0, i: -1, A: R.get(M.start), B: { x: ex.x, y: ex.y } });
     for (const tn of tunnels) t += `<path d="M${tn.A.x},${tn.A.y} L${tn.B.x},${tn.B.y}" class="tun-under" />`;
     for (const tn of tunnels) t += `<path d="M${tn.A.x},${tn.A.y} L${tn.B.x},${tn.B.y}" class="tun ${tn.lock ? 'lock' : ''}" data-tun="${tn.i}"/>`;
+    let marks = '';
     for (const tn of tunnels) {
       const mx = (tn.A.x + tn.B.x) / 2, my = (tn.A.y + tn.B.y) / 2;
       const ang = Math.atan2(tn.B.y - tn.A.y, tn.B.x - tn.A.x);
+      // 同じ種類はまとめて1つの印＋数（×2）にする
       const icons = [];
-      for (let k = 0; k < (tn.foot || 0); k++) icons.push('foot');
-      for (let k = 0; k < (tn.mon || 0); k++) icons.push('mon');
-      if (tn.lock) icons.push('lock');
+      if (tn.foot) icons.push(['foot', tn.foot]);
+      if (tn.mon) icons.push(['mon', tn.mon]);
+      if (tn.lock) icons.push(['lock', 1]);
       const nx = Math.cos(ang), ny = Math.sin(ang);
-      icons.forEach((k, j) => {
-        const off = (j - (icons.length - 1) / 2) * 30;
+      icons.forEach(([k, n], j) => {
+        const off = (j - (icons.length - 1) / 2) * 62;
         const x = mx + nx * off, y = my + ny * off;
-        if (k === 'foot') t += `<g class="ti foot" transform="translate(${x},${y})"><circle r="13"/><text y="5">足</text></g>`;
-        if (k === 'mon') t += `<g class="ti mon" transform="translate(${x},${y})" data-mon="${tn.i}"><circle r="13"/><text y="5">牙</text></g>`;
-        if (k === 'lock') t += `<g class="ti lock" transform="translate(${x},${y})"><rect x="-12" y="-11" width="24" height="22" rx="4"/><text y="6">錠</text></g>`;
+        marks += `<g class="ti ${k}" transform="translate(${x},${y}) scale(1.35)" ${k === 'mon' ? `data-mon="${tn.i}"` : ''}><title>${TUN_TIP[k]}</title>${TUN_ICON[k]}${n > 1 ? `<g class="tnum" transform="translate(17,-17)"><circle r="11"/><text y="5">${n}</text></g>` : ''}</g>`;
       });
       if (tn.oneway) {
-        const ax = tn.A.x + (tn.B.x - tn.A.x) * 0.72, ay = tn.A.y + (tn.B.y - tn.A.y) * 0.72;
-        t += `<g class="ti oneway" transform="translate(${ax},${ay}) rotate(${ang * 180 / Math.PI})"><path d="M-12,-10 L10,0 L-12,10 Z"/></g>`;
+        const ax = tn.A.x + (tn.B.x - tn.A.x) * 0.7, ay = tn.A.y + (tn.B.y - tn.A.y) * 0.7;
+        marks += `<g class="ti oneway" transform="translate(${ax},${ay}) rotate(${ang * 180 / Math.PI}) scale(1.3)"><title>一方通行（矢印の向きにしか進めない）</title><path d="M-18,-17 L16,0 L-18,17 L-9,0 Z"/></g>`;
       }
     }
     // 地上
@@ -87,6 +104,7 @@ export class Board {
         ${r.crystal ? '<text class="rname crysname" y="58">水晶洞</text>' : ''}
       </g>`;
     }
+    t += marks;
     t += `<g id="pawns"></g><g id="fxlayer"></g>`;
     this.el.innerHTML = `<svg viewBox="0 0 ${M.w} ${M.h}" class="boardsvg" preserveAspectRatio="xMidYMid meet">
       <defs>
@@ -179,3 +197,27 @@ export function reachable(s, me) {
   return { rooms: set, byRoom };
 }
 export function secretName(s, id) { return secretDef(s, id)?.name || id; }
+// 秘密トークンの効果の説明（HTML）。d は秘密の定義
+export function secretDesc(d) {
+  const out = [];
+  if (d.use) out.push(d.keep ? `取っておき、好きな手番に使う: ${opsText(d.use)}` : `見つけたらすぐ: ${opsText(d.use)}`);
+  if (d.vp) out.push(`持っていると${d.vp}点`);
+  if (d.rage) out.push(`見つけると竜の怒り+${d.rage}`);
+  return out.join('。');
+}
+// 持ち物のチップ一覧（秘宝・市場の品・得点になる秘密・取っておいた秘密）。同じものは ×n にまとめる
+export function invHTML(s, q) {
+  const D = defs(s), chips = [];
+  const chip = (im, label, tip, cls = '') => chips.push(`<span class="inv ${cls}" title="${esc(tip)}"><img src="${img(im)}">${label}</span>`);
+  for (const v of q.artifacts) chip('art_' + v, `<b>${v}</b>点`, `秘宝 ${v}点（持って脱出すれば得点）`, 'art');
+  for (const m of D.market) {
+    if (m.id === 'crown') continue;
+    const n = q.items[m.id] ? (q.items[m.id] === true ? 1 : q.items[m.id]) : 0;
+    if (n) chip('t_' + m.id, esc(m.name) + (n > 1 ? ` ×${n}` : ''), `${m.name}: ${m.desc}`);
+  }
+  for (const v of q.crowns) chip('t_crown', `冠 <b>${v}</b>点`, `竜王の冠 ${v}点`);
+  const group = ids => ids.reduce((m, id) => m.set(id, (m.get(id) || 0) + 1), new Map());
+  for (const [id, n] of group(q.vpTokens.map(t => t.id))) { const d = secretDef(s, id); chip('t_' + id, `${esc(d.name)}${n > 1 ? ' ×' + n : ''}（<b>${d.vp * n}</b>点）`, `${d.name}: ${secretDesc(d).replace(/<[^>]+>/g, '')}`); }
+  for (const [id, n] of group(q.secrets)) { const d = secretDef(s, id); chip('t_' + id, `${esc(d.name)}${n > 1 ? ' ×' + n : ''}`, `${d.name}（未使用）: ${secretDesc(d).replace(/<[^>]+>/g, '')}`, 'keep'); }
+  return chips.join('');
+}

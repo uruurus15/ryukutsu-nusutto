@@ -2,11 +2,11 @@
 import * as E from './engine.js';
 import { botAction } from './bot.js';
 import { PACKS, allMaps } from './packs/index.js';
-import { Board, cardHTML, nameOf, reachable, COLORS, COLOR_NAMES, img, esc, secretName } from './view.js';
+import { Board, TUN_SVG, cardHTML, cardLine, invHTML, secretDesc, nameOf, reachable, COLORS, COLOR_NAMES, img, esc, secretName } from './view.js';
 import { IC, opsText } from './text.js';
 import * as FX from './fx.js';
 import { sfx, audio } from './audio.js';
-import { Host, Guest, makeCode, netConfig, saveNetConfig, probeTurn, hasTurn } from './net.js';
+import { Host, Guest, makeCode, netConfig, saveNetConfig, probeTurn, testTurn, hasTurn } from './net.js';
 import { VERSION } from './version.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -52,7 +52,9 @@ function initTitle() {
   $('#lnk-net').onclick = e => { e.preventDefault(); netSettings(); };
   if (LS.get('hostsave')) { $('#btn-resume').hidden = false; $('#btn-resume').onclick = () => resumeHost(); }
   const q = new URLSearchParams(location.search);
-  if (q.get('turnu')) { try { const [u, p] = atob(q.get('turnu')).split(':'); saveNetConfig({ ...netConfig(), turnUser: u, turnPass: p }); } catch {} }
+  // 招待URLに通信設定が付いていれば保存（自分で設定済みなら上書きしない）
+  if (q.get('turn') && !hasTurn()) { try { const [a2, ...k] = atob(q.get('turn')).split(':'); if (a2 && k.length) saveNetConfig({ meteredApp: a2, meteredKey: k.join(':') }); } catch {} }
+  if (q.get('turnu') && !hasTurn()) { try { const [u, ...k] = atob(q.get('turnu')).split(':'); if (u && k.length) saveNetConfig({ turnUser: u, turnPass: k.join(':') }); } catch {} }
   if (q.get('room')) { $('#in-code').value = q.get('room'); $('#btn-join').classList.add('primary'); if (sessionStorage.getItem('ryukutsu.joined') === q.get('room').toUpperCase()) setTimeout(() => joinRoom(q.get('room')), 300); }
 }
 const myName = () => (prof.name || 'ぬすっと').slice(0, 8);
@@ -76,19 +78,22 @@ async function openHost() {
   app.host = new Host(app.code, { data: onHostData, close: onHostClose, error: e => console.warn(e) });
   $('#lobby-status').textContent = '部屋を準備中…';
   await app.host.open();
-  $('#lobby-status').textContent = '友だちを待っています';
+  $('#lobby-status').innerHTML = `友だちを待っています。コードか招待URLを送ってください。<br><span id="turn-st">${hasTurn() ? 'TURN 確認中…' : 'TURN 未設定（家が違う友だちとつながらないときは、タイトルの「通信の設定」へ）'}</span>`;
+  if (hasTurn()) testTurn().then(r => { const el = $('#turn-st'); if (el) el.innerHTML = r.ok ? '<b class="good">TURN OK</b>（家が違う友だちともつながりやすい）' : `<b class="warn">TURN NG: ${esc(r.err)}</b>`; });
 }
 function inviteURL() {
   const u = new URL(location.href); u.search = ''; u.hash = '';
   u.searchParams.set('room', app.code);
   const c = netConfig();
-  if (c.turnUser && c.turnPass) u.searchParams.set('turnu', btoa(c.turnUser + ':' + c.turnPass));
+  // ホストの通信設定を招待URLに含め、友だちは開くだけで同じTURNを使えるようにする
+  if (c.meteredApp && c.meteredKey) u.searchParams.set('turn', btoa(c.meteredApp + ':' + c.meteredKey));
+  else if (c.turnUser && c.turnPass) u.searchParams.set('turnu', btoa(c.turnUser + ':' + c.turnPass));
   return u.toString();
 }
 function renderLobby() {
   const L = app.lobby, host = app.mode !== 'guest';
   $('#lobby-code').innerHTML = app.mode === 'solo' ? 'ひとりで遊ぶ（CPUと対戦）' : `部屋コード <b>${app.code || '…'}</b> <button class="btn small" id="btn-copy">招待URLをコピー</button>`;
-  $('#btn-copy') && ($('#btn-copy').onclick = () => { navigator.clipboard.writeText(inviteURL()).then(() => toast('招待URLをコピーしました')); });
+  $('#btn-copy') && ($('#btn-copy').onclick = () => { const url = inviteURL(); navigator.clipboard.writeText(url).then(() => toast('招待URLをコピーしました' + (hasTurn() ? '（通信設定つき）' : '')), () => toast(url, 5000)); });
   $('#seats').innerHTML = L.seats.map((s, i) => `<div class="seat" style="--c:${COLORS[i]}">
       <img src="${img('p' + i)}"><div class="sname">${esc(s.name)}${s.kind === 'cpu' ? ' <small>CPU</small>' : ''}${s.kind === 'human' && !s.online ? ' <small>切断</small>' : ''}${i === app.me ? ' <small>あなた</small>' : ''}</div>
       ${host && i > 0 ? `<button class="btn small ghost" data-kick="${i}">外す</button>` : ''}</div>`).join('')
@@ -158,7 +163,7 @@ async function joinRoom(code) {
     close: () => { toast('ホストとの通信が切れました。再接続します…', 4000); setTimeout(() => reconnect(), 2500); },
   });
   try { await app.guest.open(); app.guest.send({ t: 'hello', name: myName(), token: app.token, v: VERSION }); sessionStorage.setItem('ryukutsu.joined', code); }
-  catch (e) { console.warn(e); toast('部屋に入れませんでした（コードか通信を確認）', 4000); app.mode = null; }
+  catch (e) { console.warn(e); toast('部屋に入れませんでした。コード違い・ホスト不在のほか、回線の相性の場合はタイトルの「通信の設定」でTURNを設定すると改善します', 6000); app.mode = null; }
 }
 async function reconnect() {
   try { app.guest.close(); } catch {}
@@ -311,7 +316,7 @@ async function playFx(s, fx) {
         await FX.banner(`${esc(names[e.pid])} が秘宝（${e.v}点）を手に入れた！`, 'gold', 1100);
         break;
       }
-      case 'secret': { sfx.secret(); const p = board.screenPos(s, s.players[e.pid].room); FX.sparkle(p.x, p.y, 24, 280); FX.popText(p.x, p.y - 60, esc(e.name), 'secret'); break; }
+      case 'secret': { sfx.secret(); const p = board.screenPos(s, s.players[e.pid].room); FX.sparkle(p.x, p.y, 24, 280); FX.popText(p.x, p.y - 60, esc(e.name), 'secret'); if (e.pid === app.me) { const d = E.secretDef(s, e.id); d && toast(`「${esc(d.name)}」を見つけた — ${secretDesc(d)}`, 4500); } break; }
       case 'rage': { sfx.rage(); const r = $('#rage'); r.classList.remove('pulse'); void r.offsetWidth; r.classList.add('pulse'); if (e.d > 0) FX.popText(r.getBoundingClientRect().left + 60, r.getBoundingClientRect().bottom + 10, '竜の怒りが高まった', 'bad'); break; }
       case 'arrive': { const p = slotPos(e.i); p && FX.popText(p.x, p.y, '登場！', 'clank'); break; }
       case 'dragon': {
@@ -373,17 +378,18 @@ function render() {
   $$('#reserve .slot').forEach(el => el.onclick = () => tryBuy({ t: 'buy', res: el.dataset.res }, el.dataset.res));
   // 市場
   const inMarket = !!E.room(s, p.room)?.market && p.status === 'in';
-  $('#market').innerHTML = `<div class="mh">市場 <small>${inMarket ? '金貨' + R.marketPrice + 'で購入' : '（市の部屋にいるときだけ買える）'}</small></div>` + D.market.map(m => `<button class="mitem ${inMarket && myTurn && p.gold >= R.marketPrice && s.market[m.id] > 0 ? 'ok' : ''}" data-m="${m.id}" title="${esc(m.desc)}"><img src="${img('t_' + m.id)}"><span>${esc(m.name)}</span><small>${m.id === 'crown' && s.market.crown > 0 ? (m.vp[m.count - s.market.crown] ?? '') + '点・' : ''}残${s.market[m.id]}</small></button>`).join('');
+  $('#market').innerHTML = `<div class="mh">市場 <small>${inMarket ? '金貨' + R.marketPrice + 'で購入' : '（市の部屋にいるときだけ買える）'}</small></div>` + D.market.map(m => `<button class="mitem ${inMarket && myTurn && p.gold >= R.marketPrice && s.market[m.id] > 0 ? 'ok' : ''}" data-m="${m.id}" title="${esc(m.desc)}"><img src="${img('t_' + m.id)}"><span>${esc(m.name)}<em>${esc(m.desc)}</em></span><small>${m.id === 'crown' && s.market.crown > 0 ? (m.vp[m.count - s.market.crown] ?? '') + '点・' : ''}残${s.market[m.id]}</small></button>`).join('');
   $$('#market .mitem').forEach(b => b.onclick = () => { if (!myTurn) return; act({ t: 'market', item: b.dataset.m }); });
   // プレイヤー
   $('#players').innerHTML = s.players.map((q, i) => {
     const sc = E.score(s, i);
     const st = q.status === 'escaped' ? '<b class="st esc">脱出</b>' : q.status === 'out' ? `<b class="st ko">気絶${q.deep ? '（0点）' : ''}</b>` : '';
-    return `<div class="pl ${i === s.turn ? 'cur' : ''} ${i === me ? 'me' : ''}" data-p="${i}" style="--c:${COLORS[i]}">
+    return `<div class="pl ${i === s.turn ? 'cur' : ''} ${i === me ? 'mine' : ''}" data-p="${i}" style="--c:${COLORS[i]}">
       <img class="pav" src="${img('p' + i)}">
       <div class="pinfo"><div class="pname">${esc(q.name)} ${q.cpu ? '<small>CPU</small>' : ''}${q.offline ? '<small>切断</small>' : ''} ${st}</div>
       <div class="hp">${Array.from({ length: R.health }, (_, k) => `<i class="${k < q.dmg ? 'hurt' : ''}"></i>`).join('')}</div>
-      <div class="pstats"><span>${IC.gd}${q.gold}</span>${q.artifacts.map(v => `<span class="art"><img src="${img('art_' + v)}">${v}</span>`).join('')}${q.items.key ? '<span class="it">鍵</span>' : ''}${q.items.bag ? '<span class="it">袋</span>' : ''}${q.crowns.map(v => `<span class="it">冠${v}</span>`).join('')}${q.vpTokens.length ? `<span class="it">証${q.vpTokens.reduce((a, t) => a + t.vp, 0)}</span>` : ''}<span class="sc">${sc.total}点</span></div>
+      <div class="pstats"><span>${IC.gd}${q.gold}</span><span class="cap" title="持てる秘宝の数">秘宝 ${q.artifacts.length}/${E.capacity(q)}</span><span class="sc">${sc.total}点</span></div>
+      <div class="invs">${invHTML(s, q) || '<span class="none">持ち物なし</span>'}</div>
       <div class="pdeck">山${q.deckN ?? q.deck.length} 手${q.handN ?? q.hand.length} 捨${q.discard.length}</div></div></div>`;
   }).join('');
   // 自分
@@ -391,9 +397,11 @@ function render() {
   $('#hand').innerHTML = (p.hand || []).map((id, i) => `<div class="slot h" data-h="${i}">${cardHTML(s, id, { cls: myTurn && !s.pend ? 'playable' : '' })}</div>`).join('') || `<div class="emptyhand">${p.status !== 'in' ? (p.status === 'escaped' ? '脱出済み' : '気絶中') : myTurn ? '手札なし' : ''}</div>`;
   $$('#hand .slot').forEach(el => el.onclick = () => { if (!myTurn || s.pend) return; act({ t: 'play', i: +el.dataset.h }); });
   const curp = s.players[s.turn];
-  $('#played').innerHTML = (curp.play || []).map(id => `<div class="mini">${cardHTML(s, id)}</div>`).join('');
+  $('#played').innerHTML = (curp.play || []).slice().reverse().map(id => cardLine(s, id)).join('');
   $('#playedlbl').textContent = s.turn === me ? '場に出したカード' : `${curp.name} が出したカード`;
-  $('#secrets').innerHTML = (p.secrets || []).map(id => `<button class="btn small sec" data-s="${id}"><img src="${img('t_' + id)}">${esc(secretName(s, id))}</button>`).join('');
+  // 取っておいた秘密: 同じものはまとめて、効果を書いたボタンに
+  const sg = new Map(); for (const id of p.secrets || []) sg.set(id, (sg.get(id) || 0) + 1);
+  $('#secrets').innerHTML = [...sg].map(([id, n]) => { const d = E.secretDef(s, id); return `<button class="btn small sec" data-s="${id}" ${myTurn && !s.pend ? '' : 'disabled'} title="クリックで使う"><img src="${img('t_' + id)}"><span><b>${esc(d.name)}${n > 1 ? ' ×' + n : ''}</b><br>使う: ${opsText(d.use)}</span></button>`; }).join('');
   $$('#secrets .sec').forEach(b => b.onclick = () => myTurn && act({ t: 'secret', id: b.dataset.s }));
   $('#btn-all').disabled = !myTurn || !p.hand.length || !!s.pend;
   $('#btn-end').disabled = !myTurn || !!s.pend;
@@ -401,7 +409,25 @@ function render() {
   $('#hint').innerHTML = hint(s, me, myTurn);
   renderPend(s);
   $('#log').innerHTML = s.log.slice(-40).reverse().map(t => `<div>${esc(t)}</div>`).join('');
+  $('#sidelog').innerHTML = s.log.slice(-30).reverse().map(t => `<div>${esc(t)}</div>`).join('');
+  fitLayout(s);
 }
+// 盤面は高さいっぱい（地図の縦横比のまま）、残りの幅にカードを最大の大きさで並べる
+function fitLayout(s = app.view) {
+  if (!s || !$('#scr-game').classList.contains('active')) return;
+  const M = E.defs(s).map, gm = $('.gm'), side = $('.side');
+  const narrow = innerWidth <= 1100;
+  const H = gm.clientHeight - 12;
+  const bw = narrow ? Math.min(gm.clientWidth - 12, 0.7 * innerHeight * M.w / M.h) : Math.round(H * M.w / M.h);
+  $('#board').style.width = bw + 'px';
+  if (!narrow) $('#board').style.height = H + 'px';
+  const W = (narrow ? gm.clientWidth - 12 : side.clientWidth) - (narrow ? 0 : 250 + 10) - 8;
+  const gap = 6, head = 2 * 24 + 2 * gap;
+  let cw = Math.min((W - 5 * gap) / 6, (W - 4 * gap) / 5.5);
+  if (!narrow) cw = Math.min(cw, (H - head) / 2 / 1.4);
+  side.style.setProperty('--cw', Math.max(90, Math.floor(cw)) + 'px');
+}
+addEventListener('resize', () => fitLayout());
 function affordCls(s, id, ts, myTurn) {
   if (!myTurn) return '';
   return E.canBuy(s, app.me, id).ok ? 'afford' : '';
@@ -473,14 +499,14 @@ function renderPend(s) {
   } else if (pd.kind === 'trash') {
     const p = s.players[app.me];
     el.innerHTML = `${src}<div class="pq">除外するカードを1枚選ぶ（デッキから永久に取り除く）</div>
-      <div class="tr">${p.hand.map((id, i) => `<div class="mini pick" data-z="hand" data-i="${i}">${cardHTML(s, id)}<small>手札</small></div>`).join('')}${p.discard.map((id, i) => `<div class="mini pick" data-z="discard" data-i="${i}">${cardHTML(s, id)}<small>捨て札</small></div>`).join('')}</div>
+      <div class="tr">${p.hand.map((id, i) => `<div class="pickc" data-z="hand" data-i="${i}">${cardHTML(s, id)}<small>手札</small></div>`).join('')}${p.discard.map((id, i) => `<div class="pickc" data-z="discard" data-i="${i}">${cardHTML(s, id)}<small>捨て札</small></div>`).join('')}</div>
       <div class="pbtns"><button class="btn" id="pskip">除外しない</button></div>`;
     $$('.pick', el).forEach(b => b.onclick = () => act({ zone: b.dataset.z, i: +b.dataset.i }));
     $('#pskip').onclick = () => act({ skip: true });
   } else if (pd.kind === 'discardDraw') {
     const p = s.players[app.me];
     el.innerHTML = `${src}<div class="pq">捨てる手札を1枚選ぶ（捨てたら${pd.n}枚引く）</div>
-      <div class="tr">${p.hand.map((id, i) => `<div class="mini pick" data-i="${i}">${cardHTML(s, id)}</div>`).join('')}</div>
+      <div class="tr">${p.hand.map((id, i) => `<div class="pickc" data-i="${i}">${cardHTML(s, id)}</div>`).join('')}</div>
       <div class="pbtns"><button class="btn" id="pskip">捨てない</button></div>`;
     $$('.pick', el).forEach(b => b.onclick = () => act({ i: +b.dataset.i }));
     $('#pskip').onclick = () => act({ skip: true });
@@ -522,6 +548,16 @@ function showResult(s) {
 }
 
 // ---------------- あそびかた ----------------
+// 秘密トークンと市場の品の一覧（今の試合の定義、なければ基本セット）
+function itemsRules() {
+  const D = app.view ? E.defs(app.view) : E.defs({ packs: [], mapId: 'ryukutsu' });
+  const row = (im, name, desc) => `<div><img src="${img(im)}"><span><b>${esc(name)}</b> ${desc}</span></div>`;
+  return `<p class="small">部屋の<span style="color:#b48aff">紫の丸</span>は小さな秘密、<span style="color:#f0b030">金の丸</span>は大きな秘密（深層のみ）。その部屋に入ると1つ拾える。何が出るかは拾うまでわからない。</p>
+  <div class="legend items">${D.secrets.small.map(d => row('t_' + d.id, d.name + '（小）', secretDesc(d))).join('')}${D.secrets.big.map(d => row('t_' + d.id, d.name + '（大）', secretDesc(d))).join('')}</div>
+  <p class="small">市場の部屋にいるとき、金貨${D.rules.marketPrice}枚で買える。</p>
+  <div class="legend items">${D.market.map(m => row('t_' + m.id, m.name, esc(m.desc))).join('')}</div>
+  <p class="small">持ち物はプレイヤー欄に絵つきで出る（マウスを乗せると説明）。取っておいた秘密は画面右下のボタンで使う。</p>`;
+}
 function showRules() {
   modal(`<h2>あそびかた</h2><div class="rules">
   <p>竜が眠る洞窟に忍びこみ、<b>秘宝を持って地上へ戻る</b>ぬすっとのゲーム。物音を立てると竜が目を覚まして襲ってくる。</p>
@@ -529,11 +565,24 @@ function showRules() {
   <li>手札5枚を<b>すべて</b>出す。カードから ${IC.sk} 技・${IC.sw} 剣・${IC.bt} 足・${IC.cl} 物音・${IC.gd} 金貨 が得られる。</li>
   <li>${IC.sk} 技で列や常設のカードを買う（捨て札に入り、次からデッキで使える）。仕掛けは買うとすぐ効果。</li>
   <li>${IC.sw} 剣で怪物を倒すと報酬。通路の「牙」は1つにつき剣1で払う（足りないと1ダメージ）。</li>
-  <li>${IC.bt} 足1で通路を1本進む。「足」印の通路は追加の足が必要。「錠」は合鍵が必要。矢印は一方通行。<b>水晶洞</b>に入るとその手番はもう歩けない。</li>
+  <li>${IC.bt} 足1で通路を1本進む。<b>水晶洞</b>に入るとその手番はもう歩けない。</li>
   <li>手番の終わりに列が補充される。新しい札に <b>🐉竜の紋章</b> があると<b>竜の襲撃</b>。</li></ul>
+  <h3>通路の印</h3>
+  <div class="legend">
+    <div><svg viewBox="-24 -24 48 48"><g class="ti foot">${TUN_SVG.foot}</g></svg><span><b>足+</b> この通路は足が1つ余分に要る（数字があればその数）</span></div>
+    <div><svg viewBox="-24 -24 48 48"><g class="ti mon">${TUN_SVG.mon}</g></svg><span><b>牙（怪物）</b> 1つにつき${IC.sw}剣1で払う。足りない分は1ダメージ</span></div>
+    <div><svg viewBox="-24 -24 48 48"><g class="ti lock">${TUN_SVG.lock}</g></svg><span><b>錠</b> 市場で買える合鍵がないと通れない</span></div>
+    <div><svg viewBox="-24 -24 48 48"><g class="ti oneway"><path d="M-18,-17 L16,0 L-18,17 L-9,0 Z"/></g></svg><span><b>一方通行</b> 矢印の向きにしか進めない</span></div>
+  </div>
+  <h3>深層</h3><ul>
+  <li>盤面の赤い点線より下が<b>深層</b>。深いところほど秘宝の点が高い（ランダム地図では秘宝はすべて深層）。</li>
+  <li>深層にいるときに気絶すると<b>0点</b>（秘宝もカードの点もなし）。浅い層なら村人に救出されて得点できる。</li>
+  <li>ランダム地図では、深層の最上段に市場がひとつある。<b>40点の秘宝</b>は最下段にあり、入るには必ず水晶洞を通る（錠の近道か、帰りの一方通行があることも）。</li></ul>
+  <h3>持ち物（秘密トークンと市場）</h3>
+  ${itemsRules()}
   <h3>物音と竜</h3><ul>
   <li>物音を立てると自分の色の玉が物音エリアに置かれる。襲撃のとき物音エリアの玉は全部袋に入り、竜の怒りの数だけ袋から引く。</li>
-  <li>自分の色が出るたび1ダメージ。体力${'9'}で気絶。黒玉は空振り。</li>
+  <li>自分の色が出るたび1ダメージ。体力が尽きると気絶。黒玉は空振り。</li>
   <li>秘宝を取ったり竜の卵を見つけると竜の怒りが上がる。</li></ul>
   <h3>秘宝と脱出</h3><ul>
   <li>秘宝は1つまで（市場の大きな袋で+1）。秘宝を持って入口から地上へ出ると脱出（+20点）。</li>
@@ -547,11 +596,29 @@ function showRules() {
 // ---------------- 通信の設定 ----------------
 function netSettings() {
   const c = netConfig();
-  const m = modal(`<h2>通信の設定</h2><p class="small">家の外の友だちとつながらないときは、TURNサーバー（Metered など）の資格情報を入れてください。入れた値はこのブラウザに保存され、招待URLにも含まれます。</p>
-    <label class="fld">Username <input id="nu" value="${esc(c.turnUser || '')}"></label><label class="fld">Credential <input id="np" value="${esc(c.turnPass || '')}"></label>
-    <div class="pbtns"><button class="btn primary" id="nsave">保存</button><button class="btn" id="ntest">TURN接続テスト</button><button class="btn" data-close>閉じる</button></div><div id="nres"></div>`);
-  $('#nsave').onclick = () => { saveNetConfig({ turnUser: $('#nu').value.trim(), turnPass: $('#np').value.trim() }); toast('保存しました'); m.close(); };
-  $('#ntest').onclick = async () => { saveNetConfig({ turnUser: $('#nu').value.trim(), turnPass: $('#np').value.trim() }); $('#nres').textContent = 'テスト中…'; const r = await probeTurn(); $('#nres').textContent = r.ok ? `OK（中継候補 ${r.n}）` : 'NG: ' + r.err; };
+  modal(`<h2>通信の設定（TURNサーバー）</h2>
+    <p class="small">家が違う友だちとつながるために、Metered の TURN サーバーを使います。どちらか一方を入れてください。ここで入れた値はこのブラウザにだけ保存され、ロビーの「招待URLをコピー」で作るURLにも含まれます（開いた友だちは設定不要）。</p>
+    <p class="small"><b>A) アプリ名とAPIキー</b>（xxx.metered.live の xxx と、TURN Credential の API キー）</p>
+    <label class="fld">アプリ名 <input id="nc-app" value="${esc(c.meteredApp || '')}"></label>
+    <label class="fld">APIキー <input id="nc-key" value="${esc(c.meteredKey || '')}"></label>
+    <p class="small"><b>B) Username と Credential</b>（ダッシュボードの ICE サーバー設定にある固定の資格情報）</p>
+    <label class="fld">Username <input id="nc-user" value="${esc(c.turnUser || '')}"></label>
+    <label class="fld">Credential <input id="nc-pass" value="${esc(c.turnPass || '')}"></label>
+    <p class="small" id="nc-st">状態: ${hasTurn() ? 'TURN 設定あり（確認中…）' : 'STUN のみ'}</p>
+    <div class="pbtns"><button class="btn primary" id="nc-save">保存して確認</button><button class="btn" id="nc-probe">TURN接続テスト</button><button class="btn" data-close>閉じる</button></div>
+    <p class="small">「TURN接続テスト」は、TURNサーバー経由だけで通信路を作れるかを実際に試します（約6秒）。成功すれば、家が違う友だちともつながります。</p>`);
+  $('#nc-probe').onclick = async () => {
+    $('#nc-st').textContent = 'TURN接続テスト中…（約6秒）';
+    const r = await probeTurn();
+    if ($('#nc-st')) $('#nc-st').innerHTML = r.ok ? `<b class="good">TURN接続テスト成功（中継候補 ${r.n}件）</b>` : `<b class="warn">TURN接続テスト失敗: ${esc(r.err)}</b>`;
+  };
+  const check = async () => {
+    const r = await testTurn();
+    const st = $('#nc-st'); if (!st) return;
+    st.innerHTML = r.ok ? `<b class="good">TURN 資格情報を取得できました（${r.n}件）</b>` : (hasTurn() ? `<b class="warn">TURN を取得できません: ${esc(r.err)}</b>` : '状態: STUN のみ');
+  };
+  if (hasTurn()) check();
+  $('#nc-save').onclick = () => { saveNetConfig({ meteredApp: $('#nc-app').value.trim(), meteredKey: $('#nc-key').value.trim(), turnUser: $('#nc-user').value.trim(), turnPass: $('#nc-pass').value.trim() }); $('#nc-st').textContent = '確認中…'; check(); };
 }
 
 // ---------------- チャット ----------------

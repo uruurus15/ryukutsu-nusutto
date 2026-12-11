@@ -9,9 +9,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&family=Dela+Gothic+One&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=2026.12.12c">
+<link rel="stylesheet" href="style.css?v=2026.12.13j">
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="config.js?v=2026.12.12c"></script>
+<script src="config.js?v=2026.12.13j"></script>
 </head>
 <body>
 <div id="app">
@@ -55,18 +55,21 @@
     <main class="gm">
       <div id="board"></div>
       <div class="side">
-        <div class="sec-h">ダンジョンの列 <small id="deckn"></small></div>
-        <div id="row"></div>
-        <div class="sec-h">いつでも <small>常設</small></div>
-        <div class="resmk"><div id="reserve"></div><div id="market"></div></div>
-        <div id="players"></div>
+        <div class="cards">
+          <div class="sec-h">ダンジョンの列 <small id="deckn"></small></div>
+          <div id="row"></div>
+          <div class="sec-h">いつでも <small>常設</small></div>
+          <div class="resmk"><div id="reserve"></div><div id="market"></div></div>
+        </div>
+        <div class="pcol"><div id="players"></div><div class="sec-h">記録</div><div id="sidelog"></div></div>
       </div>
     </main>
     <footer class="me">
       <div id="res"></div>
       <div class="handwrap"><div id="hint"></div><div id="hand"></div></div>
       <div class="playwrap"><div id="playedlbl" class="small"></div><div id="played"></div></div>
-      <div class="mebtns"><div id="secrets"></div><button class="btn small" id="btn-deck">デッキを見る</button><button class="btn" id="btn-all">全部出す</button><button class="btn big" id="btn-end">手番終了</button></div>
+      <div class="secwrap"><div class="small">使える持ち物</div><div id="secrets"></div></div>
+      <div class="mebtns"><button class="btn small" id="btn-deck">デッキを見る</button><button class="btn" id="btn-all">全部出す</button><button class="btn big" id="btn-end">手番終了</button></div>
     </footer>
     <div id="pend" hidden></div>
     <div id="logwrap"><div id="log"></div></div>
@@ -77,7 +80,7 @@
 <div id="fx"></div>
 <div id="toast"></div>
 <div id="modal" hidden><div id="modal-box" class="modal-box"></div></div>
-<script type="importmap">{"imports":{"./src/app.js":"./src/app.js?v=2026.12.12c","./src/audio.js":"./src/audio.js?v=2026.12.12c","./src/bot.js":"./src/bot.js?v=2026.12.12c","./src/engine.js":"./src/engine.js?v=2026.12.12c","./src/fx.js":"./src/fx.js?v=2026.12.12c","./src/mapgen.js":"./src/mapgen.js?v=2026.12.12c","./src/net.js":"./src/net.js?v=2026.12.12c","./src/packs/base.js":"./src/packs/base.js?v=2026.12.12c","./src/packs/frost.js":"./src/packs/frost.js?v=2026.12.12c","./src/packs/index.js":"./src/packs/index.js?v=2026.12.12c","./src/text.js":"./src/text.js?v=2026.12.12c","./src/version.js":"./src/version.js?v=2026.12.12c","./src/view.js":"./src/view.js?v=2026.12.12c"}}</script>
-<script type="module" src="src/app.js?v=2026.12.12c"></script>
+<script type="importmap">{"imports":{"./src/app.js":"./src/app.js?v=2026.12.13j","./src/audio.js":"./src/audio.js?v=2026.12.13j","./src/bot.js":"./src/bot.js?v=2026.12.13j","./src/engine.js":"./src/engine.js?v=2026.12.13j","./src/fx.js":"./src/fx.js?v=2026.12.13j","./src/mapgen.js":"./src/mapgen.js?v=2026.12.13j","./src/net.js":"./src/net.js?v=2026.12.13j","./src/packs/base.js":"./src/packs/base.js?v=2026.12.13j","./src/packs/frost.js":"./src/packs/frost.js?v=2026.12.13j","./src/packs/index.js":"./src/packs/index.js?v=2026.12.13j","./src/text.js":"./src/text.js?v=2026.12.13j","./src/version.js":"./src/version.js?v=2026.12.13j","./src/view.js":"./src/view.js?v=2026.12.13j"}}</script>
+<script type="module" src="src/app.js?v=2026.12.13j"></script>
 </body>
 </html>
