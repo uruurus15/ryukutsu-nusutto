@@ -33,7 +33,7 @@ function show(id) { $$('.screen').forEach(e => e.classList.toggle('active', e.id
 function toast(t, ms = 2000) { const el = $('#toast'); el.innerHTML = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), ms); }
 function modal(html, opts = {}) {
   const m = $('#modal'), b = $('#modal-box');
-  b.className = 'modal-box ' + (opts.cls || ''); b.innerHTML = html; m.hidden = false;
+  b.className = 'modal-box ' + (opts.cls || ''); b.innerHTML = html; m.hidden = false; setTimeout(fitCardText, 0);
   const close = () => { m.hidden = true; opts.onClose?.(); };
   m.onclick = e => { if (e.target === m && !opts.sticky) close(); };
   $$('[data-close]', b).forEach(x => x.addEventListener('click', close));
@@ -418,14 +418,25 @@ function fitLayout(s = app.view) {
   const M = E.defs(s).map, gm = $('.gm'), side = $('.side');
   const narrow = innerWidth <= 1100;
   const H = gm.clientHeight - 12;
-  const bw = narrow ? Math.min(gm.clientWidth - 12, 0.7 * innerHeight * M.w / M.h) : Math.round(H * M.w / M.h);
+  // 盤面: 左の縦いっぱい（地図の縦横比のまま）。ただし画面幅の6割まで
+  const bw = narrow ? Math.min(gm.clientWidth - 12, 0.75 * innerHeight * M.w / M.h) : Math.round(Math.min(H * M.w / M.h, gm.clientWidth * 0.6));
   $('#board').style.width = bw + 'px';
-  if (!narrow) $('#board').style.height = H + 'px';
+  $('#board').style.height = narrow ? '' : H + 'px';
+  // カード: 右側の残りに、列6枚・常設4枚＋市場が2段で収まる最大の大きさ
   const W = (narrow ? gm.clientWidth - 12 : side.clientWidth) - (narrow ? 0 : 250 + 10) - 8;
   const gap = 6, head = 2 * 24 + 2 * gap;
   let cw = Math.min((W - 5 * gap) / 6, (W - 4 * gap) / 5.5);
-  if (!narrow) cw = Math.min(cw, (H - head) / 2 / 1.4);
-  side.style.setProperty('--cw', Math.max(90, Math.floor(cw)) + 'px');
+  if (!narrow) cw = Math.min(cw, (side.clientHeight - head) / 2 / 1.4);
+  side.style.setProperty('--cw', Math.max(80, Math.floor(cw)) + 'px');
+  fitCardText();
+}
+// 効果文が枠に収まらないカードは、収まるまで文字を小さくする（どの場所のカードも全部読めるように）
+function fitCardText() {
+  for (const el of document.querySelectorAll('#scr-game .card, #modal .card')) {
+    const b = el.querySelector('.cbody'); if (!b) continue;
+    let k = 1; el.style.setProperty('--k', 1);
+    while (b.scrollHeight > b.clientHeight + 1 && k > 0.55) { k -= 0.05; el.style.setProperty('--k', k.toFixed(2)); }
+  }
 }
 addEventListener('resize', () => fitLayout());
 function affordCls(s, id, ts, myTurn) {
@@ -552,7 +563,7 @@ function showResult(s) {
 function itemsRules() {
   const D = app.view ? E.defs(app.view) : E.defs({ packs: [], mapId: 'ryukutsu' });
   const row = (im, name, desc) => `<div><img src="${img(im)}"><span><b>${esc(name)}</b> ${desc}</span></div>`;
-  return `<p class="small">部屋の<span style="color:#b48aff">紫の丸</span>は小さな秘密、<span style="color:#f0b030">金の丸</span>は大きな秘密（深層のみ）。その部屋に入ると1つ拾える。何が出るかは拾うまでわからない。</p>
+  return `<p class="small">部屋の<span style="color:#b48aff">紫の「？」</span>は小さな秘密、<span style="color:#f0b030">金の「？」</span>は大きな秘密（深層のみ）。1部屋に1個だけで、先に入った人が拾える（早い者勝ち）。何が出るかは拾うまでわからない。</p>
   <div class="legend items">${D.secrets.small.map(d => row('t_' + d.id, d.name + '（小）', secretDesc(d))).join('')}${D.secrets.big.map(d => row('t_' + d.id, d.name + '（大）', secretDesc(d))).join('')}</div>
   <p class="small">市場の部屋にいるとき、金貨${D.rules.marketPrice}枚で買える。</p>
   <div class="legend items">${D.market.map(m => row('t_' + m.id, m.name, esc(m.desc))).join('')}</div>

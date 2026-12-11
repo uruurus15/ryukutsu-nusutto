@@ -132,7 +132,8 @@ export class Board {
       else if (r.artifact) inner += `<text class="aval gone" y="6">空</text>`;
       if (r.secret) {
         const n = st.secrets.length;
-        for (let k = 0; k < n; k++) inner += `<circle class="sec ${r.secret}" cx="${(k - (n - 1) / 2) * 18}" cy="${st.artifact ? -38 : 0}" r="10"/>`;
+        // 秘密トークン: 中身は見せず「？」の丸（小=紫、大=金で少し大きい）
+        for (let k = 0; k < n; k++) { const R = r.secret === 'big' ? 19 : 16; inner += `<g class="sec ${r.secret}" transform="translate(${(k - (n - 1) / 2) * (2 * R + 4)},${st.artifact ? -40 : 0})"><circle r="${R}"/><text y="${R * 0.36}" style="font-size:${R * 1.25}px">?</text></g>`; }
         if (!n) inner += `<text class="aval gone" y="6">—</text>`;
       }
       if (r.market) inner += `<text class="mk" y="9">市</text>`;

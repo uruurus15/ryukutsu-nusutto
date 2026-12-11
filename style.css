@@ -107,8 +107,9 @@ input, select { background: #0e0a12; color: var(--text); border: 1px solid var(-
 .aval { font-size: 22px; font-weight: 900; text-anchor: middle; fill: #ffd34a; paint-order: stroke; stroke: #000; stroke-width: 5px; font-family: var(--font); }
 .aval.gone { fill: #887; font-size: 18px; }
 .mk { font-size: 28px; font-weight: 900; text-anchor: middle; fill: #ffd34a; font-family: var(--font); }
-.sec { stroke: #000; stroke-width: 2; }
-.sec.small { fill: #8a5ad8; } .sec.big { fill: #e0a020; }
+.sec circle { stroke: #fff; stroke-width: 3; filter: drop-shadow(0 2px 2px #000); }
+.sec.small circle { fill: #7a46d0; } .sec.big circle { fill: #d89410; stroke: #fff6c0; }
+.sec text { font-weight: 900; text-anchor: middle; fill: #fff; font-family: var(--font); pointer-events: none; paint-order: stroke; stroke: #0006; stroke-width: 2px; }
 .exit rect { fill: #3c7a3c; stroke: #c8ffb0; stroke-width: 3; }
 .exit text { font-size: 20px; font-weight: 900; text-anchor: middle; fill: #fff; font-family: var(--font); }
 .exit.reach rect { fill: #5ac05a; animation: halo .8s infinite alternate; }
@@ -126,8 +127,8 @@ input, select { background: #0e0a12; color: var(--text); border: 1px solid var(-
 .card .vp { position: absolute; top: calc(42% - 13cqw); right: 3cqw; background: linear-gradient(#d8a0ff, #7a3ac0); color: #fff; font-weight: 900; border-radius: 6px; padding: 0 4cqw; border: 1px solid #fff; font-size: 10cqw; }
 .card .cbody { padding: 2cqw 4cqw; display: flex; flex-direction: column; gap: 0; flex: 1; min-height: 0; }
 .card .cname { font-weight: 900; font-size: 9.5cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card .ctag { font-size: 7cqw; color: #c9b; }
-.card .ctext { font-size: 8.6cqw; line-height: 1.3; }
+.card .ctag { font-size: calc(7cqw * var(--k, 1)); color: #c9b; }
+.card .ctext { font-size: calc(8.6cqw * var(--k, 1)); line-height: 1.3; }
 .card .arrive { color: #ffb070; }
 .card .cond { color: #b8e0ff; }
 .card.t-monster { border-color: #c0402a; background: #321818; }
@@ -292,3 +293,13 @@ footer.me { --meh: clamp(210px, 27vh, 300px); display: flex; gap: 10px; padding:
 #players .pl { flex: none; } #sidelog { min-height: 60px; }
 .secwrap { width: 190px; display: flex; flex-direction: column; min-height: 0; } .secwrap:has(#secrets:empty) { display: none; }
 #secrets { flex: 1; min-height: 0; overflow-y: auto; } #secrets .btn.sec { width: 100%; margin-bottom: 3px; }
+
+/* 盤面は左の縦いっぱい、右にカード・プレイヤー・手札 */
+.gm { padding: 6px; gap: 10px; }
+.rcol { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.rcol .side { flex: 1; min-height: 0; }
+.rcol footer.me { border-radius: 10px; border: 1px solid var(--line); padding: 6px 8px; flex: none; }
+.playwrap { width: 210px; }
+#chat { bottom: 12px; }
+#logwrap { bottom: 0; }
+@media (max-width: 1100px) { .rcol { width: 100%; } }

@@ -53,7 +53,7 @@ export function newGame({ players, packs = [], mapId = 'random', seed = Date.now
   for (const k of ['small', 'big']) for (const t of D.secrets[k]) for (let i = 0; i < t.count; i++) pool[k].push(t.id);
   shuffle(s, pool.small); shuffle(s, pool.big);
   s.rooms = {};
-  const per = Math.max(2, Math.min(players.length, 3));
+  const per = 1; // 秘密は1部屋に1個（早い者勝ち）
   for (const r of M.rooms) {
     const o = { artifact: r.artifact || null, secrets: [] };
     if (r.secret) for (let i = 0; i < per && pool[r.secret].length; i++) o.secrets.push(pool[r.secret].pop());

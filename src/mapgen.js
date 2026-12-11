@@ -33,7 +33,7 @@ export const TARGET = {
   leaves: 3,                // 行き止まりの部屋の数（以下）
 };
 export let MAX_TRY = 300;
-const W = 1000, H = 1700, DEPTH_Y = 745;
+const W = 1500, H = 1700, DEPTH_Y = 745;
 const ROW_Y = [150, 262, 392, 522, 652, 838, 978, 1118, 1258, 1398, 1568];
 const ROW_N = [[1, 1], [2, 3], [3, 4], [3, 4], [3, 4], [3, 4], [3, 4], [3, 4], [3, 4], [3, 4], [2, 3]];
 const DEEP_ART = [15, 20, 20, 25, 25, 30, 40];
@@ -186,13 +186,13 @@ export function attempt(R) {
   ROW_Y.forEach((y, ri) => {
     const n = R.int(...ROW_N[ri]);
     const row = [];
-    if (n === 1) row.push(500);
+    if (n === 1) row.push(W / 2);
     else {
-      const span = 840 / n;
+      const span = (W - 160) / n;
       for (let k = 0; k < n; k++) row.push(Math.round(80 + span * (k + 0.5) + (R() - 0.5) * span * 0.4));
     }
     rows.push(row.map(x => {
-      const r = { id: id++, x: Math.max(70, Math.min(930, x)), y: Math.round(y + (ri ? (R() - 0.5) * 30 : 0)) };
+      const r = { id: id++, x: Math.max(70, Math.min(W - 70, x)), y: Math.round(y + (ri ? (R() - 0.5) * 30 : 0)) };
       if (y > DEPTH_Y) r.deep = true;
       rooms.push(r);
       return r;
@@ -233,7 +233,7 @@ export function attempt(R) {
   {
     const want = R.int(1, 2); let got = 0;
     const cands = [];
-    for (let ri = 2; ri < rows.length - 2; ri++) for (const a of rows[ri]) for (const dr of [2, 3]) for (const b of rows[ri + dr] || []) if (ri + dr < rows.length - 1 && Math.abs(a.x - b.x) < 280) cands.push([a, b]);
+    for (let ri = 2; ri < rows.length - 2; ri++) for (const a of rows[ri]) for (const dr of [2, 3]) for (const b of rows[ri + dr] || []) if (ri + dr < rows.length - 1 && Math.abs(a.x - b.x) < 420) cands.push([a, b]);
     for (const [a, b] of R.shuffle(cands)) { if (got >= want) break; if (deg(a) >= 4 || deg(b) >= 4 || !clear(a, b)) continue; link(a, b, { oneway: true }); got++; }
   }
   // 部屋の種類
@@ -362,7 +362,7 @@ export function generateMap(seed) {
   }
   if (!best) throw new Error('地図を作れなかった seed=' + seed);
   return {
-    id: 'random:' + (seed >>> 0), name: 'ランダム', w: W, h: H, depthY: DEPTH_Y, exit: { x: 500, y: 40 }, start: 1,
+    id: 'random:' + (seed >>> 0), name: 'ランダム', w: W, h: H, depthY: DEPTH_Y, exit: { x: W / 2, y: 40 }, start: 1,
     rooms: best.rooms, tunnels: best.tunnels,
   };
 }
