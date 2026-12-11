@@ -1,7 +1,9 @@
 // node tests/test.js [試合数] [人数] [パック,...]
 import { newGame, dispatch, defs, supply, card, maskFor } from '../src/engine.js';
 import { botAction } from '../src/bot.js';
-import { PACKS } from '../src/packs/index.js';
+import { PACKS, registerPack } from '../src/packs/index.js';
+import testmech from './testmech.js';
+registerPack(testmech); // 新しい効果の動作確認用（ゲームには出ない）
 
 const N = +(process.argv[2] || 40);
 const NP = process.argv[3] ? [+process.argv[3]] : [2, 3, 4];
@@ -10,12 +12,16 @@ let fails = 0;
 const bad = (m) => { fails++; if (fails < 15) console.log('NG', m); };
 
 // ---- データの検査 ----
-const ops = ['sk', 'sw', 'bt', 'cl', 'gd', 'draw', 'heal', 'tele', 'trash', 'choose', 'if', 'then', 'else', 'allCl', 'rage', 'dmg'];
-const conds = ['companion', 'artifact', 'deep', 'gem', 'key'];
+const ops = ['sk', 'sw', 'bt', 'cl', 'gd', 'draw', 'heal', 'tele', 'trash', 'choose', 'if', 'then', 'else', 'allCl', 'rage', 'dmg',
+  'othersCl', 'dragonAttack', 'dragonCubesBack', 'trashCard', 'trashBurgle', 'discardDraw', 'replaceRow', 'takeAdjacentSecret', 'buyCard', 'buyTomes',
+  'ignoreCrystal', 'ignoreTunnelMonsters', 'gemDiscount', 'goldBonus', 'skPerClank', 'skPerClank2'];
+const conds = ['companion', 'artifact', 'deep', 'gem', 'key', 'crown', 'escaped'];
+const fields = ['name', 'type', 'cost', 'sw', 'count', 'fire', 'tags', 'vp', 'vpRule', 'play', 'reward', 'arrive', 'acquire', 'onBuy', 'starter', 'reserve', 'art', 'deepOnly', 'crystalOnly', 'danger', 'desc'];
+const isCond = c => conds.includes(c) || /^(item|secret):\w+$/.test(c);
 function checkOps(where, list) {
   for (const o of list || []) {
     for (const k of Object.keys(o)) if (!ops.includes(k)) bad(`${where}: 不明な効果 ${k}`);
-    if (o.if && !conds.includes(o.if)) bad(`${where}: 不明な条件 ${o.if}`);
+    if (o.if && !isCond(o.if)) bad(`${where}: 不明な条件 ${o.if}`);
     if (o.then) checkOps(where, o.then); if (o.else) checkOps(where, o.else);
     if (o.choose) o.choose.forEach(x => checkOps(where, x));
   }
@@ -25,7 +31,9 @@ for (const pk of PACKS) {
     if (!['card', 'monster', 'device'].includes(c.type)) bad(`${id}: type`);
     if (c.type === 'monster' && !(c.sw > 0)) bad(`${id}: sw`);
     if (c.type !== 'monster' && c.cost == null) bad(`${id}: cost`);
-    checkOps(id, c.play); checkOps(id, c.reward); checkOps(id, c.arrive);
+    checkOps(id, c.play); checkOps(id, c.reward); checkOps(id, c.arrive); checkOps(id, c.acquire);
+    for (const k of Object.keys(c)) if (!fields.includes(k)) bad(`${id}: 不明な項目 ${k}`);
+    if (c.vpRule && !(c.vpRule.per || c.vpRule.set || (c.vpRule.if && isCond(c.vpRule.if)))) bad(`${id}: vpRule の形が不明`);
   }
   for (const m of pk.maps || []) {
     const ids = new Set(m.rooms.map(r => r.id));
@@ -38,6 +46,22 @@ for (const pk of PACKS) {
     for (const r of m.rooms) { if (!f.has(r.id)) bad(`${m.id}: 部屋${r.id}に行けない`); if (!b.has(r.id)) bad(`${m.id}: 部屋${r.id}から戻れない`); }
   }
 }
+
+// ---- ランダム地図の検査 ----
+{
+  const G = await import('../src/mapgen.js');
+  // 手作りの地図: 合鍵なしで閉じ込められる部屋がないこと・錠が1本以上あること
+  for (const pk of PACKS) for (const m of pk.maps || []) { const an = G.analyze(m); if (an.traps) bad(`${m.id}: 合鍵なしで閉じ込められる部屋 ${an.traps}`); if (!an.locks) bad(`${m.id}: 錠がない`); if (an.lockSave < 2) bad(`${m.id}: 近道にならない錠がある`); if (an.lockExtra) bad(`${m.id}: 錠に足+・牙が付いている`); }
+  let ng = 0;
+  for (let k = 1; k <= 100; k++) {
+    const m = G.generateMap(k * 104729);
+    const p = G.problems(G.analyze(m));
+    if (p.length) { ng++; if (ng < 4) bad(`ランダム地図 seed${k}: ${p.join(',')}`); }
+    if (JSON.stringify(G.generateMap(k * 104729)) !== JSON.stringify(m)) bad('ランダム地図が同じ種で変わる');
+  }
+  if (ng) console.log(`ランダム地図 基準外 ${ng}/100`);
+}
+const MAP = process.argv[5] || 'random';
 
 // ---- 自動対戦 ----
 const stat = { rounds: [], escaped: 0, koDeep: 0, koShallow: 0, players: 0, timeUp: 0, win: [], top: [], fires: 0, seen: new Set() };
@@ -55,7 +79,7 @@ function invariants(s, tag) {
 }
 for (let g = 0; g < N; g++) {
   const np = NP[g % NP.length];
-  const s = newGame({ players: Array.from({ length: np }, (_, i) => ({ name: 'CPU' + i, cpu: true })), packs: EXTRA, seed: 1000 + g });
+  const s = newGame({ players: Array.from({ length: np }, (_, i) => ({ name: 'CPU' + i, cpu: true })), packs: EXTRA, mapId: MAP, seed: 1000 + g });
   let steps = 0;
   while (!s.over && steps < 20000) {
     const pid = s.pend ? s.pend.pid : s.turn;
@@ -68,6 +92,7 @@ for (let g = 0; g < N; g++) {
   }
   if (!s.over) { bad(`g${g}: 終わらない round=${s.round}`); continue; }
   stat.rounds.push(s.round);
+  (stat.esc ||= []).push(s.players.filter(p => p.status === 'escaped').length / np);
   stat.players += np;
   s.players.forEach(p => { if (p.status === 'escaped') stat.escaped++; else if (p.deep) stat.koDeep++; else stat.koShallow++; });
   if (s.countdown?.step >= defs(s).rules.countdown.length) stat.timeUp++;
@@ -77,7 +102,9 @@ const avg = a => (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1);
 console.log(`試合 ${stat.rounds.length}/${N}  平均ラウンド ${avg(stat.rounds)} (最小${Math.min(...stat.rounds)} 最大${Math.max(...stat.rounds)})`);
 console.log(`脱出 ${(stat.escaped / stat.players * 100).toFixed(0)}%  深層で気絶 ${(stat.koDeep / stat.players * 100).toFixed(0)}%  浅層で気絶 ${(stat.koShallow / stat.players * 100).toFixed(0)}%  時間切れ終了 ${stat.timeUp}`);
 console.log(`竜ダメージ/人 ${(stat.dhit / stat.players).toFixed(2)}  総ダメージ/人 ${(stat.dmg / stat.players).toFixed(2)}  命中率 ${(stat.dhit / stat.ddraw * 100).toFixed(0)}%`);
+{ const e = stat.esc, m = e.reduce((a, b) => a + b, 0) / e.length; console.log(`試合ごとの脱出率のばらつき（標準偏差） ${(Math.sqrt(e.reduce((a, b) => a + (b - m) ** 2, 0) / e.length) * 100).toFixed(0)}%`); }
 console.log(`1位の平均点 ${avg(stat.win)}  竜の襲撃/試合 ${(stat.fires / stat.rounds.length).toFixed(1)}`);
+{ const D0 = (await import('../src/packs/index.js')).compose(EXTRA, 'ryukutsu'); const never = [...new Set(D0.deck)].filter(id => !stat.seen.has(id)); if (never.length) console.log('一度も買われ／倒されなかった札:', never.join(' ')); }
 if (EXTRA.length) { const ex = PACKS.filter(p => EXTRA.includes(p.id)).flatMap(p => Object.keys(p.cards)); console.log('拡張カードの登場:', ex.map(id => `${id}:${stat.seen.has(id) ? 'あり' : 'なし'}`).join(' ')); }
 console.log(fails ? `NG ${fails}件` : 'OK');
 process.exit(fails ? 1 : 0);

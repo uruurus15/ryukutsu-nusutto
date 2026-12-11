@@ -1,0 +1,30 @@
+// 新しい効果の動作確認用パック（tests 専用。ゲームのロビーには出ない）
+// node tests/test.js 200 4 testmech
+export default {
+  id: 'testmech',
+  name: '効果テスト',
+  cards: {
+    t_acq: { name: 'T買うと回復', type: 'card', cost: 3, count: 3, acquire: [{ heal: 2 }, { cl: 2 }], play: [{ sk: 2 }] },
+    t_others: { name: 'T他人に物音', type: 'card', cost: 2, count: 3, play: [{ sk: 1 }, { othersCl: 2 }] },
+    t_attack: { name: 'T竜を呼ぶ', type: 'card', cost: 1, count: 2, play: [{ choose: [[{ dragonAttack: 1 }], [{ cl: 4 }]] }] },
+    t_cubes: { name: 'T黒玉を戻す', type: 'device', cost: 2, count: 2, reward: [{ dragonCubesBack: 3 }, { gd: 1 }] },
+    t_trashc: { name: 'T忍び足を除外', type: 'card', cost: 3, count: 2, play: [{ sk: 2 }, { trashBurgle: 1 }] },
+    t_dd: { name: 'T捨てて引く', type: 'card', cost: 2, count: 3, play: [{ discardDraw: 2 }] },
+    t_rep: { name: 'T列入れ替え', type: 'card', cost: 3, count: 2, play: [{ sk: 1 }, { replaceRow: 1 }] },
+    t_adj: { name: 'T隣の秘密', type: 'card', cost: 4, count: 2, play: [{ choose: [[{ tele: 1 }], [{ takeAdjacentSecret: 1 }]] }] },
+    t_tome: { name: 'T金で聖典', type: 'card', cost: 1, count: 2, play: [{ choose: [[{ gd: 1 }], [{ buyTomes: [7, 1] }]] }] },
+    t_ign: { name: 'T水晶と牙を無視', type: 'card', cost: 5, count: 2, play: [{ bt: 2 }, { ignoreCrystal: 1 }, { ignoreTunnelMonsters: 1 }] },
+    t_gem: { name: 'T宝石割引', type: 'card', cost: 3, count: 2, play: [{ sk: 2 }, { gemDiscount: 2 }] },
+    t_gold: { name: 'T金貨増し', type: 'card', cost: 3, count: 2, play: [{ bt: 1 }, { goldBonus: 1 }] },
+    t_spc: { name: 'T物音で技', type: 'card', cost: 2, count: 3, play: [{ bt: 1 }, { cl: 4 }, { skPerClank2: 1 }] },
+    t_gemc: { name: 'T宝石', type: 'card', cost: 5, count: 3, fire: true, tags: ['gem'], vp: 3, acquire: [{ cl: 4 }], play: [{ draw: 1 }] },
+    t_vgold: { name: 'T金貨で得点', type: 'card', cost: 4, count: 1, vpRule: { per: 'gold', every: 5, vp: 1 }, play: [{ sk: 2 }] },
+    t_vtag: { name: 'T仲間で得点', type: 'card', cost: 4, count: 1, tags: ['companion'], vpRule: { per: 'tag:companion', every: 1, vp: 1 }, play: [{ sw: 1 }] },
+    t_vif: { name: 'T冠で得点', type: 'card', cost: 4, count: 1, vpRule: { if: 'crown', vp: 5 }, play: [{ sk: 1 }, { if: 'item:key', then: [{ bt: 1 }] }] },
+    t_vset: { name: 'T秘密集め', type: 'card', cost: 4, count: 1, vpRule: { set: ['egg', 'chalice'], need: 1, vp: 4 }, play: [{ if: 'crown', then: [{ heal: 1 }], else: [{ sk: 1 }] }] },
+    t_deepm: { name: 'T深層の怪物', type: 'monster', sw: 3, count: 2, fire: true, deepOnly: true, reward: [{ gd: 3 }] },
+    t_crym: { name: 'T水晶の怪物', type: 'monster', sw: 2, count: 2, crystalOnly: true, reward: [{ sk: 3 }] },
+    t_danger: { name: 'T危険な怪物', type: 'monster', sw: 1, count: 3, fire: true, danger: 1, reward: [{ sk: 1 }] },
+    t_deepd: { name: 'T深層の仕掛け', type: 'device', cost: 3, count: 1, deepOnly: true, danger: 1, reward: [{ gd: 4 }, { cl: 4 }] },
+  },
+};

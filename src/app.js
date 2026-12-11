@@ -2,7 +2,7 @@
 import * as E from './engine.js';
 import { botAction } from './bot.js';
 import { PACKS, allMaps } from './packs/index.js';
-import { Board, cardHTML, reachable, COLORS, COLOR_NAMES, img, esc, secretName } from './view.js';
+import { Board, cardHTML, nameOf, reachable, COLORS, COLOR_NAMES, img, esc, secretName } from './view.js';
 import { IC, opsText } from './text.js';
 import * as FX from './fx.js';
 import { sfx, audio } from './audio.js';
@@ -60,7 +60,7 @@ const myName = () => (prof.name || 'ぬすっと').slice(0, 8);
 // ---------------- ロビー ----------------
 function startLobby(mode) {
   app.mode = mode; app.me = 0;
-  app.lobby = { mapId: 'ryukutsu', packs: [], seats: [{ kind: 'human', name: myName(), token: app.token, online: true }] };
+  app.lobby = { mapId: 'random', packs: [], seats: [{ kind: 'human', name: myName(), token: app.token, online: true }] };
   if (mode === 'solo') { app.lobby.seats.push({ kind: 'cpu', name: CPU_NAMES[0] }, { kind: 'cpu', name: CPU_NAMES[1] }); }
   renderLobby(); show('scr-lobby');
 }
@@ -333,6 +333,7 @@ async function playFx(s, fx) {
       case 'end': app.view = s; render(); showResult(s); break;
       case 'trash': FX.popText(innerWidth / 2, innerHeight - 200, `「${esc(E.card(s, e.card).name)}」を除外`); break;
       case 'market': sfx.buy(); break;
+      case 'replace': { sfx.card(); const p = slotPos(e.row); p && FX.popText(p.x, p.y, '入れ替え', 'secret'); break; }
     }
   }
 }
@@ -352,19 +353,21 @@ function render() {
   // 上の帯
   const cur = s.players[s.turn];
   $('#turninfo').innerHTML = s.over ? 'ゲーム終了' : `第${s.round}ラウンド　<b style="color:${COLORS[s.turn]}">${esc(cur.name)}</b> の番` + (s.log.length ? `<div class="ticker">${esc(s.log[s.log.length - 1])}</div>` : '');
-  $('#rage').innerHTML = '<span class="lbl">竜の怒り</span>' + R.rageTrack.map((v, i) => `<span class="rg ${i === s.rage ? 'on' : ''} ${i < s.rage ? 'past' : ''}">${v}</span>`).join('');
+  $('#rage').innerHTML = '<span class="lbl">竜の怒り</span>' + R.rageTrack.map((v, i) => `<span class="rg ${i === s.rage ? 'on' : ''} ${i < s.rage ? 'past' : ''}">${v}</span>`).join('')
+    + (E.dangerCount(s) ? `<span class="dangerbadge" title="列の危険札で、襲撃の玉が増える">危険+${E.dangerCount(s)}</span>` : '');
   const inBag = s.players.map(q => q.bag);
   $('#bag').innerHTML = `<span class="lbl">竜の袋</span><span class="bc black">${s.dragon}</span>` + inBag.map((n, i) => n ? `<span class="bc" style="background:${COLORS[i]}">${n}</span>` : '').join('');
   $('#clank').innerHTML = '<span class="lbl">物音</span>' + s.players.map((q, i) => `<span class="cl" data-c="${i}" style="--c:${COLORS[i]}">${'<i></i>'.repeat(Math.min(q.clank, 12))}${q.clank > 12 ? '+' + (q.clank - 12) : ''}${q.clank ? '' : '<em>0</em>'}</span>`).join('');
   $('#countdown').innerHTML = s.countdown ? `<span class="lbl">崩落まで</span>` + R.countdown.map((v, i) => `<span class="cd ${i < s.countdown.step ? 'done' : ''}">${v == null ? '☠' : '+' + v}</span>`).join('') : '';
   // 盤面
   const reach = reachable(s, me);
-  const hl = { rooms: reach.rooms, tele: s.pend?.kind === 'tele' && s.pend.pid === me ? new Set(s.pend.to) : null };
+  const hl = { rooms: reach.rooms, tele: ['tele', 'adjSecret'].includes(s.pend?.kind) && s.pend.pid === me ? new Set(s.pend.to) : null };
   board.render(s, me, hl);
   app.reach = reach;
   // 列
   $('#row').innerHTML = s.row.map((id, i) => `<div class="slot" data-row="${i}">${id ? cardHTML(s, id, { cls: affordCls(s, id, ts, myTurn) }) : '<div class="empty">補充待ち</div>'}</div>`).join('');
-  $$('#row .slot').forEach(el => el.onclick = () => { const i = +el.dataset.row; if (s.row[i]) tryBuy({ t: 'buy', row: i }, s.row[i]); });
+  if (s.pend?.kind === 'replaceRow' && s.pend.pid === me) $$('#row .slot').forEach(el => el.classList.add('replacing'));
+  $$('#row .slot').forEach(el => el.onclick = () => { const i = +el.dataset.row; if (!s.row[i]) return; if (s.pend?.kind === 'replaceRow' && s.pend.pid === app.me) return act({ row: i }); tryBuy({ t: 'buy', row: i }, s.row[i]); });
   $('#deckn').textContent = `山札 ${s.deckN ?? s.deck.length}`;
   $('#reserve').innerHTML = Object.entries(s.reserve).map(([id, n]) => `<div class="slot res" data-res="${id}">${cardHTML(s, id, { cls: affordCls(s, id, ts, myTurn) + (n > 0 ? '' : ' soldout') })}<span class="left">${E.card(s, id).type === 'monster' ? '∞' : '残' + n}</span></div>`).join('');
   $$('#reserve .slot').forEach(el => el.onclick = () => tryBuy({ t: 'buy', res: el.dataset.res }, el.dataset.res));
@@ -401,9 +404,7 @@ function render() {
 }
 function affordCls(s, id, ts, myTurn) {
   if (!myTurn) return '';
-  const c = E.card(s, id);
-  if (c.type === 'monster') return ts.sw >= c.sw ? 'afford' : '';
-  return ts.sk >= c.cost ? 'afford' : '';
+  return E.canBuy(s, app.me, id).ok ? 'afford' : '';
 }
 function hint(s, me, myTurn) {
   const p = s.players[me];
@@ -434,7 +435,7 @@ function tryBuy(a, id) {
 }
 function onRoomClick(rid) {
   const s = app.view; if (!s) return;
-  if (s.pend?.kind === 'tele' && s.pend.pid === app.me) { if (s.pend.to.includes(rid)) act({ room: rid }); return; }
+  if (['tele', 'adjSecret'].includes(s.pend?.kind) && s.pend.pid === app.me) { if (s.pend.to.includes(rid)) act({ room: rid }); return; }
   const r = app.reach?.byRoom.get(rid);
   if (r) {
     const p = s.players[app.me], R = E.defs(s).rules;
@@ -464,7 +465,7 @@ function renderPend(s) {
   if (pd.pid !== app.me) { el.innerHTML = `<div class="pwait">${esc(s.players[pd.pid].name)} が選んでいます…</div>`; return; }
   const src = pd.src ? `<div class="psrc">「${esc(E.card(s, pd.src)?.name || '')}」</div>` : '';
   if (pd.kind === 'choose') {
-    el.innerHTML = `${src}<div class="pq">どれか1つを選ぶ</div><div class="pbtns">${pd.opts.map((o, i) => `<button class="btn big" data-i="${i}">${opsText(o)}</button>`).join('')}</div>`;
+    el.innerHTML = `${src}<div class="pq">どれか1つを選ぶ</div><div class="pbtns">${pd.opts.map((o, i) => `<button class="btn big" data-i="${i}">${opsText(o, nameOf(s))}</button>`).join('')}</div>`;
     $$('[data-i]', el).forEach(b => b.onclick = () => act({ i: +b.dataset.i }));
   } else if (pd.kind === 'tele') {
     el.innerHTML = `${src}<div class="pq">瞬間移動: 盤面の紫に光る部屋をクリック</div><div class="pbtns"><button class="btn" id="pskip">使わない</button></div>`;
@@ -475,6 +476,19 @@ function renderPend(s) {
       <div class="tr">${p.hand.map((id, i) => `<div class="mini pick" data-z="hand" data-i="${i}">${cardHTML(s, id)}<small>手札</small></div>`).join('')}${p.discard.map((id, i) => `<div class="mini pick" data-z="discard" data-i="${i}">${cardHTML(s, id)}<small>捨て札</small></div>`).join('')}</div>
       <div class="pbtns"><button class="btn" id="pskip">除外しない</button></div>`;
     $$('.pick', el).forEach(b => b.onclick = () => act({ zone: b.dataset.z, i: +b.dataset.i }));
+    $('#pskip').onclick = () => act({ skip: true });
+  } else if (pd.kind === 'discardDraw') {
+    const p = s.players[app.me];
+    el.innerHTML = `${src}<div class="pq">捨てる手札を1枚選ぶ（捨てたら${pd.n}枚引く）</div>
+      <div class="tr">${p.hand.map((id, i) => `<div class="mini pick" data-i="${i}">${cardHTML(s, id)}</div>`).join('')}</div>
+      <div class="pbtns"><button class="btn" id="pskip">捨てない</button></div>`;
+    $$('.pick', el).forEach(b => b.onclick = () => act({ i: +b.dataset.i }));
+    $('#pskip').onclick = () => act({ skip: true });
+  } else if (pd.kind === 'replaceRow') {
+    el.innerHTML = `${src}<div class="pq">入れ替える列の札をクリック</div><div class="pbtns"><button class="btn" id="pskip">入れ替えない</button></div>`;
+    $('#pskip').onclick = () => act({ skip: true });
+  } else if (pd.kind === 'adjSecret') {
+    el.innerHTML = `${src}<div class="pq">秘密を取る部屋: 盤面の紫に光る部屋をクリック</div><div class="pbtns"><button class="btn" id="pskip">取らない</button></div>`;
     $('#pskip').onclick = () => act({ skip: true });
   } else if (pd.kind === 'artifact') {
     el.innerHTML = `<div class="pq"><img class="bigart" src="${img('art_' + pd.v)}">秘宝（${pd.v}点）を持ち帰る？<small>取ると竜の怒りが1段上がる。持てるのは${E.capacity(s.players[app.me])}個まで</small></div><div class="pbtns"><button class="btn big primary" id="ptake">手に入れる</button><button class="btn" id="pskip">置いていく</button></div>`;

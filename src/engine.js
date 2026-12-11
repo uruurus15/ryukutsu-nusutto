@@ -5,7 +5,7 @@ import { compose } from './packs/index.js';
 const cache = new Map();
 export function defs(s) {
   const k = s.packs.join(',') + '|' + s.mapId;
-  if (!cache.has(k)) cache.set(k, compose(s.packs, s.mapId));
+  if (!cache.has(k)) { if (cache.size > 30) cache.clear(); cache.set(k, compose(s.packs, s.mapId)); }
   return cache.get(k);
 }
 export const card = (s, id) => defs(s).cards[id];
@@ -20,7 +20,8 @@ function rnd(s) {
 function shuffle(s, a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd(s) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
 // ---------------- 準備 ----------------
-export function newGame({ players, packs = [], mapId = 'ryukutsu', seed = Date.now() }) {
+export function newGame({ players, packs = [], mapId = 'random', seed = Date.now() }) {
+  if (mapId === 'random') mapId = 'random:' + ((Math.imul(seed >>> 0, 2654435761) ^ 0x5bd1e995) >>> 0);
   const s = {
     v: 1, packs: ['base', ...packs.filter(p => p !== 'base')], mapId, rng: seed >>> 0,
     players: [], turn: 0, round: 1, pend: null, fx: [], log: [], over: false, result: null, seq: 0,
@@ -119,7 +120,7 @@ function startTurn(s) {
   for (let guard = 0; guard < 10; guard++) {
     if (s.over) return;
     const p = s.players[s.turn];
-    s.ts = { sk: 0, sw: 0, bt: 0, neg: 0, crystal: false, bought: 0 };
+    s.ts = { sk: 0, sw: 0, bt: 0, neg: 0, crystal: false, bought: 0, clankMade: 0, skPer: 0, skPerGiven: 0, goldBonus: 0, gemDiscount: 0, ignoreCrystal: false, ignoreMon: false };
     if (p.status === 'in') { fx(s, { k: 'turn', pid: s.turn }); return; }
     // ダンジョンにいない人の手番: カウントダウンを進める
     if (s.countdown && s.countdown.by === s.turn) {
@@ -156,11 +157,18 @@ function addClank(s, pid, n) {
   if (n <= 0) return;
   p.clank += n;
   fx(s, { k: 'clank', pid, n });
+  if (ts) { ts.clankMade += n; perClankSkill(s); }
+}
+// 「物音 n つにつき技+1」（skPerClank）: 物音が増えるたびに差分の技を足す
+function perClankSkill(s) {
+  const ts = s.ts; if (!ts.skPer) return;
+  const want = Math.floor(ts.clankMade / ts.skPer);
+  if (want > ts.skPerGiven) { ts.sk += want - ts.skPerGiven; ts.skPerGiven = want; }
 }
 function damage(s, pid, n, why) {
   const p = s.players[pid];
   if (p.status !== 'in') return;
-  n = Math.min(n, Math.max(0, supply(s, p)));
+  n = Math.min(n, Math.max(0, supply(s, p)), defs(s).rules.health - p.dmg);
   p.dmg += n;
   fx(s, { k: 'dmg', pid, n, why });
   if (p.dmg >= defs(s).rules.health) knockout(s, pid);
@@ -186,7 +194,8 @@ export function dragonAttack(s, extra = 0) {
   const R = defs(s).rules;
   // 物音エリアの玉を袋へ
   s.players.forEach(p => { p.bag += p.clank; p.clank = 0; });
-  const n = R.rageTrack[s.rage] + extra;
+  const danger = dangerCount(s);
+  const n = R.rageTrack[s.rage] + extra + danger;
   const draws = [];
   for (let i = 0; i < n; i++) {
     const tot = s.dragon + s.players.reduce((a, p) => a + p.bag, 0);
@@ -200,15 +209,45 @@ export function dragonAttack(s, extra = 0) {
       r -= p.bag;
     }
   }
-  fx(s, { k: 'dragon', n, draws });
+  fx(s, { k: 'dragon', n, draws, danger });
   log(s, `竜の襲撃！ ${n}個引いた → ${draws.map(d => d < 0 ? '黒' : pn(s, d)).join('・') || 'なし'}`);
   for (const d of draws) if (d >= 0) { if (s.players[d].status === 'in') damage(s, d, 1, 'dragon'); }
 }
 
+// 列にある「危険」札の合計（竜の襲撃で引く玉が増える）
+export function dangerCount(s) { return s.row.reduce((a, id) => a + (id ? card(s, id).danger || 0 : 0), 0); }
+
+// ---------------- 購入の条件・費用 ----------------
+export function costOf(s, pid, id) {
+  const c = card(s, id), ts = s.ts;
+  let cost = c.cost || 0;
+  if (s.turn === pid && ts?.gemDiscount && c.tags?.includes('gem')) cost = Math.max(0, cost - ts.gemDiscount);
+  return cost;
+}
+export function canBuy(s, pid, id) {
+  const c = card(s, id), p = s.players[pid], ts = s.ts;
+  if (c.deepOnly && !isDeep(s, p.room)) return { ok: false, why: '深層にいるときだけ' + (c.type === 'monster' ? '戦える' : '手に入る') };
+  if (c.crystalOnly && !room(s, p.room)?.crystal) return { ok: false, why: '水晶洞にいるときだけ' + (c.type === 'monster' ? '戦える' : '手に入る') };
+  if (c.type === 'monster') return ts.sw >= c.sw ? { ok: true } : { ok: false, why: `剣が${c.sw}必要` };
+  const cost = costOf(s, pid, id);
+  return ts.sk >= cost ? { ok: true, cost } : { ok: false, why: `技が${cost}必要` };
+}
+
 // ---------------- 効果の実行 ----------------
+// 書きやすい別名 → 正式な効果名
+function normalize(o) {
+  if (o.trashBurgle) return { ...o, trashBurgle: undefined, trashCard: 'shinobi' };
+  if (o.skPerClank2) return { ...o, skPerClank2: undefined, skPerClank: 2 };
+  if (o.buyTomes) return { ...o, buyTomes: undefined, buyCard: { id: 'seiten', price: o.buyTomes[0], n: o.buyTomes[1] } };
+  return o;
+}
 function cond(s, pid, c, self) {
   const p = s.players[pid];
+  if (c.startsWith('item:')) return (p.items[c.slice(5)] || 0) > 0;
+  if (c.startsWith('secret:')) { const id = c.slice(7); return p.secrets.includes(id) || p.vpTokens.some(t => t.id === id); }
   switch (c) {
+    case 'crown': return p.crowns.length > 0;
+    case 'escaped': return p.status === 'escaped';
     case 'companion': { let n = 0; for (const id of p.play) if (card(s, id).tags?.includes('companion')) n++; return n >= 2 || (n >= 1 && !card(s, self)?.tags?.includes('companion')); }
     case 'gem': { let n = 0; for (const id of p.play) if (card(s, id).tags?.includes('gem')) n++; return n >= 2; }
     case 'artifact': return p.artifacts.length > 0;
@@ -221,14 +260,38 @@ function cond(s, pid, c, self) {
 function run(s, pid, ops, src) {
   const p = s.players[pid], ts = s.ts;
   for (let i = 0; i < ops.length; i++) {
-    const o = ops[i];
+    const o = normalize(ops[i]);
     if (p.status !== 'in') return;
     if (o.sk) ts.sk += o.sk;
     if (o.sw) ts.sw += o.sw;
     if (o.bt) ts.bt += o.bt;
-    if (o.gd) { p.gold += o.gd; fx(s, { k: 'gold', pid, n: o.gd }); }
+    if (o.gd) { const g = o.gd + (o.gd > 0 && s.turn === pid ? ts.goldBonus : 0); p.gold += g; fx(s, { k: 'gold', pid, n: g }); }
+    if (o.goldBonus) ts.goldBonus += o.goldBonus;
+    if (o.gemDiscount) ts.gemDiscount += o.gemDiscount;
+    if (o.ignoreCrystal) { ts.ignoreCrystal = true; ts.crystal = false; }
+    if (o.ignoreTunnelMonsters) ts.ignoreMon = true;
+    if (o.skPerClank) { ts.skPer = o.skPerClank; perClankSkill(s); }
     if (o.cl) addClank(s, pid, o.cl);
     if (o.allCl) s.players.forEach((q, j) => { if (q.status === 'in') addClank(s, j, o.allCl); });
+    if (o.othersCl) s.players.forEach((q, j) => { if (j !== pid && q.status === 'in') addClank(s, j, o.othersCl); });
+    if (o.dragonCubesBack) { const k = Math.min(o.dragonCubesBack, s.dragonOut); s.dragon += k; s.dragonOut -= k; if (k) log(s, `竜の袋に黒玉が${k}個戻った`); }
+    if (o.trashCard) {
+      for (const zone of [p.play, p.discard]) {
+        const j = zone.lastIndexOf(o.trashCard);
+        if (j >= 0) { zone.splice(j, 1); p.trashed.push(o.trashCard); fx(s, { k: 'trash', pid, card: o.trashCard }); break; }
+      }
+    }
+    if (o.buyCard) {
+      const b = o.buyCard;
+      if (p.gold >= b.price && s.reserve[b.id] > 0) {
+        p.gold -= b.price;
+        const n = Math.min(b.n || 1, s.reserve[b.id]);
+        for (let k = 0; k < n; k++) { s.reserve[b.id]--; p.discard.push(b.id); }
+        fx(s, { k: 'buy', pid, card: b.id, res: b.id });
+        log(s, `${p.name} は金貨${b.price}で「${card(s, b.id).name}」を${n}枚手に入れた`);
+      }
+    }
+    if (o.dragonAttack) { dragonAttack(s, 0); if (p.status !== 'in') return; }
     if (o.heal) heal(s, pid, o.heal);
     if (o.dmg) damage(s, pid, o.dmg, 'card');
     if (o.rage) rage(s, o.rage);
@@ -243,6 +306,16 @@ function run(s, pid, ops, src) {
     if (o.trash) {
       if (p.hand.length + p.discard.length) { s.pend = { pid, kind: 'trash', rest, src, optional: true }; return; }
     }
+    if (o.discardDraw) {
+      if (p.hand.length) { s.pend = { pid, kind: 'discardDraw', n: o.discardDraw, rest, src }; return; }
+    }
+    if (o.replaceRow) {
+      if (s.row.some(Boolean) && (s.deck.length || s.ddiscard.length)) { s.pend = { pid, kind: 'replaceRow', rest, src }; return; }
+    }
+    if (o.takeAdjacentSecret) {
+      const to = adjacent(s, p.room).filter(r => s.rooms[r].secrets.length && !p.took[r]);
+      if (to.length) { s.pend = { pid, kind: 'adjSecret', to, rest, src }; return; }
+    }
   }
 }
 function continueRest(s, pend) { if (pend.rest?.length) run(s, pend.pid, pend.rest, pend.src); }
@@ -254,7 +327,7 @@ function enterRoom(s, pid, to, how) {
   fx(s, { k: 'move', pid, from, to, how });
   if (to === 0) { escape(s, pid); return; }
   const r = room(s, to), st = s.rooms[to];
-  if (r.crystal && how === 'walk') s.ts.crystal = true;
+  if (r.crystal && how === 'walk' && !s.ts.ignoreCrystal) s.ts.crystal = true;
   // 秘密
   if (st.secrets.length && !p.took[to]) {
     p.took[to] = 1;
@@ -327,6 +400,31 @@ function act(s, pid, a) {
         fx(s, { k: 'trash', pid, card: c }); log(s, `${p.name} は「${card(s, c).name}」を除外した`);
         s.pend = null; continueRest(s, pd); return;
       }
+      case 'discardDraw': {
+        if (a.skip) { s.pend = null; continueRest(s, pd); return; }
+        if (a.i == null || p.hand[a.i] == null) return { err: 'カードがない' };
+        const [c] = p.hand.splice(a.i, 1); p.discard.push(c);
+        log(s, `${p.name} は「${card(s, c).name}」を捨てて${pd.n}枚引いた`);
+        drawCards(s, p, pd.n);
+        s.pend = null; continueRest(s, pd); return;
+      }
+      case 'replaceRow': {
+        if (a.skip) { s.pend = null; continueRest(s, pd); return; }
+        if (a.row == null || !s.row[a.row]) return { err: 'カードがない' };
+        const old = s.row[a.row]; s.ddiscard.push(old);
+        s.row[a.row] = null;
+        const c = drawDungeon(s); s.row[a.row] = c; // 入れ替えで出た札の竜の紋章・登場時効果は起きない
+        fx(s, { k: 'replace', row: a.row, old, card: c });
+        log(s, `${p.name} は列の「${card(s, old).name}」を入れ替えた`);
+        s.pend = null; continueRest(s, pd); return;
+      }
+      case 'adjSecret': {
+        if (a.skip) { s.pend = null; continueRest(s, pd); return; }
+        if (!pd.to.includes(a.room)) return { err: '選べない部屋' };
+        p.took[a.room] = 1;
+        takeSecret(s, pid, s.rooms[a.room].secrets.pop());
+        s.pend = null; continueRest(s, pd); return;
+      }
       case 'artifact': {
         s.pend = null;
         if (a.take) {
@@ -364,8 +462,8 @@ function act(s, pid, a) {
       if (!id) return { err: 'カードがない' };
       if (a.res && !(s.reserve[id] > 0)) return { err: '売り切れ' };
       const c = card(s, id);
+      const can = canBuy(s, pid, id); if (!can.ok) return { err: can.why };
       if (c.type === 'monster') {
-        if (ts.sw < c.sw) return { err: `剣が${c.sw}必要` };
         ts.sw -= c.sw;
         if (a.row != null) { s.row[a.row] = null; s.ddiscard.push(id); }
         fx(s, { k: 'fight', pid, card: id, row: a.row, res: a.res });
@@ -373,8 +471,7 @@ function act(s, pid, a) {
         run(s, pid, c.reward || [], id);
         return;
       }
-      if (ts.sk < c.cost) return { err: `技が${c.cost}必要` };
-      ts.sk -= c.cost;
+      ts.sk -= can.cost;
       if (a.row != null) s.row[a.row] = null; else s.reserve[id]--;
       if (c.type === 'device') {
         s.ddiscard.push(id);
@@ -385,7 +482,8 @@ function act(s, pid, a) {
         p.discard.push(id); ts.bought++;
         fx(s, { k: 'buy', pid, card: id, row: a.row, res: a.res });
         log(s, `${p.name} は「${c.name}」を手に入れた`);
-        if (c.onBuy) run(s, pid, c.onBuy, id);
+        const acq = c.acquire || c.onBuy; // 買った瞬間の効果
+        if (acq) run(s, pid, acq, id);
       }
       return;
     }
@@ -394,7 +492,7 @@ function act(s, pid, a) {
       if (!e) return { err: 'その通路はない' };
       const ok = canMove(s, pid, e); if (!ok.ok) return { err: ok.why };
       ts.bt -= moveCost(e.t);
-      if (e.t.mon) {
+      if (e.t.mon && !ts.ignoreMon) {
         const pay = Math.min(ts.sw, e.t.mon), hurt = e.t.mon - pay;
         ts.sw -= pay;
         fx(s, { k: 'tunnelMon', pid, tunnel: a.tunnel, pay, hurt });
@@ -456,12 +554,35 @@ function endTurn(s) {
 }
 
 // ---------------- 終了・得点 ----------------
+// 条件付き得点（カードの vpRule）
+//   { per: 'gold' | 'card:ID' | 'tag:TAG' | 'artifact' | 'secret', every: n, vp: m }  … n個につき m点
+//   { if: '条件', vp: m }                                                           … 条件を満たせば m点
+//   { set: ['秘密ID', ...], need: k, vp: m }                                          … 挙げた秘密のうち k種類持っていれば m点
+export function vpRule(s, i, r, cards) {
+  if (!r) return 0;
+  const p = s.players[i];
+  if (r.per) {
+    let n = 0;
+    if (r.per === 'gold') n = p.gold;
+    else if (r.per === 'artifact') n = p.artifacts.length;
+    else if (r.per === 'secret') n = p.vpTokens.length + p.secrets.length;
+    else if (r.per.startsWith('card:')) n = cards.filter(id => id === r.per.slice(5)).length;
+    else if (r.per.startsWith('tag:')) n = cards.filter(id => card(s, id).tags?.includes(r.per.slice(4))).length;
+    return Math.floor(n / (r.every || 1)) * r.vp;
+  }
+  if (r.if) return cond(s, i, r.if) ? r.vp : 0;
+  if (r.set) {
+    const have = r.set.filter(id => p.secrets.includes(id) || p.vpTokens.some(t => t.id === id)).length;
+    return have >= r.need ? r.vp : 0;
+  }
+  return 0;
+}
 export function score(s, i) {
   const p = s.players[i], D = defs(s), R = D.rules;
   const cards = [...p.deck, ...p.hand, ...p.discard, ...p.play];
   const b = {
     artifacts: p.artifacts.reduce((a, v) => a + v, 0),
-    cards: cards.reduce((a, id) => a + (card(s, id).vp || 0), 0),
+    cards: cards.reduce((a, id) => a + (card(s, id).vp || 0) + vpRule(s, i, card(s, id).vpRule, cards), 0),
     gold: p.gold * R.goldVp,
     tokens: p.vpTokens.reduce((a, t) => a + t.vp, 0),
     crowns: p.crowns.reduce((a, v) => a + v, 0),

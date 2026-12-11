@@ -1,9 +1,12 @@
 // パックの登録所。拡張パックはここに import を1行足すだけで遊べる。
 import base from './base.js';
 import frost from './frost.js';
+import { generateMap } from '../mapgen.js';
 
 export const PACKS = [base, frost];
 export const PACK_BY_ID = Object.fromEntries(PACKS.map(p => [p.id, p]));
+// テストなどで後からパックを足す
+export function registerPack(p) { PACKS.push(p); PACK_BY_ID[p.id] = p; }
 
 // 選んだパックを1つにまとめる（後のパックが前のパックを上書き）
 export function compose(packIds, mapId) {
@@ -21,7 +24,8 @@ export function compose(packIds, mapId) {
     for (const m of p.maps || []) out.maps[m.id] = { pack: id, ...m };
     for (const cid of p.removeCards || []) delete out.cards[cid];
   }
-  const map = out.maps[mapId] || Object.values(out.maps)[0];
+  // 'random:種' はその種から地図を作る（同じ種なら誰の手元でも同じ地図）
+  const map = String(mapId).startsWith('random:') ? generateMap(+mapId.slice(7)) : out.maps[mapId] || Object.values(out.maps)[0];
   Object.assign(out.rules, map.rules || {});
   out.map = map;
   for (const c of Object.values(out.cards)) if (!c.starter && !c.reserve) for (let i = 0; i < (c.count || 1); i++) out.deck.push(c.id);
@@ -34,7 +38,7 @@ function mergeById(a, b) {
 }
 export function allMaps(packIds = []) {
   const ids = ['base', ...packIds.filter(x => x !== 'base')];
-  const r = [];
+  const r = [{ id: 'random', name: 'ランダム（毎回変わる）', pack: 'base' }];
   for (const id of ids) for (const m of PACK_BY_ID[id]?.maps || []) r.push({ id: m.id, name: m.name, pack: id });
   return r;
 }

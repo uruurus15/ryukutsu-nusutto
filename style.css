@@ -267,3 +267,6 @@ input, select { background: #0e0a12; color: var(--text); border: 1px solid var(-
 .cf p { font-size: 16px; line-height: 1.6; } .cf .warn { color: #ff7a6a; font-weight: 900; }
 .zoomcard { width: min(260px, 70vw); margin: 0 auto; } .zoomcard .card { font-size: 15px; } .zoomcard .card .cname { font-size: 18px; } .zoomcard .card .ctext { font-size: 15px; } .zoomcard .card .cost { width: 40px; height: 40px; font-size: 22px; }
 @media (hover: none) { .slot:hover .card { transform: none; } }
+.card .limit { color: #9af0ff; } .card .danger { color: #ff8a6a; font-weight: 700; } .card .acq { color: #b8ffb0; } .card .vprule { color: #e0c0ff; }
+.dangerbadge { margin-left: 6px; background: #c0241c; color: #fff; font-weight: 900; font-size: 12px; border-radius: 6px; padding: 2px 6px; }
+#row .slot.replacing .card { outline: 3px dashed #d6a0ff; }

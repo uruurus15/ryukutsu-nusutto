@@ -8,6 +8,14 @@ export const img = n => `assets/img/${n}.webp`;
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export { esc };
 
+// 効果文で使う ID → 名前（カード／'secret:ID'／'item:ID'）
+export function nameOf(s) {
+  return x => {
+    if (x.startsWith('secret:')) return secretDef(s, x.slice(7))?.name || x.slice(7);
+    if (x.startsWith('item:')) return defs(s).market.find(m => m.id === x.slice(5))?.name || x.slice(5);
+    return card(s, x)?.name || x;
+  };
+}
 export function cardArt(c) { return img('c_' + (c.art || c.id)); }
 
 export function cardHTML(s, id, opts = {}) {
@@ -20,7 +28,7 @@ export function cardHTML(s, id, opts = {}) {
     <div class="art" style="background-image:url(${cardArt(c)})"></div>
     ${corner}${c.fire ? '<div class="dmark" title="竜の紋章: 列に出ると竜が襲ってくる">🐉</div>' : ''}
     ${c.vp ? `<div class="vp">${c.vp}</div>` : ''}
-    <div class="cbody"><div class="cname">${esc(c.name)}</div>${tags ? `<div class="ctag">${tags}</div>` : ''}<div class="ctext">${cardText(c)}</div></div>
+    <div class="cbody"><div class="cname">${esc(c.name)}</div>${tags ? `<div class="ctag">${tags}</div>` : ''}<div class="ctext">${cardText(c, nameOf(s))}</div></div>
   </div>`;
 }
 
