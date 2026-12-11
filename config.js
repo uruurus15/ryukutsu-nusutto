@@ -7,6 +7,6 @@ window.RYU_CONFIG = {
   meteredApp: '',   // 例: 'myapp'  → https://myapp.metered.live
   meteredKey: '',   // TURN Credential の API キー
   // B) Metered ダッシュボードの固定資格情報（Username / Credential。global.relay.metered.ca を使う）
-  turnUser: '',
-  turnPass: '',
+  turnUser: '017fad6373d0b909f48f8887',
+  turnPass: 'yDfzyuBbE9ly2ohI',
 };
