@@ -27,6 +27,7 @@ CARDS = {
     # 常設
     'yojinbo': 'a burly bodyguard mercenary with a big axe and a scar, grinning confidently, torchlight',
     'chizu': 'an old parchment map with secret passages unrolled on a wooden table, a candle and compass',
+    'tehodoki': 'an old master thief teaching a young apprentice to pick a lock by candlelight, lockpicks laid out on a cloth',
     'seiten': 'an ornate golden holy book glowing with light on a stone pedestal',
     'komori': 'a swarm of small purple bats with glowing eyes flying out of a dark cave',
     # 山札

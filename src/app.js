@@ -425,7 +425,8 @@ function fitLayout(s = app.view) {
   // カード: 右側の残りに、列6枚・常設4枚＋市場が2段で収まる最大の大きさ
   const W = (narrow ? gm.clientWidth - 12 : side.clientWidth) - (narrow ? 0 : 250 + 10) - 8;
   const gap = 6, head = 2 * 24 + 2 * gap;
-  let cw = Math.min((W - 5 * gap) / 6, (W - 4 * gap) / 5.5);
+  const rn = Object.keys(s.reserve).length; // 常設の枚数＋市場（1.5枚分）
+  let cw = Math.min((W - 5 * gap) / 6, (W - rn * gap) / (rn + 1.5));
   if (!narrow) cw = Math.min(cw, (side.clientHeight - head) / 2 / 1.4);
   side.style.setProperty('--cw', Math.max(80, Math.floor(cw)) + 'px');
   fitCardText();

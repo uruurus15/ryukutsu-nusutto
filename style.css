@@ -146,7 +146,7 @@ input, select { background: #0e0a12; color: var(--text); border: 1px solid var(-
 #row { display: grid; grid-template-columns: repeat(6, var(--cw)); gap: 6px; }
 #row .empty { aspect-ratio: 5/7; border: 2px dashed #ffffff22; border-radius: 9px; display: grid; place-items: center; color: #776; font-size: 12px; }
 .resmk { display: flex; gap: 8px; }
-#reserve { display: grid; grid-template-columns: repeat(4, var(--cw)); gap: 6px; }
+#reserve { display: grid; grid-auto-flow: column; grid-auto-columns: var(--cw); gap: 6px; }
 #reserve .left { position: absolute; bottom: 3px; right: 5px; font-size: 13px; font-weight: 700; background: #000c; border-radius: 4px; padding: 0 5px; }
 #market { width: calc(var(--cw) * 1.5 - 6px); background: #ffffff08; border-radius: 10px; padding: 6px; display: flex; flex-direction: column; gap: 5px; }
 #market .mh { font-weight: 700; font-size: 15px; } #market .mh small { display: block; font-size: 12px; color: var(--dim); }

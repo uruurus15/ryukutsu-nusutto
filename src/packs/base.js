@@ -41,6 +41,7 @@ export default {
   reserve: [
     { card: 'yojinbo', count: 12 },
     { card: 'chizu', count: 6 },
+    { card: 'tehodoki', count: 10 },
     { card: 'seiten', count: 10 },
     { card: 'komori', count: 99 },
   ],
@@ -78,6 +79,7 @@ export default {
     // ---- 常設 ----
     yojinbo: { name: '用心棒', type: 'card', cost: 2, reserve: true, tags: ['companion'], play: [{ sw: 2 }] },
     chizu: { name: '抜け道の地図', type: 'card', cost: 3, reserve: true, play: [{ bt: 2 }] },
+    tehodoki: { name: '盗賊の手ほどき', type: 'card', cost: 2, reserve: true, play: [{ sk: 2 }] },
     seiten: { name: '黄金の聖典', type: 'card', cost: 7, reserve: true, vp: 6, play: [{ gd: 1 }] },
     komori: { name: 'コウモリの群れ', type: 'monster', sw: 2, reserve: true, reward: [{ gd: 1 }, { cl: -1 }] },
 
