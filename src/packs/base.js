@@ -83,14 +83,14 @@ export default {
     // ---- 常設 ----
     yojinbo: { name: '用心棒', type: 'card', cost: 2, reserve: true, tags: ['companion'], play: [{ sw: 2 }] },
     chizu: { name: '抜け道の地図', type: 'card', cost: 3, reserve: true, play: [{ bt: 2 }] },
-    tehodoki: { name: '盗賊の手ほどき', type: 'card', cost: 2, reserve: true, play: [{ sk: 2 }] },
+    tehodoki: { name: '盗賊の手ほどき', type: 'card', cost: 3, reserve: true, play: [{ sk: 2 }] },
     seiten: { name: '黄金の聖典', type: 'card', cost: 7, reserve: true, vp: 6, play: [{ gd: 1 }] },
     komori: { name: 'コウモリの群れ', type: 'monster', sw: 2, reserve: true, reward: [{ gd: 1 }, { cl: -1 }] },
 
     // ---- ダンジョンの山札 ----
     // 普通のカード
-    mihari: { name: '見張りの交代', type: 'card', cost: 3, count: 3, play: [{ sk: 2 }] },
-    nageknife: { name: '投げナイフ', type: 'card', cost: 3, count: 3, tags: ['weapon'], play: [{ sw: 2 }, { cl: 2 }] },
+    mihari: { name: '見張りの交代', type: 'card', cost: 3, count: 3, play: [{ sk: 2 }, { cl: -1 }] },
+    nageknife: { name: '投げナイフ', type: 'card', cost: 3, count: 3, tags: ['weapon'], play: [{ sw: 1 }, { bt: 1 }] },
     kemuri: { name: '煙玉', type: 'card', cost: 4, count: 2, play: [{ bt: 1 }, { cl: -2 }] },
     uwasa: { name: '抜け穴の噂', type: 'card', cost: 3, count: 3, play: [{ bt: 1 }, { draw: 1 }] },
     suzu: { name: '鈴つきの外套', type: 'card', cost: 2, count: 3, play: [{ sk: 2 }, { cl: 4 }] },
@@ -105,7 +105,7 @@ export default {
     kusari: { name: '鎖鎌', type: 'card', cost: 4, count: 2, tags: ['weapon'], play: [{ sw: 2 }, { bt: 1 }] },
     oneten: { name: '一攫千金', type: 'card', cost: 6, count: 1, fire: true, play: [{ gd: 3 }, { draw: 1 }, { cl: 2 }] },
     hayagake: { name: '早駆けの靴', type: 'card', cost: 5, count: 2, play: [{ bt: 3 }] },
-    shinmai: { name: '慎重な一歩', type: 'card', cost: 3, count: 2, play: [{ sk: 1 }, { cl: -2 }] },
+    shinmai: { name: '慎重な一歩', type: 'card', cost: 2, count: 2, play: [{ sk: 1 }, { cl: -2 }] },
     ookami: { name: '狼煙', type: 'card', cost: 3, count: 1, fire: true, arrive: [{ allCl: 2 }], play: [{ sk: 3 }, { cl: 2 }] },
     kagi: { name: '盗っ人の鍵束', type: 'card', cost: 4, count: 1, play: [{ sk: 1 }, { if: 'key', then: [{ gd: 2 }], else: [{ bt: 1 }] }] },
     // 普通のカード（追加分: 体力20・物音2倍の数値）
