@@ -20,7 +20,7 @@ export default {
   rules: {
     handSize: 5,
     startBonus: ['boots', 'kotsu', 'toishi', 'coin2'], // 3・4番手が開始時に選べる秘密（4番手から）
-    health: 20,               // 体力（ダメージキューブがこの数で気絶）
+    health: 16,               // 体力（ダメージキューブがこの数で気絶）
     cubesPerPlayer: 60,      // 各自のキューブ総数（物音＋ダメージで使う）
     dragonCubes: 44,         // 袋に最初から入っている竜の黒玉
     rageTrack: [4, 4, 6, 6, 8, 8, 10], // 竜の怒り（襲撃時に引く数）
