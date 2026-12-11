@@ -19,6 +19,7 @@ export default {
 
   rules: {
     handSize: 5,
+    startBonus: ['boots', 'kotsu', 'toishi', 'coin2'], // 3・4番手が開始時に選べる秘密（4番手から）
     health: 20,               // 体力（ダメージキューブがこの数で気絶）
     cubesPerPlayer: 60,      // 各自のキューブ総数（物音＋ダメージで使う）
     dragonCubes: 44,         // 袋に最初から入っている竜の黒玉
@@ -61,6 +62,9 @@ export default {
       { id: 'hush', name: '静寂の粉', count: 3, use: [{ cl: -2 }], keep: true },
       { id: 'focus', name: '集中の香', count: 3, use: [{ sk: 2 }], keep: true },
       { id: 'boots', name: '風の羽根', count: 3, use: [{ bt: 1 }], keep: true },
+      // 開始ボーナス専用（部屋には置かない）
+      { id: 'kotsu', name: '忍びの心得', count: 0, use: [{ sk: 1 }], keep: true, bonusOnly: true },
+      { id: 'toishi', name: '砥石', count: 0, use: [{ sw: 1 }], keep: true, bonusOnly: true },
     ],
     big: [
       { id: 'potion2', name: '癒しの大瓶', count: 2, use: [{ heal: 2 }] },

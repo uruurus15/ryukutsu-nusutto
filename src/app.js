@@ -317,6 +317,7 @@ async function playFx(s, fx) {
         break;
       }
       case 'secret': { sfx.secret(); const p = board.screenPos(s, s.players[e.pid].room); FX.sparkle(p.x, p.y, 24, 280); FX.popText(p.x, p.y - 60, esc(e.name), 'secret'); if (e.pid === app.me) { const d = E.secretDef(s, e.id); d && toast(`「${esc(d.name)}」を見つけた — ${secretDesc(d)}`, 4500); } break; }
+      case 'bonus': { sfx.secret(); const pp = playerPos(e.pid); pp && FX.popText(pp.x, pp.y, `開始ボーナス「${esc(e.name)}」`, 'secret'); break; }
       case 'rage': { sfx.rage(); const r = $('#rage'); r.classList.remove('pulse'); void r.offsetWidth; r.classList.add('pulse'); if (e.d > 0) FX.popText(r.getBoundingClientRect().left + 60, r.getBoundingClientRect().bottom + 10, '竜の怒りが高まった', 'bad'); break; }
       case 'arrive': { const p = slotPos(e.i); p && FX.popText(p.x, p.y, '登場！', 'clank'); break; }
       case 'dragon': {
@@ -381,12 +382,13 @@ function render() {
   $('#market').innerHTML = `<div class="mh">市場 <small>${inMarket ? '金貨' + R.marketPrice + 'で購入' : '（市の部屋にいるときだけ買える）'}</small></div>` + D.market.map(m => `<button class="mitem ${inMarket && myTurn && p.gold >= R.marketPrice && s.market[m.id] > 0 ? 'ok' : ''}" data-m="${m.id}" title="${esc(m.desc)}"><img src="${img('t_' + m.id)}"><span>${esc(m.name)}<em>${esc(m.desc)}</em></span><small>${m.id === 'crown' && s.market.crown > 0 ? (m.vp[m.count - s.market.crown] ?? '') + '点・' : ''}残${s.market[m.id]}</small></button>`).join('');
   $$('#market .mitem').forEach(b => b.onclick = () => { if (!myTurn) return; act({ t: 'market', item: b.dataset.m }); });
   // プレイヤー
-  $('#players').innerHTML = s.players.map((q, i) => {
-    const sc = E.score(s, i);
+  const order = s.order || s.players.map((_, i) => i);
+  $('#players').innerHTML = order.map(i => {
+    const q = s.players[i], sc = E.score(s, i);
     const st = q.status === 'escaped' ? '<b class="st esc">脱出</b>' : q.status === 'out' ? `<b class="st ko">気絶${q.deep ? '（0点）' : ''}</b>` : '';
     return `<div class="pl ${i === s.turn ? 'cur' : ''} ${i === me ? 'mine' : ''}" data-p="${i}" style="--c:${COLORS[i]}">
       <img class="pav" src="${img('p' + i)}">
-      <div class="pinfo"><div class="pname">${esc(q.name)} ${q.cpu ? '<small>CPU</small>' : ''}${q.offline ? '<small>切断</small>' : ''} ${st}</div>
+      <div class="pinfo"><div class="pname"><span class="ord">${order.indexOf(i) + 1}番手</span>${esc(q.name)} ${q.cpu ? '<small>CPU</small>' : ''}${q.offline ? '<small>切断</small>' : ''} ${st}</div>
       <div class="hp">${Array.from({ length: R.health }, (_, k) => `<i class="${k < q.dmg ? 'hurt' : ''}"></i>`).join('')}</div>
       <div class="pstats"><span>${IC.gd}${q.gold}</span><span class="cap" title="持てる秘宝の数">秘宝 ${q.artifacts.length}/${E.capacity(q)}</span><span class="sc">${sc.total}点</span></div>
       <div class="invs">${invHTML(s, q) || '<span class="none">持ち物なし</span>'}</div>
@@ -502,7 +504,10 @@ function renderPend(s) {
   el.hidden = false;
   if (pd.pid !== app.me) { el.innerHTML = `<div class="pwait">${esc(s.players[pd.pid].name)} が選んでいます…</div>`; return; }
   const src = pd.src ? `<div class="psrc">「${esc(E.card(s, pd.src)?.name || '')}」</div>` : '';
-  if (pd.kind === 'choose') {
+  if (pd.kind === 'bonus') {
+    el.innerHTML = `<div class="pq">開始ボーナス（${(s.order || []).indexOf(app.me) + 1}番手）<small>後の手番の埋め合わせに、秘密を1つ選んで持って始める</small></div><div class="bonusopts">${pd.opts.map((id, i) => { const d = E.secretDef(s, id); return `<button class="btn bonus" data-i="${i}"><img src="${img('t_' + id)}"><b>${esc(d.name)}</b><span>${secretDesc(d)}</span></button>`; }).join('')}</div>`;
+    $$('[data-i]', el).forEach(b => b.onclick = () => act({ i: +b.dataset.i }));
+  } else if (pd.kind === 'choose') {
     el.innerHTML = `${src}<div class="pq">どれか1つを選ぶ</div><div class="pbtns">${pd.opts.map((o, i) => `<button class="btn big" data-i="${i}">${opsText(o, nameOf(s))}</button>`).join('')}</div>`;
     $$('[data-i]', el).forEach(b => b.onclick = () => act({ i: +b.dataset.i }));
   } else if (pd.kind === 'tele') {
@@ -565,7 +570,7 @@ function itemsRules() {
   const D = app.view ? E.defs(app.view) : E.defs({ packs: [], mapId: 'ryukutsu' });
   const row = (im, name, desc) => `<div><img src="${img(im)}"><span><b>${esc(name)}</b> ${desc}</span></div>`;
   return `<p class="small">部屋の<span style="color:#b48aff">紫の「？」</span>は小さな秘密、<span style="color:#f0b030">金の「？」</span>は大きな秘密（深層のみ）。1部屋に1個だけで、先に入った人が拾える（早い者勝ち）。何が出るかは拾うまでわからない。</p>
-  <div class="legend items">${D.secrets.small.map(d => row('t_' + d.id, d.name + '（小）', secretDesc(d))).join('')}${D.secrets.big.map(d => row('t_' + d.id, d.name + '（大）', secretDesc(d))).join('')}</div>
+  <div class="legend items">${D.secrets.small.filter(d => !d.bonusOnly).map(d => row('t_' + d.id, d.name + '（小）', secretDesc(d))).join('')}${D.secrets.big.map(d => row('t_' + d.id, d.name + '（大）', secretDesc(d))).join('')}</div>
   <p class="small">市場の部屋にいるとき、金貨${D.rules.marketPrice}枚で買える。</p>
   <div class="legend items">${D.market.map(m => row('t_' + m.id, m.name, esc(m.desc))).join('')}</div>
   <p class="small">持ち物はプレイヤー欄に絵つきで出る（マウスを乗せると説明）。取っておいた秘密は画面右下のボタンで使う。</p>`;
@@ -573,6 +578,10 @@ function itemsRules() {
 function showRules() {
   modal(`<h2>あそびかた</h2><div class="rules">
   <p>竜が眠る洞窟に忍びこみ、<b>秘宝を持って地上へ戻る</b>ぬすっとのゲーム。物音を立てると竜が目を覚まして襲ってくる。</p>
+  <h3>手番の順と開始ボーナス</h3><ul>
+  <li>手番の順はゲーム開始時にくじで決まり、ゲーム中は変わらない（プレイヤー欄の「○番手」）。</li>
+  <li>3番手・4番手は不利なので、開始時に秘密を1つ選んで持って始める。4番手が先に選び、残りから3番手が選ぶ。
+  選べるのは「風の羽根（${IC.bt}+1）」「忍びの心得（${IC.sk}+1）」「砥石（${IC.sw}+1）」「金貨袋（すぐ${IC.gd}+2）」。金貨袋以外は取っておいて好きな手番に使う。</li></ul>
   <h3>手番</h3><ul>
   <li>手札5枚を<b>すべて</b>出す。カードから ${IC.sk} 技・${IC.sw} 剣・${IC.bt} 足・${IC.cl} 物音・${IC.gd} 金貨 が得られる。</li>
   <li>${IC.sk} 技で列や常設のカードを買う（捨て札に入り、次からデッキで使える）。仕掛けは買うとすぐ効果。</li>

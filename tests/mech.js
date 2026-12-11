@@ -7,7 +7,7 @@ registerPack(testmech);
 let fails = 0, n = 0;
 const ok = (c, m) => { n++; if (!c) { fails++; console.log('NG', m); } };
 function fresh() {
-  const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], packs: ['testmech'], mapId: 'ryukutsu', seed: 7 });
+  const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], packs: ['testmech'], mapId: 'ryukutsu', seed: 7, shuffleOrder: false });
   const p = s.players[0];
   p.hand = []; p.deck = []; p.discard = [];
   return { s, p, q: s.players[1] };

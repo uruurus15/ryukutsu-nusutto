@@ -20,7 +20,7 @@ function rnd(s) {
 function shuffle(s, a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd(s) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
 // ---------------- 準備 ----------------
-export function newGame({ players, packs = [], mapId = 'random', seed = Date.now() }) {
+export function newGame({ players, packs = [], mapId = 'random', seed = Date.now(), shuffleOrder = true }) {
   if (mapId === 'random') mapId = 'random:' + ((Math.imul(seed >>> 0, 2654435761) ^ 0x5bd1e995) >>> 0);
   const s = {
     v: 1, packs: ['base', ...packs.filter(p => p !== 'base')], mapId, rng: seed >>> 0,
@@ -34,6 +34,9 @@ export function newGame({ players, packs = [], mapId = 'random', seed = Date.now
     dmg: 0, bag: 0, clank: 0, artifacts: [], items: { key: 0, bag: 0 }, crowns: [], gold: 0,
     secrets: [], vpTokens: [], took: {}, status: 'in', deep: false, order: 0,
   }));
+  // 手番の順: 開始時にシャッフルして、ゲーム中は変えない（s.turn はプレイヤー番号のまま）
+  s.order = s.players.map((_, i) => i);
+  if (shuffleOrder) shuffle(s, s.order);
   s.players.forEach(p => {
     for (const [cid, n] of D.starter) for (let i = 0; i < n; i++) p.deck.push(cid);
     shuffle(s, p.deck);
@@ -62,8 +65,14 @@ export function newGame({ players, packs = [], mapId = 'random', seed = Date.now
   // 最初の列（初回は竜の紋章があっても襲わない・登場効果なし）
   for (let i = 0; i < R.rowSize; i++) s.row[i] = drawDungeon(s);
   s.players.forEach(p => drawCards(s, p, R.handSize));
-  s.turn = 0;
+  s.turn = s.order[0];
   startTurn(s);
+  // 3・4番手のボーナス: 4番手から順に、開始ボーナスの秘密を1つずつ選ぶ（選ばれたものは残りから消える）
+  const pickers = s.order.slice(2).reverse();
+  if ((R.startBonus || []).length && pickers.length) {
+    s.pend = { pid: pickers[0], kind: 'bonus', opts: R.startBonus.slice(), next: pickers.slice(1) };
+    log(s, `${s.players[pickers[0]].name}（${s.order.length}番手）が開始ボーナスを選んでいます`);
+  }
   return s;
 }
 
@@ -138,8 +147,9 @@ function startTurn(s) {
 function nextPlayer(s) {
   const n = s.players.length;
   if (s.players.every(p => p.status !== 'in')) return endGame(s, false);
-  s.turn = (s.turn + 1) % n;
-  if (s.turn === 0) s.round++;
+  const order = s.order || s.players.map((_, i) => i);
+  s.turn = order[(order.indexOf(s.turn) + 1) % n];
+  if (s.turn === order[0]) s.round++;
 }
 
 // 物音
@@ -381,6 +391,17 @@ function act(s, pid, a) {
     const pd = s.pend;
     if (pd.pid !== pid) return { err: 'あなたの番ではありません' };
     switch (pd.kind) {
+      case 'bonus': { // 開始ボーナスの秘密を選ぶ
+        const id = pd.opts[a.i]; if (!id) return { err: '選択肢がない' };
+        const d = secretDef(s, id);
+        s.pend = null;
+        log(s, `${p.name} は開始ボーナスに「${d.name}」を選んだ`);
+        fx(s, { k: 'bonus', pid, id, name: d.name });
+        if (d.keep) p.secrets.push(id); else if (d.use) run(s, pid, d.use);
+        const rest = pd.opts.filter((_, i) => i !== a.i);
+        if (pd.next.length) s.pend = { pid: pd.next[0], kind: 'bonus', opts: rest, next: pd.next.slice(1) };
+        return;
+      }
       case 'choose': {
         const o = pd.opts[a.i]; if (!o) return { err: '選択肢がない' };
         s.pend = null; run(s, pid, [...o, ...pd.rest], pd.src); return;

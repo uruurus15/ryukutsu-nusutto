@@ -114,6 +114,8 @@ TOK = {
     't_hush': 'a small paper packet of sparkling silver powder',
     't_focus': 'a stick of incense with purple swirling smoke',
     't_focus2': 'an ornate golden incense burner with glowing blue smoke',
+    't_kotsu': 'a small rolled paper scroll tied with a red string, with a black ninja mask emblem',
+    't_toishi': 'a grey whetstone with a small sharp knife resting on it, sparks',
     't_boots': 'a single bright turquoise and green feather with swirling green wind magic around it',
     't_chalice': 'a silver chalice with a crescent moon emblem, glowing softly',
     't_key': 'an ornate golden skeleton key',

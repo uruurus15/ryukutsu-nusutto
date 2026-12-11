@@ -83,6 +83,11 @@ export function botAction(s, pid) {
   const pd = s.pend;
   if (pd && pd.pid === pid) {
     switch (pd.kind) {
+      case 'bonus': { // 足 > 剣 > 金 > 技 の順に好む
+        const pref = ['boots', 'toishi', 'coin2', 'kotsu'];
+        let bi = 0; pd.opts.forEach((id, i) => { if (pref.indexOf(id) >= 0 && (pref.indexOf(id) < pref.indexOf(pd.opts[bi]) || pref.indexOf(pd.opts[bi]) < 0)) bi = i; });
+        return { i: bi };
+      }
       case 'choose': {
         let bi = 0, bv = -1;
         pd.opts.forEach((o, i) => { const v = o.reduce((a, x) => a + (x.sk || 0) + (x.sw || 0) * (ts.sw < 3 ? 1 : 0.5) + (x.bt || 0) * 1.3 + (x.gd || 0) * 0.9 + (x.heal || 0) * (p.dmg > hpMax(s) * 0.35 ? 1.5 : 0.5) + (x.draw || 0) * 1.4 - (x.cl || 0) * 0.5 - (x.dragonAttack ? 4 : 0) + (x.tele || x.takeAdjacentSecret ? 1.2 : 0) + (x.trash ? 0.5 : 0), 0); if (v > bv) { bv = v; bi = i; } });
