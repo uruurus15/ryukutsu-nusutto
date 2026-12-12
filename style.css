@@ -337,3 +337,10 @@ footer.me { --meh: clamp(210px, 27vh, 300px); display: flex; gap: 10px; padding:
 .maphint { display: block; color: var(--gold); margin-top: 4px; }
 .inv.pick { background: #2a4a6a88; } .inv.shrine { background: #6a3a1a88; }
 .sc.hid { opacity: .6; }
+.card .bad, .bad { color: #ff8a7a; }
+.ti.blade .bg { fill: #8a5a12; stroke: #ffd36a; stroke-width: 2; }
+.feat.f-altar circle { fill: #5a2a12; stroke: #ffb04a; }
+.feat.f-altar text { fill: #ffd36a; font-size: 36px; }
+.pickc.sel { outline: 3px solid #ffd34a; border-radius: 10px; transform: translateY(-6px); }
+#hand .fromdeck { position: relative; opacity: .92; }
+#hand .fromdeck .fdl { position: absolute; left: 0; right: 0; bottom: -2px; text-align: center; font-size: 11px; background: #3b2a66; color: #e8dcff; border-radius: 6px; }

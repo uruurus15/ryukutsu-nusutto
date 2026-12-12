@@ -10,6 +10,9 @@ export function cardValue(s, id, p) {
   let v = 0;
   // 列に強い怪物がいるほど剣の価値が上がる
   const swW = 0.8 + 0.15 * s.row.filter(id => id && card(s, id).type === 'monster' && card(s, id).sw >= 3).length;
+  // デッキの武器の割合が高いほど「ほかの武器が場にあれば」が当たりやすい
+  const mine = p ? [...p.deck, ...p.hand, ...p.discard, ...p.play] : [];
+  const weaponOdds = Math.min(0.9, 0.25 + 1.2 * mine.filter(x => card(s, x)?.tags?.includes('weapon')).length / Math.max(1, mine.length));
   const walk = ops => {
     for (const o of ops || []) {
       v += (o.sk || 0) * 1 + (o.sw || 0) * swW + (o.bt || 0) * 1.3 + (o.gd || 0) * 0.9 + (o.draw || 0) * 1.4 + (o.heal || 0) * (p.dmg > hpMax(s) * 0.35 ? 1.5 : 0.6);
@@ -20,8 +23,11 @@ export function cardValue(s, id, p) {
       v += (o.othersCl || 0) * 0.3 + (o.goldBonus || 0) * 0.8 + (o.gemDiscount || 0) * 0.3 + (o.discardDraw ? 0.8 : 0) + (o.replaceRow ? 0.4 : 0)
         + (o.takeAdjacentSecret ? 1.2 : 0) + (o.ignoreCrystal ? 0.4 : 0) + (o.ignoreTunnelMonsters ? 0.5 : 0) + (o.skPerClank || o.skPerClank2 ? 1 : 0)
         + (o.dragonCubesBack || 0) * 0.2 + (o.trashCard || o.trashBurgle ? 0.6 : 0) - (o.dragonAttack ? 2 : 0) - (o.allCl || 0) * 0.2
+        + (o.topDeck ? 2.5 : 0) + (o.extraTurn ? 6 : 0) + (o.cycle ? 1.2 : 0) + (o.takeRow ? 4 : 0) + (o.othersDmg || 0) * 0.8
+        - (o.othersDraw || 0) * 0.9 - (o.endFire || 0) * 2.2 + (o.medal || 0) * 4
         + (o.pick || 0) * (s.revealed ? 0.9 : 0.2) + (o.ghostOut || 0) * ((s.ghosts || 0) > 0 ? 1.3 : 0.3) + (o.reveal ? 0.2 : 0) - (o.addGhost || 0) * 0.3;
-      if (o.then) { const b = v; walk(o.then); v = b + (v - b) * 0.55; }
+      if (o.then) { const b = v; walk(o.then); v = b + (v - b) * (o.if === 'weapon' ? weaponOdds : 0.55); }
+      if (o.per) { const b = v; walk(o.per.ops); v = b + (v - b) * (o.per.tag === 'weapon' ? weaponOdds * 1.5 : 0.8); }
     }
   };
   walk(c.play);
@@ -42,6 +48,7 @@ function plan(s, pid) {
     if (u === 0) continue;
     for (const e of exits(s, u)) {
       if (e.t.lock && !p.items.key && !s.openLocks?.[e.i] && !(p.picks > 0)) continue;
+      if (e.t.blade && !(s.turn === pid && (s.ts?.sw || 0) >= e.t.blade)) continue;
       if (e.to === 0 && !p.artifacts.length) continue;
       const d = dist.get(u) + weight(e) + (room(s, e.to)?.crystal ? 0.5 : 0);
       if (!dist.has(e.to) || d < dist.get(e.to)) { dist.set(e.to, d); prev.set(e.to, { from: u, e }); q.push(e.to); }
@@ -67,7 +74,7 @@ function chooseTarget(s, pid) {
     for (const [rid, d] of pl.dist) {
       if (rid === 0 || rid === p.room || d > fd) continue;
       const rr = room(s, rid), st = s.rooms[rid];
-      const f = (rr.shrine && !p.shrines.includes(rid)) || (rr.vault && !st.opened && p.picks > 0) || (rr.idol && s.idols > 0 && !s.ts?.idol) || (rr.spring && p.dmg >= 3);
+      const f = (rr.shrine && !p.shrines.includes(rid)) || (rr.vault && !st.opened && p.picks > 0) || (rr.idol && s.idols > 0 && !s.ts?.idol) || (rr.spring && p.dmg >= 3 && !p.artifacts.length && !s.countdown) || (rr.altar && !st.altar?.[pid] && (s.ts?.sw || 0) >= (R.altarSw || 2));
       if (f) { fb = rid; fd = d; }
     }
     if (fb != null) return { target: fb, pl };
@@ -88,7 +95,8 @@ function chooseTarget(s, pid) {
     const rr = room(s, rid);
     if (rr.shrine && !p.shrines?.includes(rid)) v += (p.shrines.length + 1) * 2 + 4;
     if (rr.vault && !st.opened && p.picks > 0) v += rr.vault === 'chest' ? 11 : rr.vault === 'cell' ? 10 : 8;
-    if (rr.spring && p.dmg >= 3) v += 5;
+    if (rr.spring && p.dmg >= 3 && !p.artifacts.length && !s.countdown) v += 5;
+    if (rr.altar && !st.altar?.[pid] && (s.ts?.sw || 0) >= (R.altarSw || 2)) v += 7;
     if (rr.idol && s.idols > 0) v += 10;
     if (v <= 0) continue;
     const sc = v - d * 2.2;
@@ -110,7 +118,7 @@ export function botAction(s, pid) {
       }
       case 'choose': {
         let bi = 0, bv = -1;
-        pd.opts.forEach((o, i) => { const v = o.reduce((a, x) => a + (x.sk || 0) + (x.sw || 0) * (ts.sw < 3 ? 1 : 0.5) + (x.bt || 0) * 1.3 + (x.gd || 0) * 0.9 + (x.heal || 0) * (p.dmg > hpMax(s) * 0.35 ? 1.5 : 0.5) + (x.draw || 0) * 1.4 - (x.cl || 0) * 0.5 - (x.dragonAttack ? 4 : 0) + (x.tele || x.takeAdjacentSecret ? 1.2 : 0) + (x.trash ? 0.5 : 0), 0); if (v > bv) { bv = v; bi = i; } });
+        pd.opts.forEach((o, i) => { const v = o.reduce((a, x) => a + (x.sk || 0) + (x.sw || 0) * (ts.sw < 3 ? 1 : 0.5) + (x.bt || 0) * 1.3 + (x.gd || 0) * 0.9 + (x.heal || 0) * (p.dmg > hpMax(s) * 0.35 ? 1.5 : 0.5) + (x.draw || 0) * 1.4 - (x.cl || 0) * 0.5 - (x.dragonAttack ? 4 : 0) + (x.tele || x.takeAdjacentSecret ? 1.2 : 0) + (x.trash ? 0.5 : 0) + (x.medal ? 4.5 : 0), 0); if (v > bv) { bv = v; bi = i; } });
         return { i: bi };
       }
       case 'tele': {
@@ -127,6 +135,15 @@ export function botAction(s, pid) {
         i = p.discard.findIndex(c => c === 'shinobi');
         if (i >= 0) return { zone: 'discard', i };
         return { skip: true };
+      }
+      case 'cycle': { // 音（ガチャン）と弱い札を捨てる
+        const is = []; p.hand.forEach((c, j) => { if (c === 'gachan' || cardValue(s, c, p) < 1.2) is.push(j); });
+        return { is };
+      }
+      case 'takeRow': {
+        let bi = pd.rows[0], bv = -1e9;
+        for (const i of pd.rows) { const id = s.row[i], v = cardValue(s, id, p) + card(s, id).cost * 0.3; if (v > bv) { bv = v; bi = i; } }
+        return { row: bi };
       }
       case 'discardDraw': {
         let i = p.hand.findIndex(c => c === 'gachan');
@@ -147,6 +164,7 @@ export function botAction(s, pid) {
   }
   if (s.turn !== pid) return null;
   if (p.hand.length) return { t: 'play', i: 0 };
+  { const id = p.deck.find(x => card(s, x).bottom); if (id) return { t: 'playDeck', id }; }
   // 取っておいた秘密を使う
   for (const id of p.secrets) {
     if (id === 'hush' && p.clank >= 2) return { t: 'secret', id };
@@ -182,15 +200,16 @@ export function botAction(s, pid) {
   });
   for (const [id, n] of Object.entries(s.reserve)) {
     if (!(n > 0)) continue; const c = card(s, id);
-    if (c.type === 'monster') { if (canBuy(s, pid, id).ok && !best) return { t: 'buy', res: id }; continue; }
+    if (c.type === 'monster') continue;
     if (!canBuy(s, pid, id).ok) continue;
     const v = cardValue(s, id, p) + c.cost * 0.2 - 0.3;
     if (v > bv) { bv = v; best = { t: 'buy', res: id }; }
   }
+  // 常設の怪物: 倒せるなかで金貨の多いもの（深層の岩喰い鬼など）。報酬が金貨3以上なら買い物より先に
+  const gdOf = id => (card(s, id).reward || []).reduce((a, o) => a + (o.gd || 0), 0);
+  const mons = Object.keys(s.reserve).filter(id => card(s, id).type === 'monster' && s.reserve[id] > 0 && canBuy(s, pid, id).ok).sort((a, b) => gdOf(b) - gdOf(a));
+  if (mons.length && (gdOf(mons[0]) >= 3 || !best)) return { t: 'buy', res: mons[0] };
   if (best) return best;
-  // 余った剣で常設の怪物
-  const mon = Object.keys(s.reserve).find(id => card(s, id).type === 'monster');
-  if (mon && canBuy(s, pid, mon).ok) return { t: 'buy', res: mon };
   return { t: 'end' };
 }
 function deviceValue(s, pid, c) {
@@ -208,6 +227,7 @@ function deviceValue(s, pid, c) {
     if (o.choose || o.trash || o.replaceRow || o.takeAdjacentSecret) v += 0.8;
     if (o.dragonCubesBack) v += o.dragonCubesBack * 0.2;
     if (o.pick) v += o.pick * 0.9;
+    if (o.sw) v += o.sw * (s.row.some(id => id && card(s, id).type === 'monster') || Object.keys(s.reserve).some(id => card(s, id).type === 'monster' && card(s, id).deepOnly && isDeep(s, p.room)) ? 0.9 : 0.3);
     if (o.ghostOut) v += Math.min(o.ghostOut, s.ghosts || 0) * 2.2;
   }
   return v;

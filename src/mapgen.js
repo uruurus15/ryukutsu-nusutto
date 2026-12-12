@@ -55,7 +55,7 @@ function dijkstra(m, from, { key = false, reverse = false, crystal = 0 } = {}) {
   const adj = new Map(m.rooms.map(r => [r.id, []]));
   const cr = new Set(crystal ? m.rooms.filter(r => r.crystal).map(r => r.id) : []);
   for (const t of m.tunnels) {
-    if (t.lock && !key) continue;
+    if ((t.lock || t.blade) && !key) continue; // 剣の門も「鍵なし」の道からは外す（剣がなくても帰れることを確かめるため）
     const c = 1 + (t.foot || 0), mon = t.mon || 0;
     const [a, b] = reverse ? [t.b, t.a] : [t.a, t.b];
     // reverse のときは「b→a を逆向きにたどる」ので、実際に入る部屋は a（= 本来の行き先は辺の元の向き）
@@ -371,6 +371,35 @@ export function generateMap(seed) {
 // ふつうのランダム地図を作ってから、地下墓地の仕掛けを部屋に置く（同じ種なら誰の手元でも同じ）。
 //   灯籠の祠 5（上層2・深層3）、呪われた部屋 4（深層）、錠前の部屋 6（宝箱 深層2／書庫 上下1ずつ／牢 上下1ずつ）、
 //   癒しの泉 2（上下1ずつ）、蛙の祭壇 1（深層）、転移門 1組（上層の中ほど ↔ 深層の中ほど）
+// 関所: 上層1段目と2段目の間の通路を「下りの一方通行」にし、真ん中の1本を錠（合鍵か解錠針で開く近道）、
+// 端の1本だけを両向きの帰り道にする。秘宝を取って早く帰る人は、鍵を使うか端へ回り道しないと戻れない。
+// 帰り道の端は左右どちらか（種で決まる）。閉じ込め（鍵なしで入れて戻れない部屋）ができたら、次の通路を両向きに戻す。
+const GATE_FOOT = 2; // 端の帰り道は険しい登り道（足+2）
+function gate(rooms, tunnels, rowOf, R) {
+  const byId = new Map(rooms.map(r => [r.id, r]));
+  const cross = tunnels.filter(t => !t.portal && [rowOf(byId.get(t.a)), rowOf(byId.get(t.b))].sort().join() === '1,2');
+  if (cross.length < 2) return;
+  const mid = t => (byId.get(t.a).x + byId.get(t.b).x) / 2;
+  const side = R() < 0.5 ? 1 : -1; // 帰り道を置く側（1 = 右）
+  cross.sort((p, q) => side * (mid(q) - mid(p))); // 帰り道の側の端から順に
+  const back = [cross[0]];
+  const rest = cross.slice(1);
+  const lock = rest.slice().sort((p, q) => Math.abs(mid(p) - W / 2) - Math.abs(mid(q) - W / 2))[0];
+  for (const t of rest) {
+    for (const k of ['foot', 'mon', 'lock', 'oneway']) delete t[k];
+    if (t === lock) { t.lock = true; t.gate = true; continue; }
+    if (rowOf(byId.get(t.a)) === 2) [t.a, t.b] = [t.b, t.a]; // 上（1段目）→ 下（2段目）
+    t.oneway = true; t.gate = true;
+  }
+  for (const t of back) { delete t.oneway; delete t.lock; delete t.mon; t.foot = GATE_FOOT; t.gate = true; }
+  // 閉じ込めの確認（鍵なしで入れる部屋は、鍵なしで入口へ戻れること）
+  const m = { rooms, tunnels, start: 1 };
+  for (const t of rest) {
+    const f0 = dijkstra(m, 1), b0 = dijkstra(m, 1, { reverse: true });
+    if (!rooms.some(r => f0.has(r.id) && !b0.has(r.id))) break;
+    if (t.oneway) delete t.oneway;
+  }
+}
 export function generateCatacomb(seed) {
   const base = generateMap(seed);
   const R = rng((seed ^ 0x5CA7AC0B) >>> 0);
@@ -412,5 +441,48 @@ export function generateCatacomb(seed) {
     if (tunnels.some(t => (t.a === a.id && t.b === b.id) || (t.a === b.id && t.b === a.id))) continue;
     tunnels.push({ a: a.id, b: b.id, portal: true }); a.portal = b.id; b.portal = a.id; break outer;
   }
+  gate(rooms, tunnels, rowOf, R);
   return { ...base, id: 'catacomb:' + (seed >>> 0), name: '地下墓地', catacomb: true, fog: true, rooms, tunnels };
+}
+
+// ---------------- 牙の坑道（拡張「剣と牙の坑道」用） ----------------
+// ふつうのランダム地図に、剣の祭壇 3（上層1・深層2）と剣の門 3（上層1・深層2）を置く。
+//   剣の祭壇: 剣2を払って3つから1つ選ぶ（1人1部屋1回）。剣の門: 剣3がないと通れない（剣は減らない）。
+//   剣の門は錠と同じく、使うと秘宝か出口までの道が足2以上短くなる通路だけに置き、剣がなくても帰れる（閉じ込めなし）ようにする。
+export function generateBlade(seed) {
+  const base = generateMap(seed);
+  const R = rng((seed ^ 0x8B1ADE5) >>> 0);
+  const rooms = base.rooms.map(r => ({ ...r })), tunnels = base.tunnels.map(t => ({ ...t }));
+  const rowOf = r => ROW_Y.reduce((bi, y, i) => Math.abs(y - r.y) < Math.abs(ROW_Y[bi] - r.y) ? i : bi, 0);
+  const free = r => !r.entrance && !r.market && !r.crystal && !r.artifact && !r.feat;
+  const nb = (a, b) => tunnels.some(t => (t.a === a.id && t.b === b.id) || (t.a === b.id && t.b === a.id));
+  const putAltar = (list, n) => {
+    const out = [];
+    for (const r of R.shuffle(list.filter(free))) { if (out.length >= n) break; if (!out.some(o => nb(o, r))) out.push(r); }
+    for (const r of R.shuffle(rooms.filter(free))) { if (out.length >= n) break; if (!out.includes(r)) out.push(r); }
+    out.forEach(r => { r.feat = 'altar'; r.altar = true; delete r.secret; });
+  };
+  putAltar(rooms.filter(r => !r.deep && rowOf(r) >= 2), 1);
+  putAltar(rooms.filter(r => r.deep && r.artifact !== 40), 2);
+  const m = { rooms, tunnels, start: 1 };
+  const plain = t => t.a !== 1 && t.b !== 1 && !t.lock && !t.oneway && !t.special && !t.portal && !t.blade;
+  const level = t => Math.max(rooms[t.a - 1].y, rooms[t.b - 1].y);
+  const arts0 = () => { const f0 = dijkstra(m, 1); return rooms.filter(r => r.artifact && f0.has(r.id)).length; };
+  const before = arts0();
+  const tryGate = t => {
+    t.blade = 3; const keepMon = t.mon; delete t.mon;
+    const f0 = dijkstra(m, 1), b0 = dijkstra(m, 1, { reverse: true });
+    if (rooms.some(r => f0.has(r.id) && !b0.has(r.id)) || arts0() < before) { delete t.blade; if (keepMon) t.mon = keepMon; return false; }
+    return true;
+  };
+  // 上層1・深層2を目安に、近道になる（足2以上縮む）通路から。足りなければ足1縮む通路・反対の層からも
+  let got = 0;
+  for (const [zone, n, min] of [[t => level(t) < DEPTH_Y && level(t) > 300, 1, 2], [t => level(t) > DEPTH_Y, 3, 2], [t => level(t) > 300, 3, 1]]) {
+    for (const t of R.shuffle(tunnels.filter(x => plain(x) && zone(x)))) {
+      if (got >= n) break;
+      if (lockSaving(m, t) < min) continue;
+      if (tryGate(t)) got++;
+    }
+  }
+  return { ...base, id: 'blade:' + (seed >>> 0), name: '牙の坑道', blade: true, rooms, tunnels };
 }

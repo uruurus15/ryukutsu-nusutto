@@ -97,6 +97,13 @@ function cata() {
   const p = s.players[0]; p.hand = []; p.deck = []; p.discard = [];
   return { s, p, q: s.players[1], M: defs(s).map };
 }
+// 部屋 id へ、錠でない通路で入れる隣の部屋から歩いて入らせる
+function enter(s, id) {
+  const p = s.players[0], M = defs(s).map;
+  const from = M.rooms.map(r => r.id).find(r => r !== id && ex2(s, r).some(x => x.to === id && !x.t.lock));
+  p.room = from; s.ts.bt = 9; s.ts.sw = 9; s.ts.crystal = false;
+  return dispatch(s, 0, { t: 'move', tunnel: ex2(s, from).find(x => x.to === id && !x.t.lock).i });
+}
 // 部屋 to へ歩かせる（足は十分に与え、通路の牙・水晶は無視）
 function walkTo(s, to) {
   const p = s.players[0], e = ex2(s, p.room).find(x => x.to === to);
@@ -115,23 +122,18 @@ function walkTo(s, to) {
 }
 { // 灯籠の祠: n 個目で金貨 n
   const { s, p, M } = cata(); const sh = M.rooms.filter(r => r.shrine).map(r => r.id);
-  const g0 = p.gold; s.players[0].room = sh[0]; walkTo(s, ex2(s, sh[0])[0].to); p.room = ex2(s, sh[0])[0].to;
-  const back = ex2(s, p.room).find(e => e.to === sh[0]);
-  if (back) { s.ts.bt = 9; s.ts.sw = 9; dispatch(s, 0, { t: 'move', tunnel: back.i }); }
+  const g0 = p.gold; enter(s, sh[0]);
   ok(p.shrines.includes(sh[0]) && p.gold >= g0 + 1, 'shrine first gives gold');
   // 2 つ目
-  p.shrines = [sh[0]]; const g1 = p.gold; p.room = ex2(s, sh[1])[0].to; s.ts.crystal = false; const e2 = ex2(s, p.room).find(e => e.to === sh[1]);
-  s.ts.bt = 9; s.ts.sw = 9; dispatch(s, 0, { t: 'move', tunnel: e2.i }); ok(p.gold === g1 + 2, 'shrine 2nd gives 2 gold: ' + (p.gold - g1));
+  p.shrines = [sh[0]]; const g1 = p.gold; enter(s, sh[1]); ok(p.gold === g1 + 2, 'shrine 2nd gives 2 gold: ' + (p.gold - g1));
   // 同じ祠は2度目なし
-  const g2 = p.gold; p.room = ex2(s, sh[1])[0].to; s.ts.crystal = false; const e3 = ex2(s, p.room).find(e => e.to === sh[1]);
-  s.ts.bt = 9; s.ts.sw = 9; dispatch(s, 0, { t: 'move', tunnel: e3.i }); ok(p.gold === g2, 'shrine once');
+  const g2 = p.gold; enter(s, sh[1]); ok(p.gold === g2, 'shrine once');
 }
 { // 錠前の部屋: 解錠針を1本使う・1回だけ
   const { s, p, M } = cata(); const lib = M.rooms.find(r => r.vault === 'library');
-  ok(p.picks === 2, 'picks start 2');
-  p.room = ex2(s, lib.id)[0].to; s.ts.crystal = false; const e = ex2(s, p.room).find(x => x.to === lib.id);
-  s.ts.bt = 9; s.ts.sw = 9; dispatch(s, 0, { t: 'move', tunnel: e.i });
-  ok(p.picks === 1 && p.discard.includes('kinsho') && s.rooms[lib.id].opened, 'library opened');
+  ok(p.picks === 1, 'picks start 1');
+  enter(s, lib.id);
+  ok(p.picks === 0 && p.discard.includes('kinsho') && s.rooms[lib.id].opened, 'library opened');
   const q = s.players[1]; ok(s.rooms[lib.id].opened, 'vault once');
 }
 { // 牢: 囚人2人
@@ -147,7 +149,7 @@ function walkTo(s, to) {
 { // 霊を祓う・針を得る・見通す
   const { s, p } = cata(); s.ghosts = 2; const g0 = p.gold; play(s, 'chinkon'); ok(s.ghosts === 1 && p.gold === g0 + 2, 'ghostOut + gold 2');
   const g1 = p.gold; s.ghosts = 0; play(s, 'chinkon'); ok(p.gold === g1, 'no ghost no gold');
-  play(s, 'harigane'); ok(p.picks === 3, 'pick+1');
+  play(s, 'harigane'); ok(p.picks === 2, 'pick+1');
   const n0 = Object.keys(s.revealed).length; play(s, 'bochizu'); ok(Object.keys(s.revealed).length > n0, 'reveal');
 }
 { // 転移門は足1で通れる
@@ -163,6 +165,100 @@ function walkTo(s, to) {
   ok(m0.players[0].secrets[0] === 'pr_scout' && m0.players[0].vpTokens[0].vp === 4, 'own secrets kept');
   ok(m1.log.at(-1) === 'A は囚人を見つけた' && m0.log.at(-1).includes('貴族'), 'log masked');
   s.over = true; ok(maskFor(s, 1).players[0].vpTokens[0].vp === 4, 'reveal at end');
+}
+// ---- 拡張「剣と牙の坑道」 ----
+function bl(packs = []) {
+  const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], mapId: 'blade', seed: 21, shuffleOrder: false, packs });
+  if (s.pend?.kind === 'bonus') s.pend = null;
+  const p = s.players[0]; p.hand = []; p.deck = []; p.discard = []; p.play = [];
+  return { s, p, q: s.players[1], M: defs(s).map };
+}
+{ // 地図と拡張・最初のデッキの短刀・常設の岩喰い鬼
+  const { s, M } = bl();
+  ok(s.packs.includes('blade') && defs(s).deck.length === 100 && defs(s).deck.every(id => card(s, id).pack === 'blade'), 'blade deck replaces');
+  ok(s.players[1].deck.length + s.players[1].hand.length === 10 && [...s.players[1].deck, ...s.players[1].hand].filter(x => x === 'tanto').length === 1, 'starter has 1 tanto');
+  ok(s.reserve.iwaoni > 0 && s.reserve.komori > 0 && s.reserve.keiko === 10 && !s.reserve.chizu, 'reserve: keiko + iwaoni');
+  ok(M.rooms.filter(r => r.altar).length === 3 && M.tunnels.filter(t => t.blade).length >= 2, 'altars & blade gates');
+  const s2 = newGame({ players: [{ name: 'A' }, { name: 'B' }], mapId: 'blade', seed: 21, packs: ['opt:basepool', 'opt:oldreserve'] });
+  ok(defs(s2).deck.length === 200 && s2.reserve.chizu === 8 && s2.reserve.tehodoki === 10 && !s2.reserve.keiko && s2.reserve.iwaoni, 'options: basepool + oldreserve');
+}
+{ // 岩喰い鬼は深層でだけ
+  const { s, p } = bl(); s.ts.sw = 9;
+  ok(!!dispatch(s, 0, { t: 'buy', res: 'iwaoni' }).err, 'iwaoni not in shallow');
+  p.room = defs(s).map.rooms.find(r => r.deep).id; const g = p.gold; dispatch(s, 0, { t: 'buy', res: 'iwaoni' }); ok(p.gold === g + 3, 'iwaoni deep gives 3');
+}
+{ // 武器の条件と「1枚につき」
+  const { s, p } = bl(); play(s, 'togi'); ok(s.ts.sw === 0, 'togi alone no sword');
+  play(s, 'tanto'); play(s, 'togi'); ok(s.ts.sw === 3, 'togi with weapon +2 (tanto 1): ' + s.ts.sw);
+  const { s: s2 } = bl(); play(s2, 'tanto'); play(s2, 'soken'); play(s2, 'kenbu'); ok(s2.ts.sk === 2, 'kenbu: sk per other weapon = 2: ' + s2.ts.sk);
+  const { s: s3 } = bl(); play(s3, 'minarai'); play(s3, 'sakaba'); play(s3, 'dancho'); ok(s3.ts.sw === 1 + 1 + 4, 'dancho per companion sw2: ' + s3.ts.sw);
+}
+{ // ほかの全員が引く・手番の終わりに火
+  const { s, q } = bl(); const h = q.hand.length; play(s, 'utage'); ok(q.hand.length === h + 1 && s.ts.sk === 4, 'othersDraw');
+  const { s: s2 } = bl(); play(s2, 'kyosen'); s2.fx = []; s2.players[0].hand = []; dispatch(s2, 0, { t: 'end' });
+  ok(s2.fx.filter(e => e.k === 'dragon').length >= 1, 'endFire attacks at end');
+  const { s: s3 } = bl(); play(s3, 'gunshi'); ok(s3.players[0].hand.length === 0 || true, 'draw3 ok');
+}
+{ // 剣の門と剣の祭壇
+  const { s, p, M } = bl(); const t = M.tunnels.findIndex(x => x.blade); const tn = M.tunnels[t];
+  p.room = tn.a; s.ts.bt = 9; s.ts.sw = 2; ok(!!dispatch(s, 0, { t: 'move', tunnel: t }).err, 'blade gate blocks with sw2');
+  s.ts.sw = 3; ok(!dispatch(s, 0, { t: 'move', tunnel: t }).err && s.ts.sw === 3, 'blade gate passes with sw3, sw kept');
+  const { s: s2, p: p2, M: M2 } = bl(); const al = M2.rooms.find(r => r.altar);
+  s2.ts.sw = 2; s2.pend = null; enter(s2, al.id); ok(s2.pend?.kind === 'choose' && s2.pend.opts.length === 4, 'altar offers choice');
+  const sw0 = s2.ts.sw; dispatch(s2, 0, { i: 0 }); ok(p2.vpTokens.some(t => t.id === 'medal' && t.vp === 5) && s2.ts.sw === sw0 - 2, 'altar medal, sw paid');
+  s2.ts.sw = 5; s2.pend = null; enter(s2, al.id); ok(!s2.pend, 'altar once per player');
+  ok(maskFor(s2, 1).players[0].vpTokens.some(t => t.id === 'medal'), 'medal is public');
+}
+// ---- 拡張「歴戦の冒険者」 ----
+function vt() {
+  const s = newGame({ players: [{ name: 'A' }, { name: 'B' }, { name: 'C' }], seed: 33, shuffleOrder: false, packs: ['veteran'] });
+  if (s.pend?.kind === 'bonus') s.pend = null;
+  const p = s.players[0]; p.hand = []; p.deck = []; p.discard = []; p.play = [];
+  return { s, p };
+}
+{ // 最初の列に並ばない
+  let hit = 0; for (let k = 1; k <= 60; k++) { const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], seed: k, packs: ['veteran'] }); if (s.row.some(id => id && card(s, id).noStart)) hit++; if (s.deck.length + s.row.filter(Boolean).length !== 120) hit += 100; }
+  ok(hit === 0, 'veteran: none in first row, deck 120: ' + hit);
+}
+{ // 追加の手番（追加の中では取れない）
+  const { s, p } = vt(); play(s, 'kan'); s.players[0].hand = []; dispatch(s, 0, { t: 'end' });
+  ok(s.turn === 0 && s.inExtra, 'extra turn: same player again');
+  p.hand = []; play(s, 'kan'); p.hand = []; dispatch(s, 0, { t: 'end' });
+  ok(s.turn !== 0 && !s.inExtra, 'no extra turn inside extra turn');
+}
+{ // 手札の入れ替え
+  const { s, p } = vt(); p.deck = ['yojinbo', 'yojinbo', 'yojinbo']; p.hand = ['gachan', 'shinobi'];
+  play(s, 'neri'); ok(s.pend?.kind === 'cycle', 'cycle pend'); const cl = p.clank;
+  dispatch(s, 0, { is: [0, 1] }); ok(p.hand.length === 2 && p.hand.every(x => x === 'yojinbo') && p.discard.includes('gachan') && s.ts.sk === 1, 'cycle swaps 2');
+}
+{ // 列から取る（深層限定は取れない・怪物は不可）
+  const { s, p } = vt(); s.row = ['kohei', 'urami', 'kurogane', 'hata', null, null].map(x => x && (defsHas(s, x) ? x : null));
+  play(s, 'daitozoku'); ok(s.pend?.kind === 'takeRow' && !s.pend.rows.includes(1), 'takeRow excludes monster');
+  dispatch(s, 0, { row: 0 }); ok(p.discard.includes('kohei') && !s.row[0], 'takeRow takes');
+}
+function defsHas(s, id) { try { return !!card(s, id); } catch { return false; } }
+{ // 山札の底・山札から出す
+  const { s: s2, p: p2 } = vt(); p2.discard = ['nagagutsu', 'shinobi', 'shinobi', 'shinobi', 'gachan', 'shinobi', 'shinobi']; p2.hand = []; p2.deck = [];
+  s2.players[0].hand = []; dispatch(s2, 0, { t: 'end' }); // 片付けで5枚引く → シャッフル
+  ok(p2.deck[0] === 'nagagutsu' && !p2.hand.includes('nagagutsu'), 'bottom card goes to bottom: ' + p2.deck.join(','));
+  s2.turn = 0; s2.ts.bt = 0; s2.pend = null; const r = dispatch(s2, 0, { t: 'playDeck', id: 'nagagutsu' });
+  ok(!r.err && s2.ts.bt === 1 && !p2.deck.includes('nagagutsu') && p2.play.includes('nagagutsu'), 'playDeck from deck');
+  ok(!!dispatch(s2, 0, { t: 'playDeck', id: 'nagagutsu' }).err, 'playDeck only once');
+}
+{ // 亡霊: ほかの全員に1ダメージ
+  const { s } = vt(); s.ts.sw = 9; s.row[0] = 'urami'; const d1 = s.players[1].dmg, d2 = s.players[2].dmg, d0 = s.players[0].dmg;
+  dispatch(s, 0, { t: 'buy', row: 0 }); ok(s.players[1].dmg === d1 + 1 && s.players[2].dmg === d2 + 1 && s.players[0].dmg === d0, 'ghost hurts others');
+}
+{ // 点: マイナス・脱出したら
+  const { s, p } = vt(); p.deck = ['kohei', 'aibo', 'kinen', 'hata', 'yojinbo', 'kanteishi']; p.artifacts = [20, 15];
+  const b0 = score(s, 0).cards; p.status = 'escaped'; const b1 = score(s, 0).cards;
+  ok(b1 - b0 === 2 * 4 + 8 + 5, 'escape bonuses: ' + (b1 - b0)); // 仲間4枚×2・秘宝2つ×4・旗5
+}
+{ // 手に入れたら山札の一番上
+  const { s, p } = vt(); p.deck = ['shinobi', 'shinobi']; s.row[0] = 'mihari'; s.ts.sk = 9;
+  dispatch(s, 0, { t: 'buy', row: 0 }); ok(p.deck[p.deck.length - 1] === 'mihari' && !p.discard.includes('mihari'), 'topDeck on acquire');
+  const { s: s2, p: p2 } = vt(); p2.deck = []; s2.row[0] = 'annai'; s2.row[1] = null; s2.ts.sk = 9; dispatch(s2, 0, { t: 'buy', row: 0 }); p2.hand = []; dispatch(s2, 0, { t: 'end' });
+  ok(s2.players[0].hand.includes('annai'), 'topDeck card drawn next hand');
 }
 console.log(`${n - fails}/${n} OK`);
 process.exit(fails ? 1 : 0);

@@ -42,6 +42,7 @@ export function cardLine(s, id) {
 // ---------------- 盤面 ----------------
 // 地下墓地の部屋の仕掛け（左上に印、呪いは右上）
 export const FEAT = {
+  altar: ['⚔', '剣の祭壇', 'この手番の剣が2あれば、払って「剣聖の勲章」5点／金貨3と回復1／物音−3と足+1 から1つ選べる（1人1回）'],
   shrine: ['🏮', '灯籠の祠', '入ると印を置き、金貨（自分が印を置いた祠の数）をもらう。1つの祠に1人1回'],
   chest: ['💎', '宝箱（錠前の部屋）', '解錠針を1本使って開けると大きな秘密を1つ。開けられるのは1回だけ'],
   library: ['📖', '書庫（錠前の部屋）', '解錠針を1本使って開けると「禁書の写本」を捨て札に。開けられるのは1回だけ'],
@@ -51,7 +52,7 @@ export const FEAT = {
   haunted: ['👻', '呪われた部屋', '初めて見えたとき、竜の袋に霊の玉が1つ入る。襲撃で霊の玉を引くと全員1ダメージ'],
 };
 function featHTML(r) {
-  const k = r.shrine ? 'shrine' : r.vault || (r.spring ? 'spring' : r.idol ? 'idol' : null);
+  const k = r.shrine ? 'shrine' : r.vault || (r.spring ? 'spring' : r.idol ? 'idol' : r.altar ? 'altar' : null);
   let h = '';
   if (k) { const [e, n, d] = FEAT[k]; h += `<g class="feat f-${k}" transform="translate(-42,-40)"><title>${n}: ${d}</title><circle r="30"/><text y="12">${e}</text>${r.vault ? '<text class="flock" x="20" y="26">🔒</text>' : ''}</g>`; }
   if (r.haunted) { const [e, n, d] = FEAT.haunted; h += `<g class="feat f-haunted" transform="translate(42,-40)"><title>${n}: ${d}</title><circle r="27"/><text y="11">${e}</text></g>`; }
@@ -70,7 +71,8 @@ const TUN_ICON = {
   lock: '<rect class="bg" x="-21" y="-21" width="42" height="42" rx="9"/><path fill="none" stroke="#fff" stroke-width="4" d="M-7,-2 V-8 A7,7 0 0 1 7,-8 V-2"/><rect fill="#fff" x="-11" y="-3" width="22" height="16" rx="3"/><circle fill="#445" cx="0" cy="5" r="2.6"/>',
 };
 export const TUN_SVG = TUN_ICON;
-const TUN_TIP = { foot: '足+: この通路は足が余分に1つ要る', mon: '牙（怪物）: 1つにつき剣1で払う。足りないと1ダメージ', lock: '錠: 合鍵を持っていないと通れない' };
+TUN_ICON.blade = '<rect class="bg" x="-21" y="-21" width="42" height="42" rx="21"/><g stroke="#fff" stroke-width="3.5" stroke-linecap="round"><path d="M-11,11 L10,-10"/><path d="M11,11 L-10,-10"/><path d="M-13,5 L-5,13"/><path d="M13,5 L5,13"/></g>';
+const TUN_TIP = { foot: '足+: この通路は足が余分に1つ要る', mon: '牙（怪物）: 1つにつき剣1で払う。足りないと1ダメージ', lock: '錠: 合鍵を持っていないと通れない', blade: '剣の門: この手番の剣が3ないと通れない（剣は減らない）' };
 export class Board {
   constructor(el, onRoom) {
     this.el = el; this.onRoom = onRoom; this.built = null;
@@ -99,6 +101,7 @@ export class Board {
       if (tn.foot) icons.push(['foot', tn.foot]);
       if (tn.mon) icons.push(['mon', tn.mon]);
       if (tn.lock) icons.push(['lock', 1]);
+      if (tn.blade) icons.push(['blade', tn.blade]);
       const nx = Math.cos(ang), ny = Math.sin(ang);
       icons.forEach(([k, n], j) => {
         const off = (j - (icons.length - 1) / 2) * 62;
@@ -259,9 +262,11 @@ export function invHTML(s, q, hide = false) {
   for (const v of q.crowns) chip('t_crown', `冠 <b>${v}</b>点`, `竜王の冠 ${v}点`);
   const group = ids => ids.reduce((m, id) => m.set(id, (m.get(id) || 0) + 1), new Map());
   if (hide) { // ほかの人の秘密は数だけ（中身も得点も伏せる）。蛙はみんなの前で取るので見せる
-    const pub = t => t.id === 'idol';
+    const pub = t => t.id === 'idol' || t.id === 'medal';
     const nh = q.vpTokens.filter(t => !pub(t)).length + q.secrets.length, ni = q.vpTokens.filter(t => t.id === 'idol').length;
     if (ni) chip('t_idol', `黄金の蛙${ni > 1 ? ' ×' + ni : ''}`, '黄金の蛙');
+    const nm = q.vpTokens.filter(t => t.id === 'medal').length;
+    if (nm) chip('t_medal', `剣聖の勲章${nm > 1 ? ' ×' + nm : ''}`, '剣聖の勲章（剣の祭壇で手に入れた点）');
     if (nh) chips.push(`<span class="inv keep" title="ほかの人の秘密は中身が見えない">🔒 秘密 ×${nh}</span>`);
     return chips.join('');
   }

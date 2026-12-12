@@ -16,7 +16,7 @@ export default {
   id: 'catacomb',
   name: '拡張「亡者の地下墓地」',
   desc: '霊・灯籠の祠・錠前の部屋・霧の地図。地図「地下墓地」で遊ぶと山札100枚が丸ごと入れ替わる。',
-  rules: { picksStart: 2, ghostMax: 4, ghostGold: 2, idols: 3, idolVp: 5, tomes: 8 },
+  rules: { picksStart: 1, ghostMax: 4, ghostGold: 2, idols: 3, idolVp: 5, tomes: 8 },
   secrets: {
     // 蛙の祭壇でもらう得点トークン（部屋には置かない）
     small: [{ id: 'idol', name: '黄金の蛙', count: 0, vp: 5, bonusOnly: true }],
@@ -49,7 +49,7 @@ export default {
     annaineko: { name: '墓地の案内猫', type: 'card', cost: 3, count: 2, tags: ['companion'], play: [{ bt: 1 }, { if: 'companion', then: [{ bt: 1 }] }] },
     shajiso: { name: '写字僧', type: 'card', cost: 4, count: 2, tags: ['companion'], play: [{ sk: 2 }, { if: 'companion', then: [{ draw: 1 }] }] },
     sasayaki: { name: '亡霊の囁き', type: 'card', cost: 2, count: 2, play: [{ draw: 1 }, { cl: 1 }] },
-    yome: { name: '夜目', type: 'card', cost: 3, count: 2, cata: true, play: [{ sk: 1 }, { bt: 1 }, { reveal: 1 }] },
+    yome: { name: '夜目', type: 'card', cost: 3, count: 2, cata: true, acquire: [{ topDeck: 1 }], play: [{ sk: 1 }, { bt: 1 }, { reveal: 1 }] },
     nukemichi: { name: '抜け道掘り', type: 'card', cost: 5, count: 1, play: [{ bt: 2 }, { ignoreCrystal: 1 }, { cl: -1 }] },
     shokudai: { name: '霊廟の燭台', type: 'card', cost: 4, count: 2, cata: true, play: [{ sk: 2 }, { reveal: 2 }] },
     kumotsu: { name: '供物の皿', type: 'card', cost: 3, count: 3, play: [{ gd: 1 }, { heal: 1 }] },
@@ -68,7 +68,7 @@ export default {
     gakushi: { name: '葬列の楽師', type: 'card', cost: 5, count: 1, tags: ['companion'], play: [{ sk: 3 }, { cl: 2 }, { if: 'companion', then: [{ cl: -2 }] }] },
     nukegara: { name: '抜け殻の外套', type: 'card', cost: 4, count: 2, cata: true, play: [{ sk: 2 }, { cl: -1 }, { if: 'ghost', then: [{ sk: 1 }] }] },
     // 宝石（10枚）
-    kuroshinju: { name: '黒真珠', type: 'card', cost: 4, count: 2, fire: true, cata: true, tags: ['gem'], vp: 3, play: [{ sk: 1 }, { if: 'ghost', then: [{ sk: 1 }] }] },
+    kuroshinju: { name: '黒真珠', type: 'card', cost: 5, count: 2, fire: true, cata: true, tags: ['gem'], vp: 3, play: [{ sk: 1 }, { if: 'ghost', then: [{ sk: 1 }] }] },
     honeyubiwa: { name: '骨の指輪', type: 'card', cost: 3, count: 3, tags: ['gem'], vp: 2, play: [{ bt: 1 }, { cl: 2 }] },
     konseki: { name: '魂石', type: 'card', cost: 6, count: 2, fire: true, cata: true, tags: ['gem'], vp: 4, play: [{ sk: 1 }, { ghostOut: 1 }] },
     kongoseki: { name: '冥府の金剛石', type: 'card', cost: 7, count: 1, fire: true, deepOnly: true, cata: true, tags: ['gem'], vp: 7, play: [{ sk: 2 }, { reveal: 2 }] },

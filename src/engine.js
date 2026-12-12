@@ -1,6 +1,6 @@
 // ゲームエンジン（DOM非依存）。状態 s は JSON にできる純データ。
 // dispatch(s, pid, action) で進める。入力待ちは s.pend、演出イベントは s.fx。
-import { compose, mapPack } from './packs/index.js';
+import { compose, mapPack, MAP_GEN } from './packs/index.js';
 
 const cache = new Map();
 export function defs(s) {
@@ -21,8 +21,7 @@ function shuffle(s, a) { for (let i = a.length - 1; i > 0; i--) { const j = Math
 
 // ---------------- 準備 ----------------
 export function newGame({ players, packs = [], mapId = 'random', seed = Date.now(), shuffleOrder = true }) {
-  if (mapId === 'random') mapId = 'random:' + ((Math.imul(seed >>> 0, 2654435761) ^ 0x5bd1e995) >>> 0);
-  if (mapId === 'catacomb') mapId = 'catacomb:' + ((Math.imul(seed >>> 0, 2654435761) ^ 0x5bd1e995) >>> 0);
+  if (MAP_GEN[mapId]) mapId = mapId + ':' + ((Math.imul(seed >>> 0, 2654435761) ^ 0x5bd1e995) >>> 0);
   // 地図が決める拡張（地下墓地なら「亡者の地下墓地」）は必ず入れる
   const mp = mapPack(mapId); if (mp && !packs.includes(mp)) packs = [...packs, mp];
   const s = {
@@ -73,7 +72,9 @@ export function newGame({ players, packs = [], mapId = 'random', seed = Date.now
   if (M.catacomb) s.bigPool = pool.big; // 宝箱から出る大きな秘密
   revealAround(s, M.start, 1);
   // 最初の列（初回は竜の紋章があっても襲わない・登場効果なし）
-  for (let i = 0; i < R.rowSize; i++) s.row[i] = drawDungeon(s);
+  const aside = [];
+  for (let i = 0; i < R.rowSize; i++) { let c = drawDungeon(s); while (c && card(s, c).noStart) { aside.push(c); c = drawDungeon(s); } s.row[i] = c; }
+  if (aside.length) { s.deck.push(...aside); shuffle(s, s.deck); }
   s.players.forEach(p => drawCards(s, p, R.handSize));
   s.turn = s.order[0];
   startTurn(s);
@@ -90,10 +91,11 @@ function drawDungeon(s) {
   if (!s.deck.length) { if (!s.ddiscard.length) return null; s.deck = shuffle(s, s.ddiscard); s.ddiscard = []; }
   return s.deck.pop();
 }
+function toBottom(s, a) { const b = a.filter(id => card(s, id)?.bottom); return b.length ? [...b, ...a.filter(id => !card(s, id)?.bottom)] : a; }
 function drawCards(s, p, n) {
   let got = 0;
   for (let i = 0; i < n; i++) {
-    if (!p.deck.length) { if (!p.discard.length) break; p.deck = shuffle(s, p.discard); p.discard = []; }
+    if (!p.deck.length) { if (!p.discard.length) break; p.deck = toBottom(s, shuffle(s, p.discard)); p.discard = []; }
     p.hand.push(p.deck.pop()); got++;
   }
   return got;
@@ -133,6 +135,7 @@ export function canMove(s, pid, e) {
   const p = s.players[pid], ts = s.ts;
   if (ts.crystal) return { ok: false, why: '水晶洞で足止め中' };
   if (e.t.lock && !p.items.key && !s.openLocks?.[e.i] && !(p.picks > 0)) return { ok: false, why: s.revealed ? '合鍵か解錠針が必要' : '合鍵が必要' };
+  if (e.t.blade && ts.sw < e.t.blade) return { ok: false, why: `剣が${e.t.blade}ないと通れない（剣は減らない）` };
   if (e.to === 0 && !p.artifacts.length) return { ok: false, why: '秘宝がないと地上に戻れない' };
   if (ts.bt < moveCost(e.t)) return { ok: false, why: `足が${moveCost(e.t)}必要` };
   return { ok: true };
@@ -254,6 +257,12 @@ export function costOf(s, pid, id) {
   if (s.turn === pid && ts?.gemDiscount && c.tags?.includes('gem')) cost = Math.max(0, cost - ts.gemDiscount);
   return cost;
 }
+// 列からタダで取れる札（普通の札・仲間・宝石。深層・水晶洞の条件は満たす必要あり）
+export function rowTakeable(s, pid) {
+  const p = s.players[pid], out = [];
+  s.row.forEach((id, i) => { if (!id) return; const c = card(s, id); if (c.type !== 'card') return; if (c.deepOnly && !isDeep(s, p.room)) return; if (c.crystalOnly && !room(s, p.room)?.crystal) return; out.push(i); });
+  return out;
+}
 export function canBuy(s, pid, id) {
   const c = card(s, id), p = s.players[pid], ts = s.ts;
   if (c.deepOnly && !isDeep(s, p.room)) return { ok: false, why: '深層にいるときだけ' + (c.type === 'monster' ? '戦える' : '手に入る') };
@@ -279,6 +288,7 @@ function cond(s, pid, c, self) {
     case 'crown': return p.crowns.length > 0;
     case 'escaped': return p.status === 'escaped';
     case 'companion': { let n = 0; for (const id of p.play) if (card(s, id).tags?.includes('companion')) n++; return n >= 2 || (n >= 1 && !card(s, self)?.tags?.includes('companion')); }
+    case 'weapon': { let n = 0; for (const id of p.play) if (card(s, id).tags?.includes('weapon')) n++; return n >= 2 || (n >= 1 && !card(s, self)?.tags?.includes('weapon')); }
     case 'gem': { let n = 0; for (const id of p.play) if (card(s, id).tags?.includes('gem')) n++; return n >= 2; }
     case 'artifact': return p.artifacts.length > 0;
     case 'deep': return isDeep(s, p.room);
@@ -328,11 +338,19 @@ function run(s, pid, ops, src) {
     if (o.dmg) damage(s, pid, o.dmg, 'card');
     if (o.rage) rage(s, o.rage);
     if (o.draw) drawCards(s, p, o.draw);
+    if (o.topDeck && src) { const j = p.discard.lastIndexOf(src); if (j >= 0) { p.discard.splice(j, 1); p.deck.push(src); log(s, `「${card(s, src).name}」を山札の一番上に置いた`); } }
+    if (o.othersDmg) s.players.forEach((q, j) => { if (j !== pid && q.status === 'in') { log(s, `${q.name} は亡霊の呪いで傷ついた`); damage(s, j, o.othersDmg, 'ghost'); } });
+    if (o.extraTurn) { if (s.inExtra) log(s, '追加の手番の中では、追加の手番は取れない'); else { ts.extraTurn = 1; fx(s, { k: 'extraNote', pid }); log(s, `${p.name} はこの手番のあと、もう一度手番を行う`); } }
+    if (o.othersDraw) s.players.forEach((q, j) => { if (j !== pid && q.status === 'in') { const k = drawCards(s, q, o.othersDraw); if (k) fx(s, { k: 'othersDraw', pid: j, n: k }); } });
+    if (o.endFire) { ts.endFire = (ts.endFire || 0) + o.endFire; fx(s, { k: 'endFire', pid, n: ts.endFire }); log(s, `この手番の終わりに竜が火を吐く（${ts.endFire}回）`); }
+    if (o.medal) { for (let k = 0; k < o.medal; k++) p.vpTokens.push({ id: 'medal', vp: defs(s).rules.medalVp || 5 }); fx(s, { k: 'medal', pid }); log(s, `${p.name} は「剣聖の勲章」を手に入れた`); }
+    if (o.altarUse) { const st = s.rooms[o.altarUse]; (st.altar ||= {})[pid] = 1; }
     if (o.pick) { p.picks = (p.picks || 0) + o.pick; fx(s, { k: 'pick', pid, n: o.pick }); }
     if (o.ghostOut) ghostOut(s, pid, o.ghostOut);
     if (o.addGhost) addGhost(s, o.addGhost);
     if (o.reveal) revealAround(s, p.room, o.reveal);
     if (o.if) { const r = cond(s, pid, o.if, src) ? o.then : (o.else || []); ops = [...ops.slice(0, i + 1), ...r, ...ops.slice(i + 1)]; }
+    if (o.per) { const n = perCount(s, pid, o.per.tag, src); const r = []; for (let k = 0; k < n; k++) r.push(...o.per.ops); ops = [...ops.slice(0, i + 1), ...r, ...ops.slice(i + 1)]; }
     const rest = ops.slice(i + 1);
     if (o.choose) { s.pend = { pid, kind: 'choose', opts: o.choose, rest, src }; return; }
     if (o.tele) {
@@ -341,6 +359,14 @@ function run(s, pid, ops, src) {
     }
     if (o.trash) {
       if (p.hand.length + p.discard.length) { s.pend = { pid, kind: 'trash', rest, src, optional: true }; return; }
+    }
+    if (o.cycle) {
+      if (p.hand.length) { s.pend = { pid, kind: 'cycle', rest, src }; return; }
+    }
+    if (o.takeRow) {
+      const rows = rowTakeable(s, pid);
+      if (rows.length) { s.pend = { pid, kind: 'takeRow', rows, rest, src }; return; }
+      log(s, '列にタダで取れる札がない');
     }
     if (o.discardDraw) {
       if (p.hand.length) { s.pend = { pid, kind: 'discardDraw', n: o.discardDraw, rest, src }; return; }
@@ -353,6 +379,13 @@ function run(s, pid, ops, src) {
       if (to.length) { s.pend = { pid, kind: 'adjSecret', to, rest, src }; return; }
     }
   }
+}
+// 場にある tag の札の数（この札自身は数えない）
+export function perCount(s, pid, tag, self) {
+  const p = s.players[pid]; let n = 0;
+  for (const id of p.play) if (card(s, id)?.tags?.includes(tag)) n++;
+  if (self && card(s, self)?.tags?.includes(tag) && p.play.includes(self)) n--;
+  return Math.max(0, n);
 }
 function continueRest(s, pend) { if (pend.rest?.length) run(s, pend.pid, pend.rest, pend.src); }
 
@@ -367,6 +400,7 @@ function enterRoom(s, pid, to, how) {
   revealAround(s, to, 1);
   catacombRoom(s, pid, to);
   if (p.status !== 'in') return;
+  altarRoom(s, pid, to);
   // 秘密
   if (st.secrets.length && !p.took[to]) {
     p.took[to] = 1;
@@ -406,6 +440,14 @@ function ghostOut(s, pid, n) {
   const g = k * (defs(s).rules.ghostGold || 0);
   log(s, `${s.players[pid].name} は霊の玉を${k}つ祓った（残り${s.ghosts}）${g ? '・供養の金貨+' + g : ''}`);
   if (g) run(s, pid, [{ gd: g }]);
+}
+// 剣の祭壇: 剣を払える（この手番の剣が足りる）なら、3つから1つ選ぶ（やめてもよい。選んだら1人1部屋1回）
+function altarRoom(s, pid, to) {
+  const r = room(s, to), st = s.rooms[to], R = defs(s).rules, need = R.altarSw || 2;
+  if (!r.altar || st.altar?.[pid] || s.turn !== pid || s.pend) return;
+  if (s.ts.sw < need) { if (s.players[pid]) fx(s, { k: 'altarNo', pid, room: to, need }); return; }
+  const pay = [{ sw: -need }, { altarUse: to }];
+  s.pend = { pid, kind: 'choose', title: `剣の祭壇（剣${need}を払って1つ選ぶ）`, opts: [[...pay, { medal: 1 }], [...pay, { gd: 3 }, { heal: 1 }], [...pay, { cl: -3 }, { bt: 1 }], []], labels: [`「剣聖の勲章」${R.medalVp || 5}点`, '金貨3と体力1回復', '物音−3と足+1', 'やめる'], rest: [] };
 }
 // 部屋の仕掛け（祠・泉・祭壇・錠前の部屋）
 function catacombRoom(s, pid, to) {
@@ -512,6 +554,23 @@ function act(s, pid, a) {
         fx(s, { k: 'trash', pid, card: c }); log(s, `${p.name} は「${card(s, c).name}」を除外した`);
         s.pend = null; continueRest(s, pd); return;
       }
+      case 'cycle': {
+        const is = [...new Set(a.is || [])].filter(i => p.hand[i] != null).sort((x, y) => y - x);
+        for (const i of is) { const [c] = p.hand.splice(i, 1); p.discard.push(c); }
+        if (is.length) { const k = drawCards(s, p, is.length); log(s, `${p.name} は手札を${is.length}枚捨てて${k}枚引いた`); }
+        s.pend = null; continueRest(s, pd); return;
+      }
+      case 'takeRow': {
+        if (a.skip) { s.pend = null; continueRest(s, pd); return; }
+        if (!pd.rows.includes(a.row) || !s.row[a.row] || !rowTakeable(s, pid).includes(a.row)) return { err: '選べない札' };
+        const id = s.row[a.row]; s.row[a.row] = null; p.discard.push(id);
+        fx(s, { k: 'buy', pid, card: id, row: a.row });
+        log(s, `${p.name} は列の「${card(s, id).name}」をタダで手に入れた`);
+        s.pend = null;
+        const acq = card(s, id).acquire || card(s, id).onBuy;
+        if (acq) run(s, pid, acq, id);
+        if (!s.pend) continueRest(s, pd); return;
+      }
       case 'discardDraw': {
         if (a.skip) { s.pend = null; continueRest(s, pd); return; }
         if (a.i == null || p.hand[a.i] == null) return { err: 'カードがない' };
@@ -562,6 +621,16 @@ function act(s, pid, a) {
       const [c] = p.hand.splice(i, 1);
       p.play.push(c);
       fx(s, { k: 'play', pid, card: c });
+      run(s, pid, card(s, c).play || [], c);
+      return;
+    }
+    case 'playDeck': { // 山札にある「底へ行く札」を出す
+      const j = p.deck.findIndex(id => id === a.id && card(s, id).bottom);
+      if (j < 0) return { err: '山札にない' };
+      const [c] = p.deck.splice(j, 1);
+      p.play.push(c);
+      fx(s, { k: 'play', pid, card: c });
+      log(s, `${p.name} は山札から「${card(s, c).name}」を出した`);
       run(s, pid, card(s, c).play || [], c);
       return;
     }
@@ -655,6 +724,7 @@ function endTurn(s) {
     if (c.arrive) { fx(s, { k: 'arrive', card: f.c, i: f.i }); log(s, `「${c.name}」が現れた！`); run(s, pid, c.arrive, f.c); }
   }
   if (fresh.some(f => card(s, f.c).fire) && !s.over) dragonAttack(s, 0);
+  for (let k = 0; k < (s.ts?.endFire || 0) && !s.over; k++) { log(s, `${p.name} の札の代償: 竜が火を吐く！`); dragonAttack(s, 0); }
   // 片付け
   if (p.status === 'in') {
     p.discard.push(...p.play, ...p.hand); p.play = []; p.hand = [];
@@ -662,6 +732,8 @@ function endTurn(s) {
   } else { p.discard.push(...p.play, ...p.hand); p.play = []; p.hand = []; }
   s.pend = null;
   if (s.over) return;
+  if (s.ts?.extraTurn && p.status === 'in') { s.inExtra = true; fx(s, { k: 'extraTurn', pid }); log(s, `${p.name} の追加の手番`); startTurn(s); return; }
+  s.inExtra = false;
   nextPlayer(s);
   startTurn(s);
 }
@@ -674,6 +746,7 @@ function endTurn(s) {
 export function vpRule(s, i, r, cards) {
   if (!r) return 0;
   const p = s.players[i];
+  if (r.when && !cond(s, i, r.when)) return 0;
   if (r.per) {
     let n = 0;
     if (r.per === 'gold') n = p.gold;
@@ -721,7 +794,7 @@ export function maskFor(s, pid) {
   o.players.forEach((p, i) => {
     p.deckN = p.deck.length; p.deck = i === pid ? p.deck.slice().sort() : [];
     if (i !== pid) { p.handN = p.hand.length; p.hand = []; }
-    if (i !== pid && !s.over) { p.secrets = p.secrets.map(() => '?'); p.vpTokens = p.vpTokens.map(t => t.id === 'idol' ? t : { id: '?', vp: 0 }); }
+    if (i !== pid && !s.over) { p.secrets = p.secrets.map(() => '?'); p.vpTokens = p.vpTokens.map(t => t.id === 'idol' || t.id === 'medal' ? t : { id: '?', vp: 0 }); }
   });
   o.deckN = o.deck.length; o.deck = [];
   o.rng = 0;

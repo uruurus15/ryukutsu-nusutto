@@ -1,7 +1,7 @@
 // 竜窟のぬすっと — 画面・進行・通信
 import * as E from './engine.js';
 import { botAction } from './bot.js';
-import { PACKS, allMaps, mapPack } from './packs/index.js';
+import { PACKS, allMaps, mapPack, OPTIONS, isOpt } from './packs/index.js';
 import { Board, TUN_SVG, cardHTML, cardLine, invHTML, secretDesc, nameOf, reachable, COLORS, COLOR_NAMES, img, esc, secretName } from './view.js';
 import { IC, opsText } from './text.js';
 import * as FX from './fx.js';
@@ -99,8 +99,11 @@ function renderLobby() {
   $('#lobby-map').disabled = !host;
   $('#lobby-map').onchange = e => { L.mapId = e.target.value; const mp = mapPack(L.mapId); if (mp && !L.packs.includes(mp)) L.packs = [...L.packs, mp]; lobbyChanged(); };
   $('#lobby-packs').innerHTML = PACKS.filter(p => p.id !== 'base').map(p => `<label class="pack"><input type="checkbox" data-pack="${p.id}" ${L.packs.includes(p.id) || mapPack(L.mapId) === p.id ? 'checked' : ''} ${host && mapPack(L.mapId) !== p.id ? '' : 'disabled'}> <b>${esc(p.name)}</b><small>${esc(p.desc || '')}</small></label>`).join('') || '<small>拡張パックなし</small>';
-  $$('[data-pack]').forEach(c => c.onchange = () => { L.packs = $$('[data-pack]').filter(x => x.checked).map(x => x.dataset.pack); lobbyChanged(); });
-  const mpk = mapPack(L.mapId); $('#lobby-maphint') && ($('#lobby-maphint').textContent = mpk ? `この地図では拡張「${PACKS.find(p => p.id === mpk)?.name.replace(/^拡張「|」$/g, '')}」が必ず入り、山札が拡張の100枚に入れ替わります` : '');
+  $$('[data-pack]').forEach(c => c.onchange = () => { L.packs = [...$$('[data-pack]').filter(x => x.checked).map(x => x.dataset.pack), ...L.packs.filter(isOpt)]; lobbyChanged(); });
+  // 設定（L.packs に 'opt:…' で入れる）
+  $('#lobby-opts').innerHTML = OPTIONS.filter(o => !o.mapOnly || mapPack(L.mapId)).map(o => `<label class="pack"><input type="checkbox" data-opt="${o.id}" ${L.packs.includes(o.id) ? 'checked' : ''} ${host ? '' : 'disabled'}> <b>${esc(o.name)}</b><small>${esc(o.desc)}</small></label>`).join('');
+  $$('[data-opt]').forEach(c => c.onchange = () => { L.packs = c.checked ? [...L.packs, c.dataset.opt] : L.packs.filter(x => x !== c.dataset.opt); lobbyChanged(); });
+  const mpk = mapPack(L.mapId); $('#lobby-maphint') && ($('#lobby-maphint').textContent = mpk ? `この地図では拡張「${PACKS.find(p => p.id === mpk)?.name.replace(/^拡張「|」$/g, '')}」が必ず入り、山札が拡張の100枚に${L.packs.includes('opt:basepool') ? '（基本の100枚も混ぜる）' : '入れ替わります'}` : '');
   $('#btn-start').hidden = !host;
   $('#btn-start').disabled = L.seats.length < 2;
   $('#btn-start').onclick = startGame;
@@ -227,7 +230,7 @@ function onGuestData(d) {
 // ---------------- ゲーム開始・進行（ホスト／ソロ） ----------------
 function startGame() {
   const L = app.lobby;
-  app.s = E.newGame({ players: L.seats.map(s => ({ name: s.name, cpu: s.kind === 'cpu' })), packs: L.packs, mapId: L.mapId, seed: (Math.random() * 2 ** 32) >>> 0 });
+  app.s = E.newGame({ players: L.seats.map(s => ({ name: s.name, cpu: s.kind === 'cpu' })), packs: L.packs.filter(x => !OPTIONS.find(o => o.id === x)?.mapOnly || mapPack(L.mapId)), mapId: L.mapId, seed: (Math.random() * 2 ** 32) >>> 0 });
   app.undo = []; markUndo();
   enterGame();
   const fx = app.s.fx.slice();
@@ -395,6 +398,11 @@ async function playFx(s, fx) {
       case 'ghost': { if (e.n > 0) { sfx.bad(); toast(`👻 竜の袋に霊の玉が入った（${e.total}つ）`); } else toast(`霊の玉を祓った（残り${e.total}）`); break; }
       case 'shrine': { const pp = board.screenPos(s, e.room); FX.popText(pp.x, pp.y - 50, `🏮 祠 ${e.n}つ目`, 'secret'); break; }
       case 'vault': { sfx.secret(); const pp = board.screenPos(s, e.room); FX.sparkle(pp.x, pp.y, 20, 260); FX.popText(pp.x, pp.y - 60, { chest: '💎 宝箱を開けた', library: '📖 書庫を開けた', cell: '⛓ 牢を開けた' }[e.vault], 'secret'); break; }
+      case 'medal': { sfx.secret(); const pp = board.screenPos(s, s.players[e.pid].room); FX.popText(pp.x, pp.y - 60, '⚔ 剣聖の勲章', 'secret'); break; }
+      case 'endFire': { if (e.pid === app.me) toast(`この手番の終わりに竜が火を吐く（${e.n}回）`); break; }
+      case 'othersDraw': { if (e.pid === app.me) toast(`ほかの人の札で、カードを${e.n}枚引いた`); break; }
+      case 'altarNo': { if (e.pid === app.me) toast(`剣の祭壇: 剣が${e.need}あれば、払って褒美を選べる`); break; }
+      case 'extraTurn': { if (e.pid === app.me) toast('追加の手番！ もう一度あなたの番'); break; }
       case 'idol': { sfx.secret(); const pp = board.screenPos(s, s.players[e.pid].room); FX.popText(pp.x, pp.y - 60, '🐸 黄金の蛙（5点）', 'secret'); break; }
       case 'undo': { toast(`${esc(names[e.pid])} が一手戻しました`); break; }
       case 'bonus': { sfx.secret(); const pp = playerPos(e.pid); pp && FX.popText(pp.x, pp.y, e.pid === app.me && e.name ? `開始ボーナス「${esc(e.name)}」` : '開始ボーナス', 'secret'); break; }
@@ -478,6 +486,14 @@ function render() {
   $('#res').innerHTML = `<div class="rs sk">${IC.sk}<b>${ts.sk}</b></div><div class="rs sw">${IC.sw}<b>${ts.sw}</b></div><div class="rs bt">${IC.bt}<b>${ts.bt}</b></div>${ts.neg ? `<div class="rs neg">${IC.cl}<b>−${ts.neg}</b></div>` : ''}`;
   $('#hand').innerHTML = (p.hand || []).map((id, i) => `<div class="slot h" data-h="${i}">${cardHTML(s, id, { cls: myTurn && !s.pend ? 'playable' : '' })}</div>`).join('') || `<div class="emptyhand">${p.status !== 'in' ? (p.status === 'escaped' ? '脱出済み' : '気絶中') : myTurn ? '手札なし' : ''}</div>`;
   $$('#hand .slot').forEach(el => el.onclick = () => { if (!myTurn || s.pend) return; act({ t: 'play', i: +el.dataset.h }); });
+  // 山札から出せる札（シャッフルで底に行く札）
+  if (myTurn && !s.pend && p.status === 'in') {
+    const bot = [...new Set((p.deck || []).filter(id => E.card(s, id)?.bottom))];
+    if (bot.length) {
+      $('#hand').insertAdjacentHTML('beforeend', bot.map(id => `<div class="slot h fromdeck" data-deck="${id}" title="山札から出す">${cardHTML(s, id, { cls: 'playable' })}<small class="fdl">山札から出す</small></div>`).join(''));
+      $$('#hand .fromdeck').forEach(el => el.onclick = () => act({ t: 'playDeck', id: el.dataset.deck }));
+    }
+  }
   const curp = s.players[s.turn];
   $('#played').innerHTML = (curp.play || []).slice().reverse().map(id => cardLine(s, id)).join('');
   $('#playedlbl').textContent = s.turn === me ? '場に出したカード' : `${curp.name} が出したカード`;
@@ -598,7 +614,7 @@ function renderPend(s) {
     el.innerHTML = `<div class="pq">開始ボーナス（${(s.order || []).indexOf(app.me) + 1}番手）<small>後の手番の埋め合わせに、秘密を1つ選んで持って始める</small></div><div class="bonusopts">${pd.opts.map((id, i) => { const d = E.secretDef(s, id); return `<button class="btn bonus" data-i="${i}"><img src="${img('t_' + id)}"><b>${esc(d.name)}</b><span>${secretDesc(d)}</span></button>`; }).join('')}</div>`;
     $$('[data-i]', el).forEach(b => b.onclick = () => act({ i: +b.dataset.i }));
   } else if (pd.kind === 'choose') {
-    el.innerHTML = `${src}<div class="pq">どれか1つを選ぶ</div><div class="pbtns">${pd.opts.map((o, i) => `<button class="btn big" data-i="${i}">${opsText(o, nameOf(s))}</button>`).join('')}</div>`;
+    el.innerHTML = `${src}<div class="pq">${esc(pd.title || 'どれか1つを選ぶ')}</div><div class="pbtns">${pd.opts.map((o, i) => `<button class="btn big" data-i="${i}">${pd.labels?.[i] ? esc(pd.labels[i]) : opsText(o, nameOf(s))}</button>`).join('')}</div>`;
     $$('[data-i]', el).forEach(b => b.onclick = () => act({ i: +b.dataset.i }));
   } else if (pd.kind === 'tele') {
     el.innerHTML = `${src}<div class="pq">瞬間移動: 盤面の紫に光る部屋をクリック</div><div class="pbtns"><button class="btn" id="pskip">使わない</button></div>`;
@@ -609,6 +625,19 @@ function renderPend(s) {
       <div class="tr">${pickGroup(s, p.hand, 'hand', '手札')}${pickGroup(s, p.discard, 'discard', '捨て札')}</div>
       <div class="pbtns"><button class="btn" id="pskip">除外しない</button></div>`;
     $$('.pickc', el).forEach(b => b.onclick = () => act({ zone: b.dataset.z, i: +b.dataset.i }));
+    $('#pskip').onclick = () => act({ skip: true });
+  } else if (pd.kind === 'cycle') {
+    const p = s.players[app.me], sel = new Set();
+    el.innerHTML = `${src}<div class="pq">捨てる手札を選ぶ（何枚でも。捨てた数だけ引く）</div>
+      <div class="tr">${p.hand.map((id, i) => `<div class="pickc" data-i="${i}">${cardHTML(s, id)}</div>`).join('')}</div>
+      <div class="pbtns"><button class="btn big" id="pok">捨てて引く（0枚）</button></div>`;
+    $$('.pickc', el).forEach(b => b.onclick = () => { const i = +b.dataset.i; sel.has(i) ? sel.delete(i) : sel.add(i); b.classList.toggle('sel', sel.has(i)); $('#pok').textContent = `捨てて引く（${sel.size}枚）`; });
+    $('#pok').onclick = () => act({ is: [...sel] });
+  } else if (pd.kind === 'takeRow') {
+    el.innerHTML = `${src}<div class="pq">列の札を1枚タダで手に入れる</div>
+      <div class="tr">${pd.rows.map(i => `<div class="pickc" data-i="${i}">${cardHTML(s, s.row[i])}</div>`).join('')}</div>
+      <div class="pbtns"><button class="btn" id="pskip">取らない</button></div>`;
+    $$('.pickc', el).forEach(b => b.onclick = () => act({ row: +b.dataset.i }));
     $('#pskip').onclick = () => act({ skip: true });
   } else if (pd.kind === 'discardDraw') {
     const p = s.players[app.me];
@@ -684,9 +713,21 @@ function showRules() {
   <li><b>霧</b>: まだ見えていない部屋は描かれない。部屋に入ると、そこから通路でつながる部屋が見える（点線の通路は先が見えていない）。「見通す」札でもっと先まで見える。</li>
   <li><b>👻 呪われた部屋</b>: 初めて見えたとき竜の袋に<b>霊の玉</b>が1つ入る（最大4つ）。竜の襲撃で霊の玉を引くと、ダンジョンにいる<b>全員</b>が1ダメージ（玉は袋に戻る）。「祓う」札で減らせ、<b>祓った人は1つにつき金貨2枚</b>をもらう。</li>
   <li><b>🏮 灯籠の祠</b>: 入ると自分の印を置き、金貨をもらう。1つ目は1枚、2つ目は2枚…と、自分が印を置いた祠の数だけ。1つの祠に印は1人1回。</li>
-  <li><b>🗝 解錠針</b>: 各自2本から始める（残りの本数はプレイヤー欄の持ち物「解錠針 n」）。<b>錠前の部屋</b>に入ると1本使って開ける（1部屋1回だけ・早い者勝ち）。💎宝箱=大きな秘密1つ、📖書庫=「禁書の写本」（1点・技+1・1枚引く）を捨て札に、⛓牢=囚人2人（すぐ効くものと得点になるものがある）。錠の通路も解錠針1本で開き、以後は誰でも通れる。</li>
+  <li><b>関所</b>: 入口のすぐ下の段の通路は、下りの一方通行が多い。上りは真ん中の<b>錠の近道</b>（合鍵か解錠針）か、端の<b>険しい登り道</b>（足+2）だけ。秘宝を取って早く帰るなら鍵を用意しておこう。</li>
+  <li><b>🗝 解錠針</b>: 各自1本から始める（残りの本数はプレイヤー欄の持ち物「解錠針 n」）。<b>錠前の部屋</b>に入ると1本使って開ける（1部屋1回だけ・早い者勝ち）。💎宝箱=大きな秘密1つ、📖書庫=「禁書の写本」（1点・技+1・1枚引く）を捨て札に、⛓牢=囚人2人（すぐ効くものと得点になるものがある）。錠の通路も解錠針1本で開き、以後は誰でも通れる。</li>
   <li><b>💧 癒しの泉</b>: 入るたびに体力1回復（1手番1回）。<b>🐸 蛙の祭壇</b>: 入ると「黄金の蛙」（5点）を1つもらう（1手番1回・全部で3つ）。</li>
   <li><b>🌀 転移門</b>: 紫の点線でつながった離れた2部屋は、足1で行き来できる（印なし）。</li></ul>
+  <h3>地図「牙の坑道」（拡張「剣と牙の坑道」）</h3><ul>
+  <li>この地図を選ぶと拡張が必ず入り、ダンジョンの山札（100枚）が拡張の札に入れ替わる（設定「基本の山札も混ぜる」で基本の100枚も混ぜられる）。</li>
+  <li><b>⚔ 剣の祭壇</b>: 入ったとき、この手番の剣が2あれば、剣2を払って「剣聖の勲章」（5点）／金貨3と体力1回復／物音−3と足+1 から1つ選べる（やめてもよい。1人1部屋1回）。</li>
+  <li><b>剣の門</b>（✕の印の通路）: この手番の剣が3ないと通れない。通っても剣は減らない。剣がなくても遠回りで帰れる。</li>
+  <li>この拡張が入ると（どの地図でも）: 常設に<b>深層の岩喰い鬼</b>（深層にいるときだけ戦える・剣3で金貨3・何度でも）が加わり、最初のデッキの忍び足1枚が<b>短刀</b>（剣1・武器）になる。</li>
+  <li>「ほかの武器が場にあれば」「場のほかの仲間1枚につき」など、武器と仲間を並べるほど強くなる札が多い。<b>手番の終わりに竜が火を吐く</b>札・<b>ほかの全員が1枚引く</b>札は、代償のぶん強い。</li></ul>
+  <h3>拡張「歴戦の冒険者」（20枚・山札に混ぜる）</h3><ul>
+  <li>この拡張の札は最初の列には並ばない。点がマイナスの札は、その分だけ割安。</li>
+  <li><b>追加の手番</b>: 手番の終わりに、もう一度自分の手番を行う（列の補充・竜の襲撃はふつうどおり）。追加の手番の中では、追加の手番は取れない。カウントダウンは最初に抜けた人の手番の番が来たときに進むので、追加の手番では進まない。</li>
+  <li><b>山札の底へ行く札</b>（履き慣れた長靴・古びた砥石）: シャッフルすると必ず山札の底に入り、山札にある間は手番中にいつでも「山札から出す」で使える。</li>
+  <li><b>亡霊</b>: 倒すと、ダンジョンにいるほかの全員に1ダメージ。</li></ul>
   <h3>手番の順と開始ボーナス</h3><ul>
   <li>手番の順はゲーム開始時にくじで決まり、ゲーム中は変わらない（プレイヤー欄の「○番手」）。</li>
   <li>3番手・4番手は不利なので、開始時に秘密を1つ選んで持って始める。4番手が先に選び、残りから3番手が選ぶ。
@@ -703,6 +744,7 @@ function showRules() {
     <div><svg viewBox="-24 -24 48 48"><g class="ti foot">${TUN_SVG.foot}</g></svg><span><b>足+</b> この通路は足が1つ余分に要る（数字があればその数）</span></div>
     <div><svg viewBox="-24 -24 48 48"><g class="ti mon">${TUN_SVG.mon}</g></svg><span><b>牙（怪物）</b> 1つにつき${IC.sw}剣1で払う。足りない分は1ダメージ</span></div>
     <div><svg viewBox="-24 -24 48 48"><g class="ti lock">${TUN_SVG.lock}</g></svg><span><b>錠</b> 市場で買える合鍵がないと通れない</span></div>
+    <div><svg viewBox="-24 -24 48 48"><g class="ti blade">${TUN_SVG.blade}</g></svg><span><b>剣の門</b>（地図「牙の坑道」） この手番の${IC.sw}剣が3ないと通れない。剣は減らない</span></div>
     <div><svg viewBox="-24 -24 48 48"><g class="ti oneway"><path d="M-18,-17 L16,0 L-18,17 L-9,0 Z"/></g></svg><span><b>一方通行</b> 矢印の向きにしか進めない</span></div>
   </div>
   <h3>深層</h3><ul>

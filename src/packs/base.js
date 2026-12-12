@@ -38,8 +38,14 @@ export default {
     ['shinobi', 6], ['nukiashi', 2], ['gachan', 2],
   ],
 
-  // いつでも買える／戦える常設
+  // いつでも買える／戦える常設（既定: 抜き足の稽古。設定「従来の常設セット」で抜け道の地図＋盗賊の手ほどき）
   reserve: [
+    { card: 'yojinbo', count: 12 },
+    { card: 'keiko', count: 10 },
+    { card: 'seiten', count: 10 },
+    { card: 'komori', count: 99 },
+  ],
+  reserveClassic: [
     { card: 'yojinbo', count: 12 },
     { card: 'chizu', count: 8 },
     { card: 'tehodoki', count: 10 },
@@ -83,13 +89,14 @@ export default {
     // ---- 常設 ----
     yojinbo: { name: '用心棒', type: 'card', cost: 2, reserve: true, tags: ['companion'], play: [{ sw: 2 }] },
     chizu: { name: '抜け道の地図', type: 'card', cost: 3, reserve: true, play: [{ bt: 2 }, { cl: 1 }] },
+    keiko: { name: '抜き足の稽古', type: 'card', cost: 3, reserve: true, play: [{ sk: 2 }, { bt: 1 }] },
     tehodoki: { name: '盗賊の手ほどき', type: 'card', cost: 3, reserve: true, play: [{ sk: 2 }] },
     seiten: { name: '黄金の聖典', type: 'card', cost: 7, reserve: true, vp: 6, play: [{ gd: 1 }] },
     komori: { name: 'コウモリの群れ', type: 'monster', sw: 2, reserve: true, reward: [{ gd: 1 }, { cl: -1 }] },
 
     // ---- ダンジョンの山札 ----
     // 普通のカード
-    mihari: { name: '見張りの交代', type: 'card', cost: 3, count: 3, play: [{ sk: 2 }, { cl: -1 }] },
+    mihari: { name: '見張りの交代', type: 'card', cost: 3, count: 3, acquire: [{ topDeck: 1 }], play: [{ sk: 2 }, { cl: -1 }] },
     nageknife: { name: '投げナイフ', type: 'card', cost: 3, count: 3, tags: ['weapon'], play: [{ sw: 1 }, { bt: 1 }, { cl: -1 }] },
     kemuri: { name: '煙玉', type: 'card', cost: 4, count: 2, play: [{ bt: 1 }, { sk: 1 }, { cl: -2 }] },
     uwasa: { name: '抜け穴の噂', type: 'card', cost: 3, count: 3, play: [{ bt: 1 }, { draw: 1 }] },
@@ -99,7 +106,7 @@ export default {
     nioi: { name: '宝の匂い', type: 'card', cost: 3, count: 2, play: [{ if: 'artifact', then: [{ sk: 3 }], else: [{ sk: 1 }, { bt: 1 }] }] },
     kagewatari: { name: '影渡り', type: 'card', cost: 6, count: 1, play: [{ tele: 1 }, { sk: 1 }, { cl: -2 }] },
     nanatsu: { name: '七つ道具', type: 'card', cost: 4, count: 2, play: [{ choose: [[{ sk: 2 }], [{ sw: 2 }], [{ bt: 2 }]] }, { cl: -1 }] },
-    sokonuke: { name: '底抜けの勇気', type: 'card', cost: 5, count: 2, fire: true, tags: ['weapon'], play: [{ sw: 3 }, { cl: 2 }] },
+    sokonuke: { name: '底抜けの勇気', type: 'card', cost: 5, count: 2, fire: true, tags: ['weapon'], play: [{ sw: 4 }, { cl: 3 }] },
     yomigaeri: { name: '捨て身の覚悟', type: 'card', cost: 2, count: 2, play: [{ sk: 1 }, { trash: 1 }] },
     shinkai: { name: '深層の囁き', type: 'card', cost: 4, count: 2, play: [{ sk: 1 }, { if: 'deep', then: [{ sk: 2 }, { bt: 1 }] }] },
     kusari: { name: '鎖鎌', type: 'card', cost: 4, count: 2, tags: ['weapon'], play: [{ sw: 2 }, { bt: 1 }] },
@@ -128,7 +135,7 @@ export default {
     neko: { name: '盗み猫', type: 'card', cost: 3, count: 2, tags: ['companion'], vp: 1, play: [{ gd: 1 }, { cl: -1 }] },
     kishi: { name: '落ちぶれ騎士', type: 'card', cost: 6, count: 1, fire: true, tags: ['companion', 'weapon'], play: [{ sw: 3 }, { sk: 2 }] },
     yakushi: { name: '旅の薬師', type: 'card', cost: 5, count: 1, tags: ['companion'], play: [{ heal: 1 }, { sk: 1 }, { draw: 1 }] },
-    annai: { name: '洞窟の案内人', type: 'card', cost: 3, count: 2, tags: ['companion'], play: [{ bt: 1 }, { sk: 1 }, { if: 'companion', then: [{ cl: -2 }] }] },
+    annai: { name: '洞窟の案内人', type: 'card', cost: 3, count: 2, tags: ['companion'], acquire: [{ topDeck: 1 }], play: [{ bt: 1 }, { sk: 1 }, { if: 'companion', then: [{ cl: -2 }] }] },
     taicho: { name: '傭兵隊長', type: 'card', cost: 5, count: 1, fire: true, tags: ['companion', 'weapon'], play: [{ sw: 2 }, { if: 'companion', then: [{ sw: 2 }] }] },
     shushu: { name: '宝石狂いの老人', type: 'card', cost: 5, count: 1, tags: ['companion'], vpRule: { per: 'tag:gem', every: 1, vp: 1 }, play: [{ sk: 2 }] },
     // 宝石（得点）

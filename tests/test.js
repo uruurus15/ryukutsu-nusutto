@@ -14,9 +14,9 @@ const bad = (m) => { fails++; if (fails < 15) console.log('NG', m); };
 // ---- データの検査 ----
 const ops = ['sk', 'sw', 'bt', 'cl', 'gd', 'draw', 'heal', 'tele', 'trash', 'choose', 'if', 'then', 'else', 'allCl', 'rage', 'dmg',
   'othersCl', 'dragonAttack', 'dragonCubesBack', 'trashCard', 'trashBurgle', 'discardDraw', 'replaceRow', 'takeAdjacentSecret', 'buyCard', 'buyTomes',
-  'ignoreCrystal', 'ignoreTunnelMonsters', 'gemDiscount', 'goldBonus', 'skPerClank', 'skPerClank2', 'pick', 'reveal', 'ghostOut', 'addGhost'];
-const conds = ['companion', 'artifact', 'deep', 'gem', 'key', 'crown', 'escaped', 'shrines', 'ghost'];
-const fields = ['name', 'type', 'cost', 'sw', 'count', 'fire', 'tags', 'vp', 'vpRule', 'play', 'reward', 'arrive', 'acquire', 'onBuy', 'starter', 'reserve', 'art', 'deepOnly', 'crystalOnly', 'danger', 'desc', 'cata', 'tome'];
+  'ignoreCrystal', 'ignoreTunnelMonsters', 'gemDiscount', 'goldBonus', 'skPerClank', 'skPerClank2', 'pick', 'reveal', 'ghostOut', 'addGhost', 'per', 'othersDraw', 'endFire', 'medal', 'altarUse', 'extraTurn', 'cycle', 'takeRow', 'othersDmg', 'topDeck'];
+const conds = ['companion', 'artifact', 'deep', 'gem', 'key', 'crown', 'escaped', 'shrines', 'ghost', 'weapon'];
+const fields = ['name', 'type', 'cost', 'sw', 'count', 'fire', 'tags', 'vp', 'vpRule', 'play', 'reward', 'arrive', 'acquire', 'onBuy', 'starter', 'reserve', 'art', 'deepOnly', 'crystalOnly', 'danger', 'desc', 'cata', 'tome', 'mapOnly', 'noStart', 'bottom'];
 const isCond = c => conds.includes(c) || /^(item|secret):\w+$/.test(c);
 function checkOps(where, list) {
   for (const o of list || []) {
@@ -24,7 +24,12 @@ function checkOps(where, list) {
     if (o.if && !isCond(o.if)) bad(`${where}: 不明な条件 ${o.if}`);
     if (o.then) checkOps(where, o.then); if (o.else) checkOps(where, o.else);
     if (o.choose) o.choose.forEach(x => checkOps(where, x));
+    if (o.per) { if (!['weapon', 'companion', 'gem'].includes(o.per.tag)) bad(`${where}: per の tag`); checkOps(where, o.per.ops); }
   }
+}
+{ // 札の id はパックをまたいで重ならない（後のパックが前の札を上書きしてしまう）
+  const seenId = new Map();
+  for (const pk of PACKS) for (const id of Object.keys(pk.cards || {})) { if (seenId.has(id)) bad(`札の id が重複: ${id}（${seenId.get(id)} と ${pk.id}）`); seenId.set(id, pk.id); }
 }
 for (const pk of PACKS) {
   for (const [id, c] of Object.entries(pk.cards || {})) {
@@ -66,6 +71,17 @@ for (const pk of PACKS) {
     const c = key => m.rooms.filter(r => r[key]).length;
     if (c('shrine') !== 5 || c('haunted') !== 4 || m.rooms.filter(r => r.vault).length !== 6 || c('spring') !== 2 || c('idol') !== 1 || m.tunnels.filter(t => t.portal).length !== 1) bad(`地下墓地 seed${k}: 仕掛けの数`);
     if (JSON.stringify(G.generateCatacomb(k * 7919)) !== JSON.stringify(m)) bad('地下墓地が同じ種で変わる');
+    // 関所: 錠1本と足+2の帰り道があり、一方通行は下り。鍵なしで入れる部屋は鍵なしで戻れる
+    const gt = m.tunnels.filter(t => t.gate), yOf = id => m.rooms.find(r => r.id === id).y;
+    if (gt.filter(t => t.lock).length !== 1 || !gt.some(t => !t.lock && !t.oneway && t.foot === 2)) bad(`地下墓地 seed${k}: 関所の形`);
+    if (gt.some(t => t.oneway && yOf(t.a) > yOf(t.b))) bad(`地下墓地 seed${k}: 関所の一方通行が上り`);
+    { const f = G._dij(m, 1), b = G._dij(m, 1, { reverse: true }); if (m.rooms.some(r => f.has(r.id) && !b.has(r.id))) bad(`地下墓地 seed${k}: 閉じ込め`); }
+  }
+  for (let k = 1; k <= 60; k++) { // 牙の坑道: 祭壇3・剣の門3、同じ種で同じ、閉じ込めなし
+    const m = G.generateBlade(k * 7919);
+    if (m.rooms.filter(r => r.altar).length !== 3 || m.tunnels.filter(t => t.blade).length !== 3) bad(`牙の坑道 seed${k}: 仕掛けの数`);
+    if (JSON.stringify(G.generateBlade(k * 7919)) !== JSON.stringify(m)) bad('牙の坑道が同じ種で変わる');
+    const f = G._dij(m, 1), b = G._dij(m, 1, { reverse: true }); if (m.rooms.some(r => f.has(r.id) && !b.has(r.id))) bad(`牙の坑道 seed${k}: 閉じ込め`);
   }
   const cs = newGame({ players: [{ name: 'a' }, { name: 'b' }], mapId: 'catacomb', seed: 3 });
   if (!cs.packs.includes('catacomb')) bad('地下墓地で拡張が入らない');
