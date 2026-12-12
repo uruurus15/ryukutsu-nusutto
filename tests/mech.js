@@ -190,8 +190,8 @@ function bl(packs = []) {
 { // 武器の条件と「1枚につき」
   const { s, p } = bl(); play(s, 'togi'); ok(s.ts.sw === 0, 'togi alone no sword');
   play(s, 'tanto'); play(s, 'togi'); ok(s.ts.sw === 3, 'togi with weapon +2 (tanto 1): ' + s.ts.sw);
-  const { s: s2 } = bl(); play(s2, 'tanto'); play(s2, 'soken'); play(s2, 'kenbu'); ok(s2.ts.sk === 2, 'kenbu: sk per other weapon = 2: ' + s2.ts.sk);
-  const { s: s3 } = bl(); play(s3, 'minarai'); play(s3, 'sakaba'); play(s3, 'dancho'); ok(s3.ts.sw === 1 + 1 + 4, 'dancho per companion sw2: ' + s3.ts.sw);
+  const { s: s2 } = bl(); play(s2, 'tanto'); play(s2, 'soken'); play(s2, 'kenbu'); ok(s2.ts.sk === 1 + 2, 'kenbu: sk 1 + per other weapon 2: ' + s2.ts.sk);
+  const { s: s3 } = bl(); play(s3, 'minarai'); play(s3, 'sakaba'); play(s3, 'dancho'); ok(s3.ts.sw === 1 + 2 + 1 + 4, 'dancho per companion sw2: ' + s3.ts.sw);
 }
 { // ほかの全員が引く・手番の終わりに火
   const { s, q } = bl(); const h = q.hand.length; play(s, 'utage'); ok(q.hand.length === h + 1 && s.ts.sk === 4, 'othersDraw');
