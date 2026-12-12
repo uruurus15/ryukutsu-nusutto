@@ -7,7 +7,7 @@ export default {
   desc: '凍える深層の札を4種追加。拡張パックの作り方の見本です。',
   cards: {
     korinoya: { name: '氷の矢', type: 'card', cost: 4, count: 2, art: 'korinoya', tags: ['weapon'], play: [{ sw: 2 }, { cl: -1 }] },
-    yukiotoko: { name: '雪男の子ども', type: 'monster', sw: 3, count: 2, fire: true, art: 'yukiotoko', reward: [{ gd: 2 }, { heal: 1 }] },
+    yukiotoko: { name: '雪男の子ども', type: 'monster', sw: 3, count: 2, fire: true, art: 'yukiotoko', reward: [{ gd: 3 }, { heal: 1 }] },
     hyoketsu: { name: '氷結の砂時計', type: 'device', cost: 5, count: 1, art: 'hyoketsu', reward: [{ rage: -1 }, { cl: -2 }] },
     shirokitsune: { name: '白狐の案内', type: 'card', cost: 5, count: 1, art: 'shirokitsune', tags: ['companion'], play: [{ bt: 2 }, { if: 'companion', then: [{ sk: 1 }] }] },
   },

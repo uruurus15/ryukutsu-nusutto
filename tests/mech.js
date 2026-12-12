@@ -90,7 +90,7 @@ const play = (s, ...ids) => { const p = s.players[s.turn]; for (const id of ids)
 }
 
 // ---- 地下墓地 ----
-import { defs, dragonAttack, exits as ex2 } from '../src/engine.js';
+import { defs, dragonAttack, exits as ex2, maskFor } from '../src/engine.js';
 function cata() {
   const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], mapId: 'catacomb', seed: 11, shuffleOrder: false });
   if (s.pend?.kind === 'bonus') s.pend = null;
@@ -145,13 +145,24 @@ function walkTo(s, to) {
   dragonAttack(s, 0); ok(p.dmg >= 1 && q.dmg >= 1 && s.ghosts === 1, 'ghost hits everyone');
 }
 { // 霊を祓う・針を得る・見通す
-  const { s, p } = cata(); s.ghosts = 2; play(s, 'chinkon'); ok(s.ghosts === 1, 'ghostOut');
+  const { s, p } = cata(); s.ghosts = 2; const g0 = p.gold; play(s, 'chinkon'); ok(s.ghosts === 1 && p.gold === g0 + 2, 'ghostOut + gold 2');
+  const g1 = p.gold; s.ghosts = 0; play(s, 'chinkon'); ok(p.gold === g1, 'no ghost no gold');
   play(s, 'harigane'); ok(p.picks === 3, 'pick+1');
   const n0 = Object.keys(s.revealed).length; play(s, 'bochizu'); ok(Object.keys(s.revealed).length > n0, 'reveal');
 }
 { // 転移門は足1で通れる
   const { s, p, M } = cata(); const t = M.tunnels.find(x => x.portal);
   ok(t && !t.foot && !t.mon && !t.oneway, 'portal plain tunnel');
+}
+{ // ほかの人の秘密・得点の札は伏せて送る。記録も伏せる
+  const { s, p, q } = cata(); const pr = s.prisoners.slice(-2);
+  p.secrets.push('pr_scout'); p.vpTokens.push({ id: 'pr_noble', vp: 4 }, { id: 'idol', vp: 5 });
+  s.log.push('\u00010\u0001A は「囚われの貴族」を見つけた\u0001A は囚人を見つけた');
+  const m1 = maskFor(s, 1), m0 = maskFor(s, 0);
+  ok(m1.players[0].secrets[0] === '?' && m1.players[0].vpTokens[0].id === '?' && m1.players[0].vpTokens[1].id === 'idol', 'mask others secrets');
+  ok(m0.players[0].secrets[0] === 'pr_scout' && m0.players[0].vpTokens[0].vp === 4, 'own secrets kept');
+  ok(m1.log.at(-1) === 'A は囚人を見つけた' && m0.log.at(-1).includes('貴族'), 'log masked');
+  s.over = true; ok(maskFor(s, 1).players[0].vpTokens[0].vp === 4, 'reveal at end');
 }
 console.log(`${n - fails}/${n} OK`);
 process.exit(fails ? 1 : 0);

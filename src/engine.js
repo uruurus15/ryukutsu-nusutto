@@ -104,6 +104,11 @@ export const room = (s, id) => defs(s).map.rooms.find(r => r.id === id);
 export function supply(s, p) { return defs(s).rules.cubesPerPlayer - p.dmg - p.clank - p.bag; }
 export function capacity(p) { return 1 + p.items.bag; }
 function log(s, t) { s.log.push(t); if (s.log.length > 80) s.log.shift(); }
+// 本人にだけ中身を見せる記録: 「\u0001pid\u0001本人向け\u0001ほかの人向け」。maskFor と画面で logText を通す
+function plog(s, pid, own, pub) { log(s, `\u0001${pid}\u0001${own}\u0001${pub}`); }
+export function logText(t, me) { if (typeof t !== 'string' || t[0] !== '\u0001') return t; const [, pid, own, pub] = t.split('\u0001'); return +pid === me ? own : pub; }
+// 秘密の種類（伏せたときの呼び名）
+export function secretKind(s, id) { const D = defs(s); return D.secrets.big.some(x => x.id === id) ? '大きな秘密' : (D.secrets.prisoner || []).some(x => x.id === id) ? '囚人' : '小さな秘密'; }
 function fx(s, e) { s.fx.push(e); }
 const pn = (s, i) => s.players[i].name;
 export function isDeep(s, roomId) { return !!room(s, roomId)?.deep; }
@@ -324,7 +329,7 @@ function run(s, pid, ops, src) {
     if (o.rage) rage(s, o.rage);
     if (o.draw) drawCards(s, p, o.draw);
     if (o.pick) { p.picks = (p.picks || 0) + o.pick; fx(s, { k: 'pick', pid, n: o.pick }); }
-    if (o.ghostOut) ghostOut(s, o.ghostOut);
+    if (o.ghostOut) ghostOut(s, pid, o.ghostOut);
     if (o.addGhost) addGhost(s, o.addGhost);
     if (o.reveal) revealAround(s, p.room, o.reveal);
     if (o.if) { const r = cond(s, pid, o.if, src) ? o.then : (o.else || []); ops = [...ops.slice(0, i + 1), ...r, ...ops.slice(i + 1)]; }
@@ -394,11 +399,13 @@ function addGhost(s, n) {
   fx(s, { k: 'ghost', n: k, total: s.ghosts });
   log(s, `竜の袋に霊の玉が入った（${s.ghosts}つ）`);
 }
-function ghostOut(s, n) {
+function ghostOut(s, pid, n) {
   const k = Math.min(n, s.ghosts || 0); if (!k) return;
   s.ghosts -= k;
   fx(s, { k: 'ghost', n: -k, total: s.ghosts });
-  log(s, `霊の玉を${k}つ祓った（残り${s.ghosts}）`);
+  const g = k * (defs(s).rules.ghostGold || 0);
+  log(s, `${s.players[pid].name} は霊の玉を${k}つ祓った（残り${s.ghosts}）${g ? '・供養の金貨+' + g : ''}`);
+  if (g) run(s, pid, [{ gd: g }]);
 }
 // 部屋の仕掛け（祠・泉・祭壇・錠前の部屋）
 function catacombRoom(s, pid, to) {
@@ -437,7 +444,7 @@ function catacombRoom(s, pid, to) {
 function takeSecret(s, pid, id) {
   const p = s.players[pid], d = secretDef(s, id);
   fx(s, { k: 'secret', pid, id, name: d.name });
-  log(s, `${p.name} は「${d.name}」を見つけた`);
+  plog(s, pid, `${p.name} は「${d.name}」を見つけた`, `${p.name} は${secretKind(s, id)}を見つけた`);
   if (d.vp) p.vpTokens.push({ id, vp: d.vp });
   if (d.rage) rage(s, d.rage);
   if (d.keep) p.secrets.push(id);
@@ -479,7 +486,7 @@ function act(s, pid, a) {
         const id = pd.opts[a.i]; if (!id) return { err: '選択肢がない' };
         const d = secretDef(s, id);
         s.pend = null;
-        log(s, `${p.name} は開始ボーナスに「${d.name}」を選んだ`);
+        plog(s, pid, `${p.name} は開始ボーナスに「${d.name}」を選んだ`, `${p.name} は開始ボーナスの秘密を選んだ`);
         fx(s, { k: 'bonus', pid, id, name: d.name });
         if (d.keep) p.secrets.push(id); else if (d.use) run(s, pid, d.use);
         const rest = pd.opts.filter((_, i) => i !== a.i);
@@ -714,9 +721,11 @@ export function maskFor(s, pid) {
   o.players.forEach((p, i) => {
     p.deckN = p.deck.length; p.deck = i === pid ? p.deck.slice().sort() : [];
     if (i !== pid) { p.handN = p.hand.length; p.hand = []; }
+    if (i !== pid && !s.over) { p.secrets = p.secrets.map(() => '?'); p.vpTokens = p.vpTokens.map(t => t.id === 'idol' ? t : { id: '?', vp: 0 }); }
   });
   o.deckN = o.deck.length; o.deck = [];
   o.rng = 0;
+  o.log = o.log.map(t => logText(t, pid));
   for (const r of Object.values(o.rooms)) { r.secretN = r.secrets.length; r.secrets = r.secrets.map(() => '?'); }
   if (o.prisoners) o.prisoners = o.prisoners.map(() => '?');
   if (o.bigPool) o.bigPool = o.bigPool.map(() => '?');

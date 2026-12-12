@@ -173,7 +173,9 @@ function onHostClose(conn) {
   toast(`${esc(s.name)} の通信が切れました`);
   lobbyChanged(); kickBot();
 }
-function sendState(conn, i, fx) { app.host.send(conn, { t: 'state', s: E.maskFor(app.s, i), fx, me: i }); }
+// ほかの人が見つけた秘密の中身は演出にも載せない
+const maskFx = (fx, i) => fx.map(e => (e.k === 'secret' || e.k === 'bonus') && e.pid !== i ? { ...e, id: null, name: null } : e);
+function sendState(conn, i, fx) { app.host.send(conn, { t: 'state', s: E.maskFor(app.s, i), fx: maskFx(fx, i), me: i }); }
 function broadcastState(fx) {
   if (app.mode !== 'host') return;
   for (const c of app.host.conns.values()) if (c._seat != null) sendState(c, c._seat, fx);
@@ -389,13 +391,13 @@ async function playFx(s, fx) {
         await FX.banner(`${esc(names[e.pid])} が秘宝（${e.v}点）を手に入れた！`, 'gold', 1100);
         break;
       }
-      case 'secret': { sfx.secret(); const p = board.screenPos(s, s.players[e.pid].room); FX.sparkle(p.x, p.y, 24, 280); FX.popText(p.x, p.y - 60, esc(e.name), 'secret'); if (e.pid === app.me) { const d = E.secretDef(s, e.id); d && toast(`「${esc(d.name)}」を見つけた — ${secretDesc(d)}`, 4500); } break; }
+      case 'secret': { sfx.secret(); const p = board.screenPos(s, s.players[e.pid].room); FX.sparkle(p.x, p.y, 24, 280); FX.popText(p.x, p.y - 60, e.pid === app.me && e.name ? esc(e.name) : '秘密', 'secret'); if (e.pid === app.me) { const d = E.secretDef(s, e.id); d && toast(`「${esc(d.name)}」を見つけた — ${secretDesc(d)}`, 4500); } break; }
       case 'ghost': { if (e.n > 0) { sfx.bad(); toast(`👻 竜の袋に霊の玉が入った（${e.total}つ）`); } else toast(`霊の玉を祓った（残り${e.total}）`); break; }
       case 'shrine': { const pp = board.screenPos(s, e.room); FX.popText(pp.x, pp.y - 50, `🏮 祠 ${e.n}つ目`, 'secret'); break; }
       case 'vault': { sfx.secret(); const pp = board.screenPos(s, e.room); FX.sparkle(pp.x, pp.y, 20, 260); FX.popText(pp.x, pp.y - 60, { chest: '💎 宝箱を開けた', library: '📖 書庫を開けた', cell: '⛓ 牢を開けた' }[e.vault], 'secret'); break; }
       case 'idol': { sfx.secret(); const pp = board.screenPos(s, s.players[e.pid].room); FX.popText(pp.x, pp.y - 60, '🐸 黄金の蛙（5点）', 'secret'); break; }
       case 'undo': { toast(`${esc(names[e.pid])} が一手戻しました`); break; }
-      case 'bonus': { sfx.secret(); const pp = playerPos(e.pid); pp && FX.popText(pp.x, pp.y, `開始ボーナス「${esc(e.name)}」`, 'secret'); break; }
+      case 'bonus': { sfx.secret(); const pp = playerPos(e.pid); pp && FX.popText(pp.x, pp.y, e.pid === app.me && e.name ? `開始ボーナス「${esc(e.name)}」` : '開始ボーナス', 'secret'); break; }
       case 'rage': { sfx.rage(); const r = $('#rage'); r.classList.remove('pulse'); void r.offsetWidth; r.classList.add('pulse'); if (e.d > 0) FX.popText(r.getBoundingClientRect().left + 60, r.getBoundingClientRect().bottom + 10, '竜の怒りが高まった', 'bad'); break; }
       case 'arrive': { const p = slotPos(e.i); p && FX.popText(p.x, p.y, '登場！', 'clank'); break; }
       case 'dragon': {
@@ -436,7 +438,7 @@ function render() {
   const ts = s.ts || { sk: 0, sw: 0, bt: 0 };
   // 上の帯
   const cur = s.players[s.turn];
-  $('#turninfo').innerHTML = s.over ? 'ゲーム終了' : `第${s.round}ラウンド　<b style="color:${COLORS[s.turn]}">${esc(cur.name)}</b> の番` + (s.log.length ? `<div class="ticker">${esc(s.log[s.log.length - 1])}</div>` : '');
+  $('#turninfo').innerHTML = s.over ? 'ゲーム終了' : `第${s.round}ラウンド　<b style="color:${COLORS[s.turn]}">${esc(cur.name)}</b> の番` + (s.log.length ? `<div class="ticker">${esc(E.logText(s.log[s.log.length - 1], me))}</div>` : '');
   $('#rage').innerHTML = '<span class="lbl">竜の怒り</span>' + R.rageTrack.map((v, i) => `<span class="rg ${i === s.rage ? 'on' : ''} ${i < s.rage ? 'past' : ''}">${v}</span>`).join('')
     + (E.dangerCount(s) ? `<span class="dangerbadge" title="列の危険札で、襲撃の玉が増える">危険+${E.dangerCount(s)}</span>` : '');
   const inBag = s.players.map(q => q.bag);
@@ -462,14 +464,14 @@ function render() {
   // プレイヤー
   const order = s.order || s.players.map((_, i) => i);
   $('#players').innerHTML = order.map(i => {
-    const q = s.players[i], sc = E.score(s, i);
+    const q = s.players[i], sc = E.score(s, i), hide = i !== me && !s.over;
     const st = q.status === 'escaped' ? '<b class="st esc">脱出</b>' : q.status === 'out' ? `<b class="st ko">気絶${q.deep ? '（0点）' : ''}</b>` : '';
     return `<div class="pl ${i === s.turn ? 'cur' : ''} ${i === me ? 'mine' : ''}" data-p="${i}" style="--c:${COLORS[i]}">
       <img class="pav" src="${img('p' + i)}">
       <div class="pinfo"><div class="pname"><span class="ord">${order.indexOf(i) + 1}番手</span>${esc(q.name)} ${q.cpu ? '<small>CPU</small>' : ''}${q.offline ? '<small>切断</small>' : ''} ${st}</div>
       <div class="hp">${Array.from({ length: R.health }, (_, k) => `<i class="${k < q.dmg ? 'hurt' : ''}"></i>`).join('')}</div>
-      <div class="pstats"><span>${IC.gd}${q.gold}</span>${s.revealed ? `<span class="picks" title="解錠針: 錠前の部屋・錠の通路を開ける">🗝${q.picks || 0}</span><span class="picks" title="印を置いた灯籠の祠">🏮${q.shrines?.length || 0}</span>` : ''}<span class="cap" title="持てる秘宝の数">秘宝 ${q.artifacts.length}/${E.capacity(q)}</span><span class="sc">${sc.total}点</span></div>
-      <div class="invs">${invHTML(s, q) || '<span class="none">持ち物なし</span>'}</div>
+      <div class="pstats"><span>${IC.gd}${q.gold}</span><span class="cap" title="持てる秘宝の数">秘宝 ${q.artifacts.length}/${E.capacity(q)}</span>${hide ? '<span class="sc hid" title="ほかの人の点数は終わるまで見えない">？点</span>' : `<span class="sc">${sc.total}点</span>`}</div>
+      <div class="invs">${invHTML(s, q, hide) || '<span class="none">持ち物なし</span>'}</div>
       <div class="pdeck">山${q.deckN ?? q.deck.length} 手${q.handN ?? q.hand.length} 捨${q.discard.length}</div></div></div>`;
   }).join('');
   // 自分
@@ -492,8 +494,8 @@ function render() {
   $('#btn-end').classList.toggle('primary', myTurn && !p.hand.length && !s.pend);
   $('#hint').innerHTML = hint(s, me, myTurn);
   renderPend(s);
-  $('#log').innerHTML = s.log.slice(-40).reverse().map(t => `<div>${esc(t)}</div>`).join('');
-  $('#sidelog').innerHTML = s.log.slice(-30).reverse().map(t => `<div>${esc(t)}</div>`).join('');
+  $('#log').innerHTML = s.log.slice(-40).reverse().map(t => `<div>${esc(E.logText(t, me))}</div>`).join('');
+  $('#sidelog').innerHTML = s.log.slice(-30).reverse().map(t => `<div>${esc(E.logText(t, me))}</div>`).join('');
   fitLayout(s);
 }
 // 盤面は高さいっぱい（地図の縦横比のまま）、残りの幅にカードを最大の大きさで並べる
@@ -667,7 +669,7 @@ function toTitle() {
 function itemsRules() {
   const D = app.view ? E.defs(app.view) : E.defs({ packs: ['catacomb'], mapId: 'ryukutsu' });
   const row = (im, name, desc) => `<div><img src="${img(im)}"><span><b>${esc(name)}</b> ${desc}</span></div>`;
-  return `<p class="small">部屋の<span style="color:#b48aff">紫の「？」</span>は小さな秘密、<span style="color:#f0b030">金の「？」</span>は大きな秘密（深層のみ）。1部屋に1個だけで、先に入った人が拾える（早い者勝ち）。何が出るかは拾うまでわからない。</p>
+  return `<p class="small">部屋の<span style="color:#b48aff">紫の「？」</span>は小さな秘密、<span style="color:#f0b030">金の「？」</span>は大きな秘密（深層のみ）。1部屋に1個だけで、先に入った人が拾える（早い者勝ち）。何が出るかは拾うまでわからない。ほかの人が拾った秘密の中身と、ほかの人の点数はゲームが終わるまで見えない。</p>
   <div class="legend items">${D.secrets.small.filter(d => !d.bonusOnly).map(d => row('t_' + d.id, d.name + '（小）', secretDesc(d))).join('')}${D.secrets.big.map(d => row('t_' + d.id, d.name + '（大）', secretDesc(d))).join('')}</div>
   <p class="small">市場の部屋にいるとき、金貨${D.rules.marketPrice}枚で買える。</p>
   <div class="legend items">${D.market.map(m => row('t_' + m.id, m.name, esc(m.desc))).join('')}</div>
@@ -680,9 +682,9 @@ function showRules() {
   <h3>地図「地下墓地」（拡張「亡者の地下墓地」）</h3><ul>
   <li>この地図を選ぶと拡張が必ず入り、ダンジョンの山札（100枚）が拡張の札に入れ替わる。</li>
   <li><b>霧</b>: まだ見えていない部屋は描かれない。部屋に入ると、そこから通路でつながる部屋が見える（点線の通路は先が見えていない）。「見通す」札でもっと先まで見える。</li>
-  <li><b>👻 呪われた部屋</b>: 初めて見えたとき竜の袋に<b>霊の玉</b>が1つ入る（最大4つ）。竜の襲撃で霊の玉を引くと、ダンジョンにいる<b>全員</b>が1ダメージ（玉は袋に戻る）。「祓う」札で減らせる。</li>
+  <li><b>👻 呪われた部屋</b>: 初めて見えたとき竜の袋に<b>霊の玉</b>が1つ入る（最大4つ）。竜の襲撃で霊の玉を引くと、ダンジョンにいる<b>全員</b>が1ダメージ（玉は袋に戻る）。「祓う」札で減らせ、<b>祓った人は1つにつき金貨2枚</b>をもらう。</li>
   <li><b>🏮 灯籠の祠</b>: 入ると自分の印を置き、金貨をもらう。1つ目は1枚、2つ目は2枚…と、自分が印を置いた祠の数だけ。1つの祠に印は1人1回。</li>
-  <li><b>🗝 解錠針</b>: 各自2本から始める。<b>錠前の部屋</b>に入ると1本使って開ける（1部屋1回だけ・早い者勝ち）。💎宝箱=大きな秘密1つ、📖書庫=「禁書の写本」（1点・技+1・1枚引く）を捨て札に、⛓牢=囚人2人（すぐ効くものと得点になるものがある）。錠の通路も解錠針1本で開き、以後は誰でも通れる。</li>
+  <li><b>🗝 解錠針</b>: 各自2本から始める（残りの本数はプレイヤー欄の持ち物「解錠針 n」）。<b>錠前の部屋</b>に入ると1本使って開ける（1部屋1回だけ・早い者勝ち）。💎宝箱=大きな秘密1つ、📖書庫=「禁書の写本」（1点・技+1・1枚引く）を捨て札に、⛓牢=囚人2人（すぐ効くものと得点になるものがある）。錠の通路も解錠針1本で開き、以後は誰でも通れる。</li>
   <li><b>💧 癒しの泉</b>: 入るたびに体力1回復（1手番1回）。<b>🐸 蛙の祭壇</b>: 入ると「黄金の蛙」（5点）を1つもらう（1手番1回・全部で3つ）。</li>
   <li><b>🌀 転移門</b>: 紫の点線でつながった離れた2部屋は、足1で行き来できる（印なし）。</li></ul>
   <h3>手番の順と開始ボーナス</h3><ul>

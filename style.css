@@ -335,3 +335,5 @@ footer.me { --meh: clamp(210px, 27vh, 300px); display: flex; gap: 10px; padding:
 .bc.ghost { background: #e8f1ff; color: #1b2233; }
 .picks { white-space: nowrap; }
 .maphint { display: block; color: var(--gold); margin-top: 4px; }
+.inv.pick { background: #2a4a6a88; } .inv.shrine { background: #6a3a1a88; }
+.sc.hid { opacity: .6; }

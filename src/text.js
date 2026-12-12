@@ -49,7 +49,7 @@ export function opsText(ops, nm = x => x) {
     if (o.skPerClank) out.push(`この手番、自分の${IC.cl}${o.skPerClank}つにつき${IC.sk}+1`);
     if (o.pick) out.push(`解錠針+${o.pick}`);
     if (o.reveal) out.push(`${o.reveal}部屋先まで見通す`);
-    if (o.ghostOut) out.push(`霊の玉を${o.ghostOut}つ祓う`);
+    if (o.ghostOut) out.push(`霊の玉を${o.ghostOut}つ祓う（1つにつき金貨+2）`);
     if (o.addGhost) out.push(`竜の袋に霊の玉+${o.addGhost}`);
     if (o.choose) out.push('どれか1つ: ' + o.choose.map(x => opsText(x, nm)).join(' ／ '));
     if (o.if) out.push(`<span class="cond">${condText(o.if, nm)}: ${opsText(o.then, nm)}${o.else ? `／でなければ ${opsText(o.else, nm)}` : ''}</span>`);

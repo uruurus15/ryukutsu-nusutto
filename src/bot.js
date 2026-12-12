@@ -8,9 +8,11 @@ export function cardValue(s, id, p) {
   const c = card(s, id);
   if (!c) return 0;
   let v = 0;
+  // 列に強い怪物がいるほど剣の価値が上がる
+  const swW = 0.8 + 0.15 * s.row.filter(id => id && card(s, id).type === 'monster' && card(s, id).sw >= 3).length;
   const walk = ops => {
     for (const o of ops || []) {
-      v += (o.sk || 0) * 1 + (o.sw || 0) * 0.8 + (o.bt || 0) * 1.3 + (o.gd || 0) * 0.9 + (o.draw || 0) * 1.4 + (o.heal || 0) * (p.dmg > hpMax(s) * 0.35 ? 1.5 : 0.6);
+      v += (o.sk || 0) * 1 + (o.sw || 0) * swW + (o.bt || 0) * 1.3 + (o.gd || 0) * 0.9 + (o.draw || 0) * 1.4 + (o.heal || 0) * (p.dmg > hpMax(s) * 0.35 ? 1.5 : 0.6);
       v -= (o.cl || 0) * 0.45;
       if (o.tele) v += 1.5;
       if (o.trash) v += 0.6;
@@ -18,7 +20,7 @@ export function cardValue(s, id, p) {
       v += (o.othersCl || 0) * 0.3 + (o.goldBonus || 0) * 0.8 + (o.gemDiscount || 0) * 0.3 + (o.discardDraw ? 0.8 : 0) + (o.replaceRow ? 0.4 : 0)
         + (o.takeAdjacentSecret ? 1.2 : 0) + (o.ignoreCrystal ? 0.4 : 0) + (o.ignoreTunnelMonsters ? 0.5 : 0) + (o.skPerClank || o.skPerClank2 ? 1 : 0)
         + (o.dragonCubesBack || 0) * 0.2 + (o.trashCard || o.trashBurgle ? 0.6 : 0) - (o.dragonAttack ? 2 : 0) - (o.allCl || 0) * 0.2
-        + (o.pick || 0) * (s.revealed ? 0.9 : 0.2) + (o.ghostOut || 0) * ((s.ghosts || 0) > 0 ? 0.8 : 0.3) + (o.reveal ? 0.2 : 0) - (o.addGhost || 0) * 0.3;
+        + (o.pick || 0) * (s.revealed ? 0.9 : 0.2) + (o.ghostOut || 0) * ((s.ghosts || 0) > 0 ? 1.3 : 0.3) + (o.reveal ? 0.2 : 0) - (o.addGhost || 0) * 0.3;
       if (o.then) { const b = v; walk(o.then); v = b + (v - b) * 0.55; }
     }
   };
@@ -206,7 +208,7 @@ function deviceValue(s, pid, c) {
     if (o.choose || o.trash || o.replaceRow || o.takeAdjacentSecret) v += 0.8;
     if (o.dragonCubesBack) v += o.dragonCubesBack * 0.2;
     if (o.pick) v += o.pick * 0.9;
-    if (o.ghostOut) v += Math.min(o.ghostOut, s.ghosts || 0) * 1.2;
+    if (o.ghostOut) v += Math.min(o.ghostOut, s.ghosts || 0) * 2.2;
   }
   return v;
 }

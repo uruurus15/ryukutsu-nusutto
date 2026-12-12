@@ -243,9 +243,13 @@ export function secretDesc(d) {
   return out.join('。');
 }
 // 持ち物のチップ一覧（秘宝・市場の品・得点になる秘密・取っておいた秘密）。同じものは ×n にまとめる
-export function invHTML(s, q) {
+export function invHTML(s, q, hide = false) {
   const D = defs(s), chips = [];
   const chip = (im, label, tip, cls = '') => chips.push(`<span class="inv ${cls}" title="${esc(tip)}"><img src="${img(im)}">${label}</span>`);
+  if (s.revealed) {
+    chip('t_pick', `解錠針 <b>${q.picks || 0}</b>`, '解錠針: 錠前の部屋（宝箱・書庫・牢）に入ると1本使って開ける。錠の通路も1本で開く', 'pick');
+    if (q.shrines?.length) chips.push(`<span class="inv shrine" title="印を置いた灯籠の祠の数（次の祠で金貨${q.shrines.length + 1}）">🏮 祠 <b>${q.shrines.length}</b></span>`);
+  }
   for (const v of q.artifacts) chip('art_' + v, `<b>${v}</b>点`, `秘宝 ${v}点（持って脱出すれば得点）`, 'art');
   for (const m of D.market) {
     if (m.id === 'crown') continue;
@@ -254,6 +258,13 @@ export function invHTML(s, q) {
   }
   for (const v of q.crowns) chip('t_crown', `冠 <b>${v}</b>点`, `竜王の冠 ${v}点`);
   const group = ids => ids.reduce((m, id) => m.set(id, (m.get(id) || 0) + 1), new Map());
+  if (hide) { // ほかの人の秘密は数だけ（中身も得点も伏せる）。蛙はみんなの前で取るので見せる
+    const pub = t => t.id === 'idol';
+    const nh = q.vpTokens.filter(t => !pub(t)).length + q.secrets.length, ni = q.vpTokens.filter(t => t.id === 'idol').length;
+    if (ni) chip('t_idol', `黄金の蛙${ni > 1 ? ' ×' + ni : ''}`, '黄金の蛙');
+    if (nh) chips.push(`<span class="inv keep" title="ほかの人の秘密は中身が見えない">🔒 秘密 ×${nh}</span>`);
+    return chips.join('');
+  }
   for (const [id, n] of group(q.vpTokens.map(t => t.id))) { const d = secretDef(s, id); chip('t_' + id, `${esc(d.name)}${n > 1 ? ' ×' + n : ''}（<b>${d.vp * n}</b>点）`, `${d.name}: ${secretDesc(d).replace(/<[^>]+>/g, '')}`); }
   for (const [id, n] of group(q.secrets)) { const d = secretDef(s, id); chip('t_' + id, `${esc(d.name)}${n > 1 ? ' ×' + n : ''}`, `${d.name}（未使用）: ${secretDesc(d).replace(/<[^>]+>/g, '')}`, 'keep'); }
   return chips.join('');
