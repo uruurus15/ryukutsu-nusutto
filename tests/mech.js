@@ -260,5 +260,12 @@ function defsHas(s, id) { try { return !!card(s, id); } catch { return false; } 
   const { s: s2, p: p2 } = vt(); p2.deck = []; s2.row[0] = 'annai'; s2.row[1] = null; s2.ts.sk = 9; dispatch(s2, 0, { t: 'buy', row: 0 }); p2.hand = []; dispatch(s2, 0, { t: 'end' });
   ok(s2.players[0].hand.includes('annai'), 'topDeck card drawn next hand');
 }
+{ // 癒しの小瓶は拾っても自動では使わず、取っておいて好きなときに使う
+  const { s, p } = vt(); p.dmg = 3; p.secrets = [];
+  const nb = exits(s, p.room).find(e => !e.t.lock && !e.t.oneway && e.to !== 0).to;
+  s.rooms[nb].secrets = ['potion']; s.pend = null;
+  enter(s, nb); ok(p.dmg === 3 && p.secrets.includes('potion'), 'potion kept on pickup');
+  dispatch(s, 0, { t: 'secret', id: 'potion' }); ok(p.dmg === 2 && !p.secrets.includes('potion'), 'potion used later');
+}
 console.log(`${n - fails}/${n} OK`);
 process.exit(fails ? 1 : 0);

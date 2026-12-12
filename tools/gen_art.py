@@ -96,11 +96,6 @@ CARDS = {
     'gargoyle': 'a stone gargoyle perched on a ledge with glowing red eyes, watching and shrieking',
     'hyena': 'a mangy cave hyena laughing and howling loudly, glowing eyes',
     'torokko': 'an old rusty mine cart on rails rattling down a tunnel',
-    # 見本拡張
-    'korinoya': 'an arrow made of blue ice flying and leaving frost crystals',
-    'yukiotoko': 'a cute but grumpy baby yeti with white fur throwing a snowball',
-    'hyoketsu': 'an hourglass filled with frozen blue sand covered in frost',
-    'shirokitsune': 'a white fox spirit with glowing blue eyes guiding the way through an icy cave',
     # 拡張「亡者の地下墓地」
     'kinsho': 'a forbidden ancient book with a chained cover and glowing purple runes, copied pages scattered in a crypt library',
     'kantera': 'an old iron lantern held up by a gravekeeper in a dark catacomb corridor lined with skulls, warm light pushing back the darkness',

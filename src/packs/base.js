@@ -15,7 +15,7 @@
 export default {
   id: 'base',
   name: '基本パック',
-  desc: 'はじまりの竜窟。最初に遊ぶ標準セット。',
+  desc: '基本の札と地図。いつも入る。',
 
   rules: {
     handSize: 5,
@@ -62,7 +62,7 @@ export default {
   // 秘密トークン（部屋に伏せて置く）
   secrets: {
     small: [
-      { id: 'potion', name: '癒しの小瓶', count: 4, use: [{ heal: 1 }] },
+      { id: 'potion', name: '癒しの小瓶', count: 4, use: [{ heal: 1 }], keep: true },
       { id: 'coin2', name: '金貨袋', count: 4, use: [{ gd: 2 }] },
       { id: 'egg', name: '竜の卵', count: 3, vp: 3, rage: 1 },
       { id: 'hush', name: '静寂の粉', count: 3, use: [{ cl: -2 }], keep: true },
@@ -73,7 +73,7 @@ export default {
       { id: 'toishi', name: '砥石', count: 0, use: [{ sw: 1 }], keep: true, bonusOnly: true },
     ],
     big: [
-      { id: 'potion2', name: '癒しの大瓶', count: 2, use: [{ heal: 2 }] },
+      { id: 'potion2', name: '癒しの大瓶', count: 2, use: [{ heal: 2 }], keep: true },
       { id: 'coin5', name: '金貨の壺', count: 3, use: [{ gd: 5 }] },
       { id: 'chalice', name: '月の杯', count: 3, vp: 5 },
       { id: 'focus2', name: '賢者の香', count: 2, use: [{ sk: 4 }], keep: true },
@@ -88,7 +88,7 @@ export default {
 
     // ---- 常設 ----
     yojinbo: { name: '用心棒', type: 'card', cost: 2, reserve: true, tags: ['companion'], play: [{ sw: 2 }] },
-    chizu: { name: '抜け道の地図', type: 'card', cost: 3, reserve: true, play: [{ bt: 2 }, { cl: 1 }] },
+    chizu: { name: '抜け道の地図', type: 'card', cost: 3, reserve: true, play: [{ bt: 2 }] },
     keiko: { name: '抜き足の稽古', type: 'card', cost: 3, reserve: true, play: [{ sk: 2 }, { bt: 1 }] },
     tehodoki: { name: '盗賊の手ほどき', type: 'card', cost: 3, reserve: true, play: [{ sk: 2 }] },
     seiten: { name: '黄金の聖典', type: 'card', cost: 7, reserve: true, vp: 6, play: [{ gd: 1 }] },
@@ -172,7 +172,7 @@ export default {
   maps: [
     {
       id: 'ryukutsu',
-      name: '竜窟（標準）',
+      name: '竜窟（基本の固定マップ）',
       w: 1000, h: 1400,
       depthY: 745,           // この y より下が深層（描画用）
       exit: { x: 500, y: 40 }, // 地上の出口

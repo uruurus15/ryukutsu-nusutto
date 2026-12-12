@@ -14,7 +14,7 @@
 
 ## 拡張パックの作り方
 
-1. `src/packs/` に新しいファイルを作る（見本: `src/packs/frost.js`）。
+1. `src/packs/` に新しいファイルを作る（小さな見本: `src/packs/veteran.js`、地図つき: `src/packs/blade.js`）。
 2. `src/packs/index.js` の `PACKS` に追加する。
 3. ロビーの「拡張パック」に出てくるので、チェックして始める。
 
@@ -88,7 +88,7 @@ vpRule: { set: ['egg', 'chalice'], need: 2, vp: 4 } // 挙げた秘密トーク�
 
 ```
 node tests/test.js 60          # データ検査＋CPU自動対戦の不変条件（2〜4人）
-node tests/test.js 60 4 frost  # 拡張パック入り
+node tests/test.js 60 4 veteran  # 拡張パック入り
 node tests/mech.js             # 新しい効果の単体テスト
 node tests/test.js 300 4 '' ryukutsu  # 標準地図で（既定はランダム地図。ランダム地図300個の検査も毎回走る）
 node tests/test.js 200 4 testmech  # 新しい効果を全部入れた自動対戦

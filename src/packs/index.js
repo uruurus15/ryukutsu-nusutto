@@ -1,6 +1,5 @@
 // パックの登録所。拡張パックはここに import を1行足すだけで遊べる。
 import base from './base.js';
-import frost from './frost.js';
 import catacomb from './catacomb.js';
 import blade from './blade.js';
 import veteran from './veteran.js';
@@ -9,12 +8,12 @@ import { generateMap, generateCatacomb, generateBlade } from '../mapgen.js';
 //   opt:basepool   拡張の地図でも基本の山札を混ぜる
 //   opt:oldreserve 常設を従来のセット（抜け道の地図＋盗賊の手ほどき）にする
 export const OPTIONS = [
-  { id: 'opt:oldreserve', name: '従来の常設セット', desc: '常設を「抜け道の地図（足2・物音+1）」＋「盗賊の手ほどき（技2）」にする（既定は「抜き足の稽古（技2・足1）」10枚）' },
-  { id: 'opt:basepool', name: '基本の山札も混ぜる', desc: '拡張の地図（地下墓地など）でも、基本の山札100枚を拡張の山札に混ぜる', mapOnly: true },
+  { id: 'opt:oldreserve', name: '従来の常設セット', desc: '強すぎて消えた「抜け道の地図」が存在したころの常設の山で遊ぶルール。' },
+  { id: 'opt:basepool', name: '基本の山札も混ぜる', desc: '拡張の地図（地下墓地など）でも、基本の山札100枚を加えて遊ぶ。', mapOnly: true },
 ];
 export const isOpt = id => String(id).startsWith('opt:');
 
-export const PACKS = [base, frost, catacomb, blade, veteran];
+export const PACKS = [base, catacomb, blade, veteran];
 // 種から作る地図（'名前:種'）と、その地図を選ぶと必ず入る拡張
 export const MAP_GEN = { random: generateMap, catacomb: generateCatacomb, blade: generateBlade };
 export const MAP_PACK = { catacomb: 'catacomb', blade: 'blade' };
@@ -67,7 +66,7 @@ function mergeById(a, b) {
 }
 export function allMaps(packIds = []) {
   const ids = ['base', ...packIds.filter(x => x !== 'base' && !isOpt(x))];
-  const r = [{ id: 'random', name: 'ランダム（毎回変わる）', pack: 'base' }, { id: 'catacomb', name: '地下墓地（ランダム・拡張「亡者の地下墓地」）', pack: 'catacomb' }, { id: 'blade', name: '牙の坑道（ランダム・拡張「剣と牙の坑道」）', pack: 'blade' }];
+  const r = [{ id: 'random', name: '基本マップ（ランダム・毎回変わる）', pack: 'base' }, { id: 'catacomb', name: '地下墓地（ランダム・拡張「亡者の地下墓地」）', pack: 'catacomb' }, { id: 'blade', name: '牙の坑道（ランダム・拡張「剣と牙の坑道」）', pack: 'blade' }];
   for (const id of ids) for (const m of PACK_BY_ID[id]?.maps || []) r.push({ id: m.id, name: m.name, pack: id });
   return r;
 }

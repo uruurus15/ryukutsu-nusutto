@@ -15,7 +15,7 @@
 export default {
   id: 'catacomb',
   name: '拡張「亡者の地下墓地」',
-  desc: '霊・灯籠の祠・錠前の部屋・霧の地図。地図「地下墓地」で遊ぶと山札100枚が丸ごと入れ替わる。',
+  desc: 'ダンジョン内は霧でおおわれており、1マス先までしか見えない。その他拡張要素として秘密のバリエーションを追加。',
   rules: { picksStart: 1, ghostMax: 4, ghostGold: 2, idols: 3, idolVp: 5, tomes: 8 },
   secrets: {
     // 蛙の祭壇でもらう得点トークン（部屋には置かない）
@@ -23,7 +23,7 @@ export default {
     // 牢から助け出す囚人（2人ずつ）
     prisoner: [
       { id: 'pr_scout', name: '囚われの斥候', count: 2, use: [{ bt: 2 }], keep: true },
-      { id: 'pr_monk', name: '囚われの修道士', count: 2, use: [{ heal: 2 }] },
+      { id: 'pr_monk', name: '囚われの修道士', count: 2, use: [{ heal: 2 }], keep: true },
       { id: 'pr_merchant', name: '囚われの商人', count: 2, use: [{ gd: 3 }] },
       { id: 'pr_noble', name: '囚われの貴族', count: 2, vp: 4 },
       { id: 'pr_adventurer', name: '囚われの冒険者', count: 2, vp: 3, rage: 1 },

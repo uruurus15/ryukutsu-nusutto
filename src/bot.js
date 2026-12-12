@@ -1,5 +1,5 @@
 // CPU。dispatch に渡す行動を1つ返す。
-import { defs, card, exits, canMove, moveCost, capacity, adjacent, isDeep, supply, room, canBuy } from './engine.js';
+import { defs, card, exits, canMove, moveCost, capacity, adjacent, isDeep, supply, room, canBuy, secretDef } from './engine.js';
 
 // 体力の上限（判断のしきい値はこれに対する割合で決める）
 const hpMax = s => defs(s).rules.health;
@@ -170,6 +170,7 @@ export function botAction(s, pid) {
     if (id === 'hush' && p.clank >= 2) return { t: 'secret', id };
     if (id === 'focus' || id === 'focus2') return { t: 'secret', id };
     if (id === 'boots') return { t: 'secret', id };
+    { const h = (secretDef(s, id)?.use || []).reduce((t, o) => t + (o.heal || 0), 0); if (h && p.dmg >= h) return { t: 'secret', id }; }
   }
   // 市場
   if (room(s, p.room)?.market && p.gold >= R.marketPrice) {

@@ -6,7 +6,7 @@
 export default {
   id: 'blade',
   name: '拡張「剣と牙の坑道」',
-  desc: '武器と仲間のコンボ、代償つきの強い札、深層の常設の敵、最初のデッキに短刀',
+  desc: '基本マップよりも戦闘力が求められる。',
 
   rules: { altarSw: 2, medalVp: 5, bladeGate: 3 },
 

@@ -2,3 +2,4 @@ assets/raw/
 .claude/
 node_modules/
 map_preview.html
+TEXT_CHECK.md

@@ -31,6 +31,6 @@ for (const c of Object.values(cards)) c.noStart = true;
 export default {
   id: 'veteran',
   name: '拡張「歴戦の冒険者」',
-  desc: '点が減るが強い札、追加の手番、山札の底から出せる札、倒すとほかの全員が傷つく亡霊など20枚',
+  desc: 'パワーの高いカードを集めた20枚の小拡張セット。どの拡張にも入れて遊べる。',
   cards,
 };
