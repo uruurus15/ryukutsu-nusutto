@@ -17,7 +17,8 @@ export function cardValue(s, id, p) {
       if (o.choose) v += 1.6;
       v += (o.othersCl || 0) * 0.3 + (o.goldBonus || 0) * 0.8 + (o.gemDiscount || 0) * 0.3 + (o.discardDraw ? 0.8 : 0) + (o.replaceRow ? 0.4 : 0)
         + (o.takeAdjacentSecret ? 1.2 : 0) + (o.ignoreCrystal ? 0.4 : 0) + (o.ignoreTunnelMonsters ? 0.5 : 0) + (o.skPerClank || o.skPerClank2 ? 1 : 0)
-        + (o.dragonCubesBack || 0) * 0.2 + (o.trashCard || o.trashBurgle ? 0.6 : 0) - (o.dragonAttack ? 2 : 0) - (o.allCl || 0) * 0.2;
+        + (o.dragonCubesBack || 0) * 0.2 + (o.trashCard || o.trashBurgle ? 0.6 : 0) - (o.dragonAttack ? 2 : 0) - (o.allCl || 0) * 0.2
+        + (o.pick || 0) * (s.revealed ? 0.9 : 0.2) + (o.ghostOut || 0) * ((s.ghosts || 0) > 0 ? 0.8 : 0.3) + (o.reveal ? 0.2 : 0) - (o.addGhost || 0) * 0.3;
       if (o.then) { const b = v; walk(o.then); v = b + (v - b) * 0.55; }
     }
   };
@@ -38,7 +39,7 @@ function plan(s, pid) {
     const u = q.shift();
     if (u === 0) continue;
     for (const e of exits(s, u)) {
-      if (e.t.lock && !p.items.key) continue;
+      if (e.t.lock && !p.items.key && !s.openLocks?.[e.i] && !(p.picks > 0)) continue;
       if (e.to === 0 && !p.artifacts.length) continue;
       const d = dist.get(u) + weight(e) + (room(s, e.to)?.crystal ? 0.5 : 0);
       if (!dist.has(e.to) || d < dist.get(e.to)) { dist.set(e.to, d); prev.set(e.to, { from: u, e }); q.push(e.to); }
@@ -58,6 +59,17 @@ function chooseTarget(s, pid) {
   const hp = R.health - p.dmg;
   const danger = (R.rageTrack[s.rage] + (s.countdown ? 2 : 0)) * (p.clank + p.bag + 1) / (s.dragon + 4 + s.players.reduce((a, q) => a + q.bag + q.clank, 0));
   const wantOut = p.artifacts.length && (p.artifacts.length >= capacity(p) || hp <= hpMax(s) * 0.45 || s.countdown || s.round > 14 || Math.max(...p.artifacts) >= 20);
+  // 地下墓地: 2歩以内の仕掛け（祠・錠前の部屋・蛙の祭壇・泉）には寄り道する
+  if (s.revealed && !(wantOut && s.countdown)) {
+    let fb = null, fd = wantOut ? 1.5 : 2.5;
+    for (const [rid, d] of pl.dist) {
+      if (rid === 0 || rid === p.room || d > fd) continue;
+      const rr = room(s, rid), st = s.rooms[rid];
+      const f = (rr.shrine && !p.shrines.includes(rid)) || (rr.vault && !st.opened && p.picks > 0) || (rr.idol && s.idols > 0 && !s.ts?.idol) || (rr.spring && p.dmg >= 3);
+      if (f) { fb = rid; fd = d; }
+    }
+    if (fb != null) return { target: fb, pl };
+  }
   if (wantOut) return { target: 0, pl };
   let best = null, bv = -1e9;
   for (const [rid, d] of pl.dist) {
@@ -70,6 +82,12 @@ function chooseTarget(s, pid) {
     }
     if (st.secrets.length && !p.took[rid]) v += 3;
     if (room(s, rid).market && p.gold >= R.marketPrice) v += 6;
+    // 地下墓地の仕掛け
+    const rr = room(s, rid);
+    if (rr.shrine && !p.shrines?.includes(rid)) v += (p.shrines.length + 1) * 2 + 4;
+    if (rr.vault && !st.opened && p.picks > 0) v += rr.vault === 'chest' ? 11 : rr.vault === 'cell' ? 10 : 8;
+    if (rr.spring && p.dmg >= 3) v += 5;
+    if (rr.idol && s.idols > 0) v += 10;
     if (v <= 0) continue;
     const sc = v - d * 2.2;
     if (sc > bv) { bv = sc; best = rid; }
@@ -187,6 +205,8 @@ function deviceValue(s, pid, c) {
     if (o.sk) v += o.sk * 0.8;
     if (o.choose || o.trash || o.replaceRow || o.takeAdjacentSecret) v += 0.8;
     if (o.dragonCubesBack) v += o.dragonCubesBack * 0.2;
+    if (o.pick) v += o.pick * 0.9;
+    if (o.ghostOut) v += Math.min(o.ghostOut, s.ghosts || 0) * 1.2;
   }
   return v;
 }

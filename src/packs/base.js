@@ -41,7 +41,7 @@ export default {
   // いつでも買える／戦える常設
   reserve: [
     { card: 'yojinbo', count: 12 },
-    { card: 'chizu', count: 6 },
+    { card: 'chizu', count: 8 },
     { card: 'tehodoki', count: 10 },
     { card: 'seiten', count: 10 },
     { card: 'komori', count: 99 },

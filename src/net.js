@@ -2,11 +2,9 @@
 const PREFIX = 'ryukutsu-v1-';
 const LS_NET = 'ryukutsu.net';
 
+// 通信設定は config.js（RYU_CONFIG）に埋め込んだ値だけを使う（画面からは変えない）
 export function netConfig() {
-  const c = { ...(window.RYU_CONFIG || {}) };
-  try { // 同じ github.io の『まちかど億万長者』で入れた設定があれば引き継ぐ
-    const o = JSON.parse(localStorage.getItem(LS_NET) || localStorage.getItem('okuman.net') || '{}'); if (o.meteredApp || o.turnUser) Object.assign(c, o); } catch {}
-  return c;
+  return { ...(window.RYU_CONFIG || {}) };
 }
 export function saveNetConfig(o) { try { localStorage.setItem(LS_NET, JSON.stringify(o)); } catch {} }
 

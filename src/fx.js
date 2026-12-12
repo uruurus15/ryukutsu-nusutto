@@ -114,11 +114,12 @@ export async function dragonShow({ draws, n, colors, names, onHit, sfx }) {
   if (!draws.length) row.innerHTML = '<span class="dnone">袋は空っぽだ…</span>';
   for (const d of draws) {
     const c = document.createElement('div');
-    c.className = 'dcube ' + (d < 0 ? 'black' : 'hit');
-    c.style.background = d < 0 ? '#111' : colors[d];
-    c.innerHTML = d < 0 ? '<span>空振り</span>' : `<span>${names[d]}</span>`;
+    c.className = 'dcube ' + (d === -1 ? 'black' : 'hit');
+    c.style.background = d === -1 ? '#111' : d === -2 ? '#e8f1ff' : colors[d];
+    c.innerHTML = d === -1 ? '<span>空振り</span>' : d === -2 ? '<span style="color:#1b2233">👻全員</span>' : `<span>${names[d]}</span>`;
     row.appendChild(c);
-    if (d >= 0) { const r = c.getBoundingClientRect(); flameBurst(r.left + r.width / 2, r.top + r.height / 2, 28); sfx?.hit(); onHit?.(d); }
+    if (d === -2) { const r = c.getBoundingClientRect(); flameBurst(r.left + r.width / 2, r.top + r.height / 2, 28); sfx?.hit(); names.forEach((_, j) => onHit?.(j)); }
+    else if (d >= 0) { const r = c.getBoundingClientRect(); flameBurst(r.left + r.width / 2, r.top + r.height / 2, 28); sfx?.hit(); onHit?.(d); }
     else sfx?.thud();
     await W(380);
   }

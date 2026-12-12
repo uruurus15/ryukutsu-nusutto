@@ -4,6 +4,7 @@ export const IC = { sk: ic('sk', '技'), sw: ic('sw', '剣'), bt: ic('bt', '足'
 const COND = {
   companion: 'ほかの仲間が場にいれば', artifact: '秘宝を持っていれば', deep: '深層にいれば', gem: 'ほかの宝石が場にあれば',
   key: '合鍵を持っていれば', crown: '冠を持っていれば', escaped: '脱出していれば',
+  shrines: '灯籠の祠に2つ以上印を置いていれば', ghost: '竜の袋に霊の玉があれば',
 };
 // 条件の表示名。'item:bag' / 'secret:egg' のような形にも対応（nm は ID→名前）
 export function condText(c, nm = x => x) {
@@ -46,6 +47,10 @@ export function opsText(ops, nm = x => x) {
     if (o.gemDiscount) out.push(`この手番、宝石の費用−${o.gemDiscount}`);
     if (o.goldBonus) out.push(`この手番、金貨を得るたび${IC.gd}+${o.goldBonus}`);
     if (o.skPerClank) out.push(`この手番、自分の${IC.cl}${o.skPerClank}つにつき${IC.sk}+1`);
+    if (o.pick) out.push(`解錠針+${o.pick}`);
+    if (o.reveal) out.push(`${o.reveal}部屋先まで見通す`);
+    if (o.ghostOut) out.push(`霊の玉を${o.ghostOut}つ祓う`);
+    if (o.addGhost) out.push(`竜の袋に霊の玉+${o.addGhost}`);
     if (o.choose) out.push('どれか1つ: ' + o.choose.map(x => opsText(x, nm)).join(' ／ '));
     if (o.if) out.push(`<span class="cond">${condText(o.if, nm)}: ${opsText(o.then, nm)}${o.else ? `／でなければ ${opsText(o.else, nm)}` : ''}</span>`);
   }

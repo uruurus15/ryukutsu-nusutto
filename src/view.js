@@ -40,6 +40,25 @@ export function cardLine(s, id) {
 }
 
 // ---------------- 盤面 ----------------
+// 地下墓地の部屋の仕掛け（左上に印、呪いは右上）
+export const FEAT = {
+  shrine: ['🏮', '灯籠の祠', '入ると印を置き、金貨（自分が印を置いた祠の数）をもらう。1つの祠に1人1回'],
+  chest: ['💎', '宝箱（錠前の部屋）', '解錠針を1本使って開けると大きな秘密を1つ。開けられるのは1回だけ'],
+  library: ['📖', '書庫（錠前の部屋）', '解錠針を1本使って開けると「禁書の写本」を捨て札に。開けられるのは1回だけ'],
+  cell: ['⛓', '牢（錠前の部屋）', '解錠針を1本使って開けると囚人を2人助け出す。開けられるのは1回だけ'],
+  spring: ['💧', '癒しの泉', '入るたびに体力1回復（1手番1回）'],
+  idol: ['🐸', '蛙の祭壇', '入ると「黄金の蛙」（5点）を1つもらう（1手番1回・全部で3つ）'],
+  haunted: ['👻', '呪われた部屋', '初めて見えたとき、竜の袋に霊の玉が1つ入る。襲撃で霊の玉を引くと全員1ダメージ'],
+};
+function featHTML(r) {
+  const k = r.shrine ? 'shrine' : r.vault || (r.spring ? 'spring' : r.idol ? 'idol' : null);
+  let h = '';
+  if (k) { const [e, n, d] = FEAT[k]; h += `<g class="feat f-${k}" transform="translate(-42,-40)"><title>${n}: ${d}</title><circle r="30"/><text y="12">${e}</text>${r.vault ? '<text class="flock" x="20" y="26">🔒</text>' : ''}</g>`; }
+  if (r.haunted) { const [e, n, d] = FEAT.haunted; h += `<g class="feat f-haunted" transform="translate(42,-40)"><title>${n}: ${d}</title><circle r="27"/><text y="11">${e}</text></g>`; }
+  if (r.portal) h += `<g class="feat f-portal" transform="translate(42,36)"><title>転移門: つながった部屋へ足1で行ける</title><circle r="25"/><text y="10">🌀</text></g>`;
+  if (r.shrine) h += '<g class="smarks" transform="translate(-42,-2)"></g>';
+  return h;
+}
 const SECRET_IMG = id => img('t_' + id);
 // 通路の印（盤面のSVG座標で半径22くらい）
 const TUN_ICON = {
@@ -68,8 +87,9 @@ export class Board {
     // 通路
     const tunnels = M.tunnels.map((tn, i) => ({ ...tn, i, A: R.get(tn.a), B: R.get(tn.b) }));
     tunnels.push({ a: M.start, b: 0, i: -1, A: R.get(M.start), B: { x: ex.x, y: ex.y } });
-    for (const tn of tunnels) t += `<path d="M${tn.A.x},${tn.A.y} L${tn.B.x},${tn.B.y}" class="tun-under" />`;
-    for (const tn of tunnels) t += `<path d="M${tn.A.x},${tn.A.y} L${tn.B.x},${tn.B.y}" class="tun ${tn.lock ? 'lock' : ''}" data-tun="${tn.i}"/>`;
+    const tpath = tn => { if (!tn.portal) return `M${tn.A.x},${tn.A.y} L${tn.B.x},${tn.B.y}`; const mx = (tn.A.x + tn.B.x) / 2, my = (tn.A.y + tn.B.y) / 2, dx = tn.B.x - tn.A.x, dy = tn.B.y - tn.A.y; return `M${tn.A.x},${tn.A.y} Q${mx - dy * 0.25},${my + dx * 0.25} ${tn.B.x},${tn.B.y}`; };
+    for (const tn of tunnels) t += `<path d="${tpath(tn)}" class="tun-under ${tn.portal ? 'portal' : ''}" data-ta="${tn.a}" data-tb="${tn.b}"/>`;
+    for (const tn of tunnels) t += `<path d="${tpath(tn)}" class="tun ${tn.lock ? 'lock' : ''} ${tn.portal ? 'portal' : ''}" data-tun="${tn.i}" data-ta="${tn.a}" data-tb="${tn.b}">${tn.portal ? '<title>転移門: 離れた部屋どうしを足1で行き来できる</title>' : ''}</path>`;
     let marks = '';
     for (const tn of tunnels) {
       const mx = (tn.A.x + tn.B.x) / 2, my = (tn.A.y + tn.B.y) / 2;
@@ -83,11 +103,11 @@ export class Board {
       icons.forEach(([k, n], j) => {
         const off = (j - (icons.length - 1) / 2) * 62;
         const x = mx + nx * off, y = my + ny * off;
-        marks += `<g class="ti ${k}" transform="translate(${x},${y}) scale(1.35)" ${k === 'mon' ? `data-mon="${tn.i}"` : ''}><title>${TUN_TIP[k]}</title>${TUN_ICON[k]}${n > 1 ? `<g class="tnum" transform="translate(17,-17)"><circle r="11"/><text y="5">${n}</text></g>` : ''}</g>`;
+        marks += `<g class="ti ${k}" transform="translate(${x},${y}) scale(1.35)" data-ta="${tn.a}" data-tb="${tn.b}" data-ti="${tn.i}" ${k === 'mon' ? `data-mon="${tn.i}"` : ''}><title>${TUN_TIP[k]}</title>${TUN_ICON[k]}${n > 1 ? `<g class="tnum" transform="translate(17,-17)"><circle r="11"/><text y="5">${n}</text></g>` : ''}</g>`;
       });
       if (tn.oneway) {
         const ax = tn.A.x + (tn.B.x - tn.A.x) * 0.7, ay = tn.A.y + (tn.B.y - tn.A.y) * 0.7;
-        marks += `<g class="ti oneway" transform="translate(${ax},${ay}) rotate(${ang * 180 / Math.PI}) scale(1.3)"><title>一方通行（矢印の向きにしか進めない）</title><path d="M-18,-17 L16,0 L-18,17 L-9,0 Z"/></g>`;
+        marks += `<g class="ti oneway" data-ta="${tn.a}" data-tb="${tn.b}" transform="translate(${ax},${ay}) rotate(${ang * 180 / Math.PI}) scale(1.3)"><title>一方通行（矢印の向きにしか進めない）</title><path d="M-18,-17 L16,0 L-18,17 L-9,0 Z"/></g>`;
       }
     }
     // 地上
@@ -100,6 +120,7 @@ export class Board {
         ${r.crystal ? '<polygon class="crys" points="0,-46 40,-20 40,22 0,46 -40,22 -40,-20"/>' : ''}
         <circle class="rbg" r="36"/>
         <g class="rc"></g>
+        ${featHTML(r)}
         ${r.name ? `<text class="rname" y="58">${r.name}</text>` : ''}
         ${r.crystal ? '<text class="rname crysname" y="58">水晶洞</text>' : ''}
       </g>`;
@@ -139,10 +160,25 @@ export class Board {
       if (r.market) inner += `<text class="mk" y="9">市</text>`;
       if (r.entrance) inner += `<text class="mk" y="9">入</text>`;
       g.querySelector('.rc').innerHTML = inner;
+      g.classList.toggle('fog', !!s.revealed && !s.revealed[r.id]);
+      if (r.vault) g.querySelector('.f-' + r.vault)?.classList.toggle('opened', !!st.opened);
+      if (r.idol) g.querySelector('.f-idol')?.classList.toggle('opened', !(s.idols > 0));
+      if (r.shrine) g.querySelector('.smarks').innerHTML = s.players.map((q, i) => q.shrines?.includes(r.id) ? i : -1).filter(i => i >= 0).map((i, j) => `<circle cx="${j * 17 - 8}" cy="0" r="8" fill="${COLORS[i]}" stroke="#fff" stroke-width="2"/>`).join('');
       g.classList.toggle('reach', !!hl.rooms?.has(r.id));
       g.classList.toggle('teleto', !!hl.tele?.has(r.id));
     }
     this.svg.querySelector('.exit').classList.toggle('reach', !!hl.rooms?.has(0));
+    // 霧: 両端が見えている通路だけ描く。片方だけなら先の見えない点線（印は隠す）
+    if (s.revealed || this.fogged) {
+      this.fogged = !!s.revealed;
+      const seen = x => !s.revealed || +x === 0 || !!s.revealed[x];
+      this.svg.querySelectorAll('[data-ta]').forEach(el => {
+        const a = seen(el.dataset.ta), b = seen(el.dataset.tb);
+        el.classList.toggle('fog', !a && !b); el.classList.toggle('stub', a !== b);
+      });
+    }
+    // 解錠針で開いた錠
+    for (const k of Object.keys(s.openLocks || {})) this.svg.querySelectorAll(`.ti.lock[data-ti="${k}"]`).forEach(el => el.classList.add('opened'));
     // コマ
     const pw = this.svg.querySelector('#pawns');
     const byRoom = new Map();

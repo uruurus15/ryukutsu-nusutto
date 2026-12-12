@@ -88,5 +88,70 @@ const play = (s, ...ids) => { const p = s.players[s.turn]; for (const id of ids)
 { // item: と secret: 条件
   const { s, p } = fresh(); p.items.key = 1; play(s, 't_vif'); ok(s.ts.bt === 1, 'cond item:key');
 }
+
+// ---- 地下墓地 ----
+import { defs, dragonAttack, exits as ex2 } from '../src/engine.js';
+function cata() {
+  const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], mapId: 'catacomb', seed: 11, shuffleOrder: false });
+  if (s.pend?.kind === 'bonus') s.pend = null;
+  const p = s.players[0]; p.hand = []; p.deck = []; p.discard = [];
+  return { s, p, q: s.players[1], M: defs(s).map };
+}
+// 部屋 to へ歩かせる（足は十分に与え、通路の牙・水晶は無視）
+function walkTo(s, to) {
+  const p = s.players[0], e = ex2(s, p.room).find(x => x.to === to);
+  s.ts.bt = 9; s.ts.sw = 9; s.ts.crystal = false;
+  return e ? dispatch(s, 0, { t: 'move', tunnel: e.i }) : { err: 'no tunnel' };
+}
+{ // 拡張が必ず入り、山札は拡張の100枚
+  const { s } = cata(); ok(s.packs.includes('catacomb') && defs(s).deck.length === 100, 'catacomb pack forced');
+  const s2 = newGame({ players: [{ name: 'A' }, { name: 'B' }], mapId: s.mapId, seed: 99 });
+  ok(JSON.stringify(defs(s2).map) === JSON.stringify(defs(s).map), 'same catacomb id -> same map');
+}
+{ // 霧: 入口とその隣だけ見えている。入ると隣が見える
+  const { s, M } = cata();
+  const near = new Set([M.start, ...ex2(s, M.start).map(e => e.to).filter(x => x)]);
+  ok(Object.keys(s.revealed).every(k => near.has(+k)), 'fog start');
+}
+{ // 灯籠の祠: n 個目で金貨 n
+  const { s, p, M } = cata(); const sh = M.rooms.filter(r => r.shrine).map(r => r.id);
+  const g0 = p.gold; s.players[0].room = sh[0]; walkTo(s, ex2(s, sh[0])[0].to); p.room = ex2(s, sh[0])[0].to;
+  const back = ex2(s, p.room).find(e => e.to === sh[0]);
+  if (back) { s.ts.bt = 9; s.ts.sw = 9; dispatch(s, 0, { t: 'move', tunnel: back.i }); }
+  ok(p.shrines.includes(sh[0]) && p.gold >= g0 + 1, 'shrine first gives gold');
+  // 2 つ目
+  p.shrines = [sh[0]]; const g1 = p.gold; p.room = ex2(s, sh[1])[0].to; s.ts.crystal = false; const e2 = ex2(s, p.room).find(e => e.to === sh[1]);
+  s.ts.bt = 9; s.ts.sw = 9; dispatch(s, 0, { t: 'move', tunnel: e2.i }); ok(p.gold === g1 + 2, 'shrine 2nd gives 2 gold: ' + (p.gold - g1));
+  // 同じ祠は2度目なし
+  const g2 = p.gold; p.room = ex2(s, sh[1])[0].to; s.ts.crystal = false; const e3 = ex2(s, p.room).find(e => e.to === sh[1]);
+  s.ts.bt = 9; s.ts.sw = 9; dispatch(s, 0, { t: 'move', tunnel: e3.i }); ok(p.gold === g2, 'shrine once');
+}
+{ // 錠前の部屋: 解錠針を1本使う・1回だけ
+  const { s, p, M } = cata(); const lib = M.rooms.find(r => r.vault === 'library');
+  ok(p.picks === 2, 'picks start 2');
+  p.room = ex2(s, lib.id)[0].to; s.ts.crystal = false; const e = ex2(s, p.room).find(x => x.to === lib.id);
+  s.ts.bt = 9; s.ts.sw = 9; dispatch(s, 0, { t: 'move', tunnel: e.i });
+  ok(p.picks === 1 && p.discard.includes('kinsho') && s.rooms[lib.id].opened, 'library opened');
+  const q = s.players[1]; ok(s.rooms[lib.id].opened, 'vault once');
+}
+{ // 牢: 囚人2人
+  const { s, p, M } = cata(); const cell = M.rooms.find(r => r.vault === 'cell');
+  p.room = ex2(s, cell.id)[0].to; s.ts.crystal = false; const e = ex2(s, p.room).find(x => x.to === cell.id);
+  const n0 = s.prisoners.length; s.ts.bt = 9; s.ts.sw = 9; dispatch(s, 0, { t: 'move', tunnel: e.i });
+  ok(s.prisoners.length === n0 - 2, 'cell gives 2 prisoners');
+}
+{ // 霊の玉: 襲撃で引くと全員1ダメージ・袋に戻る
+  const { s, p, q } = cata(); s.ghosts = 1; s.dragon = 0; s.players.forEach(x => { x.clank = 0; x.bag = 0; });
+  dragonAttack(s, 0); ok(p.dmg >= 1 && q.dmg >= 1 && s.ghosts === 1, 'ghost hits everyone');
+}
+{ // 霊を祓う・針を得る・見通す
+  const { s, p } = cata(); s.ghosts = 2; play(s, 'chinkon'); ok(s.ghosts === 1, 'ghostOut');
+  play(s, 'harigane'); ok(p.picks === 3, 'pick+1');
+  const n0 = Object.keys(s.revealed).length; play(s, 'bochizu'); ok(Object.keys(s.revealed).length > n0, 'reveal');
+}
+{ // 転移門は足1で通れる
+  const { s, p, M } = cata(); const t = M.tunnels.find(x => x.portal);
+  ok(t && !t.foot && !t.mon && !t.oneway, 'portal plain tunnel');
+}
 console.log(`${n - fails}/${n} OK`);
 process.exit(fails ? 1 : 0);

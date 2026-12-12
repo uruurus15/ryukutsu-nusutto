@@ -307,3 +307,31 @@ footer.me { --meh: clamp(210px, 27vh, 300px); display: flex; gap: 10px; padding:
 .bonusopts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 10px; }
 .btn.bonus { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 15px; padding: 10px; }
 .btn.bonus img { width: 64px; height: 64px; object-fit: contain; } .btn.bonus span { font-size: 13px; font-weight: 500; }
+/* 選択パネル: 画面の上にはみ出さない。カードが多いときは中だけスクロール */
+#pend { display: flex; flex-direction: column; max-height: calc(100vh - clamp(210px, 27vh, 300px) - 20px); }
+#pend[hidden] { display: none; }
+#pend > .tr, #pend > .bonusopts { overflow-y: auto; min-height: 0; flex: 0 1 auto; padding: 4px; }
+#pend .tr { max-width: min(960px, 86vw); }
+#pend .tr .pickc { width: 118px; }
+#pend .bonusopts { grid-template-columns: repeat(4, minmax(130px, 1fr)); width: min(720px, 86vw); }
+@media (max-width: 700px) { #pend .bonusopts { grid-template-columns: repeat(2, 1fr); } }
+#pend .pickc { position: relative; }
+#pend .pickn { position: absolute; top: -6px; right: -6px; background: var(--gold); color: #1a1020; border-radius: 999px; padding: 1px 8px; font-size: 14px; box-shadow: 0 2px 6px #000a; z-index: 2; }
+/* ---- 地下墓地 ---- */
+.room.fog, .tun.fog, .tun-under.fog, .ti.fog, .ti.stub { display: none; }
+.tun.stub { stroke-dasharray: 6 10; opacity: .45; }
+.tun-under.stub { opacity: .3; }
+.tun.portal { stroke: #b07cff; stroke-dasharray: 14 10; stroke-width: 7; }
+.tun-under.portal { stroke: #2a1450; }
+.feat circle { fill: #1a1424; stroke: #e9d7a8; stroke-width: 4; }
+.feat text { font-size: 34px; text-anchor: middle; pointer-events: none; }
+.feat .flock { font-size: 20px; }
+.feat.f-haunted circle { fill: #2b2e3f; stroke: #cfe3ff; }
+.feat.f-portal circle { fill: #2a1450; stroke: #b07cff; }
+.feat.f-portal text { font-size: 28px; }
+.feat.f-haunted text { font-size: 30px; }
+.feat.opened { opacity: .35; } .feat.opened .flock { display: none; }
+.ti.lock.opened { opacity: .3; }
+.bc.ghost { background: #e8f1ff; color: #1b2233; }
+.picks { white-space: nowrap; }
+.maphint { display: block; color: var(--gold); margin-top: 4px; }

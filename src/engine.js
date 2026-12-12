@@ -1,6 +1,6 @@
 // ゲームエンジン（DOM非依存）。状態 s は JSON にできる純データ。
 // dispatch(s, pid, action) で進める。入力待ちは s.pend、演出イベントは s.fx。
-import { compose } from './packs/index.js';
+import { compose, mapPack } from './packs/index.js';
 
 const cache = new Map();
 export function defs(s) {
@@ -22,6 +22,9 @@ function shuffle(s, a) { for (let i = a.length - 1; i > 0; i--) { const j = Math
 // ---------------- 準備 ----------------
 export function newGame({ players, packs = [], mapId = 'random', seed = Date.now(), shuffleOrder = true }) {
   if (mapId === 'random') mapId = 'random:' + ((Math.imul(seed >>> 0, 2654435761) ^ 0x5bd1e995) >>> 0);
+  if (mapId === 'catacomb') mapId = 'catacomb:' + ((Math.imul(seed >>> 0, 2654435761) ^ 0x5bd1e995) >>> 0);
+  // 地図が決める拡張（地下墓地なら「亡者の地下墓地」）は必ず入れる
+  const mp = mapPack(mapId); if (mp && !packs.includes(mp)) packs = [...packs, mp];
   const s = {
     v: 1, packs: ['base', ...packs.filter(p => p !== 'base')], mapId, rng: seed >>> 0,
     players: [], turn: 0, round: 1, pend: null, fx: [], log: [], over: false, result: null, seq: 0,
@@ -33,7 +36,11 @@ export function newGame({ players, packs = [], mapId = 'random', seed = Date.now
     deck: [], hand: [], discard: [], play: [], trashed: [],
     dmg: 0, bag: 0, clank: 0, artifacts: [], items: { key: 0, bag: 0 }, crowns: [], gold: 0,
     secrets: [], vpTokens: [], took: {}, status: 'in', deep: false, order: 0,
+    picks: M.catacomb ? (R.picksStart || 0) : 0, shrines: [],
   }));
+  // 地下墓地の仕掛け
+  s.ghosts = 0; s.openLocks = {};
+  if (M.catacomb) { s.idols = R.idols || 0; s.tomes = R.tomes || 0; s.prisoners = []; s.revealed = {}; }
   // 手番の順: 開始時にシャッフルして、ゲーム中は変えない（s.turn はプレイヤー番号のまま）
   s.order = s.players.map((_, i) => i);
   if (shuffleOrder) shuffle(s, s.order);
@@ -55,6 +62,7 @@ export function newGame({ players, packs = [], mapId = 'random', seed = Date.now
   const pool = { small: [], big: [] };
   for (const k of ['small', 'big']) for (const t of D.secrets[k]) for (let i = 0; i < t.count; i++) pool[k].push(t.id);
   shuffle(s, pool.small); shuffle(s, pool.big);
+  if (M.catacomb) { for (const t of D.secrets.prisoner || []) for (let i = 0; i < t.count; i++) s.prisoners.push(t.id); shuffle(s, s.prisoners); }
   s.rooms = {};
   const per = 1; // 秘密は1部屋に1個（早い者勝ち）
   for (const r of M.rooms) {
@@ -62,6 +70,8 @@ export function newGame({ players, packs = [], mapId = 'random', seed = Date.now
     if (r.secret) for (let i = 0; i < per && pool[r.secret].length; i++) o.secrets.push(pool[r.secret].pop());
     s.rooms[r.id] = o;
   }
+  if (M.catacomb) s.bigPool = pool.big; // 宝箱から出る大きな秘密
+  revealAround(s, M.start, 1);
   // 最初の列（初回は竜の紋章があっても襲わない・登場効果なし）
   for (let i = 0; i < R.rowSize; i++) s.row[i] = drawDungeon(s);
   s.players.forEach(p => drawCards(s, p, R.handSize));
@@ -117,7 +127,7 @@ export function moveCost(t) { return 1 + (t.foot || 0); }
 export function canMove(s, pid, e) {
   const p = s.players[pid], ts = s.ts;
   if (ts.crystal) return { ok: false, why: '水晶洞で足止め中' };
-  if (e.t.lock && !p.items.key) return { ok: false, why: '合鍵が必要' };
+  if (e.t.lock && !p.items.key && !s.openLocks?.[e.i] && !(p.picks > 0)) return { ok: false, why: s.revealed ? '合鍵か解錠針が必要' : '合鍵が必要' };
   if (e.to === 0 && !p.artifacts.length) return { ok: false, why: '秘宝がないと地上に戻れない' };
   if (ts.bt < moveCost(e.t)) return { ok: false, why: `足が${moveCost(e.t)}必要` };
   return { ok: true };
@@ -208,11 +218,13 @@ export function dragonAttack(s, extra = 0) {
   const n = R.rageTrack[s.rage] + extra + danger;
   const draws = [];
   for (let i = 0; i < n; i++) {
-    const tot = s.dragon + s.players.reduce((a, p) => a + p.bag, 0);
+    const tot = s.dragon + (s.ghosts || 0) + s.players.reduce((a, p) => a + p.bag, 0);
     if (!tot) break;
     let r = Math.floor(rnd(s) * tot);
     if (r < s.dragon) { s.dragon--; s.dragonOut++; draws.push(-1); continue; }
     r -= s.dragon;
+    if (r < (s.ghosts || 0)) { draws.push(-2); continue; } // 霊の玉は袋に戻る
+    r -= s.ghosts || 0;
     for (let j = 0; j < s.players.length; j++) {
       const p = s.players[j];
       if (r < p.bag) { p.bag--; draws.push(j); break; }
@@ -220,8 +232,11 @@ export function dragonAttack(s, extra = 0) {
     }
   }
   fx(s, { k: 'dragon', n, draws, danger });
-  log(s, `竜の襲撃！ ${n}個引いた → ${draws.map(d => d < 0 ? '黒' : pn(s, d)).join('・') || 'なし'}`);
-  for (const d of draws) if (d >= 0) { if (s.players[d].status === 'in') damage(s, d, 1, 'dragon'); }
+  log(s, `竜の襲撃！ ${n}個引いた → ${draws.map(d => d === -1 ? '黒' : d === -2 ? '霊' : pn(s, d)).join('・') || 'なし'}`);
+  for (const d of draws) {
+    if (d >= 0) { if (s.players[d].status === 'in') damage(s, d, 1, 'dragon'); }
+    else if (d === -2) s.players.forEach((q, j) => { if (q.status === 'in') damage(s, j, 1, 'ghost'); });
+  }
 }
 
 // 列にある「危険」札の合計（竜の襲撃で引く玉が増える）
@@ -263,6 +278,8 @@ function cond(s, pid, c, self) {
     case 'artifact': return p.artifacts.length > 0;
     case 'deep': return isDeep(s, p.room);
     case 'key': return p.items.key > 0;
+    case 'shrines': return (p.shrines?.length || 0) >= 2;
+    case 'ghost': return (s.ghosts || 0) > 0;
   }
   return false;
 }
@@ -306,6 +323,10 @@ function run(s, pid, ops, src) {
     if (o.dmg) damage(s, pid, o.dmg, 'card');
     if (o.rage) rage(s, o.rage);
     if (o.draw) drawCards(s, p, o.draw);
+    if (o.pick) { p.picks = (p.picks || 0) + o.pick; fx(s, { k: 'pick', pid, n: o.pick }); }
+    if (o.ghostOut) ghostOut(s, o.ghostOut);
+    if (o.addGhost) addGhost(s, o.addGhost);
+    if (o.reveal) revealAround(s, p.room, o.reveal);
     if (o.if) { const r = cond(s, pid, o.if, src) ? o.then : (o.else || []); ops = [...ops.slice(0, i + 1), ...r, ...ops.slice(i + 1)]; }
     const rest = ops.slice(i + 1);
     if (o.choose) { s.pend = { pid, kind: 'choose', opts: o.choose, rest, src }; return; }
@@ -338,6 +359,9 @@ function enterRoom(s, pid, to, how) {
   if (to === 0) { escape(s, pid); return; }
   const r = room(s, to), st = s.rooms[to];
   if (r.crystal && how === 'walk' && !s.ts.ignoreCrystal) s.ts.crystal = true;
+  revealAround(s, to, 1);
+  catacombRoom(s, pid, to);
+  if (p.status !== 'in') return;
   // 秘密
   if (st.secrets.length && !p.took[to]) {
     p.took[to] = 1;
@@ -349,7 +373,67 @@ function enterRoom(s, pid, to, how) {
     s.pend = { pid, kind: 'artifact', room: to, v: st.artifact };
   }
 }
-function secretDef(s, id) { const D = defs(s); return [...D.secrets.small, ...D.secrets.big].find(x => x.id === id); }
+function secretDef(s, id) { const D = defs(s); return [...D.secrets.small, ...D.secrets.big, ...(D.secrets.prisoner || [])].find(x => x.id === id); }
+
+// ---------------- 地下墓地 ----------------
+// 霧: 部屋 id から dist 歩以内（通路の向き・錠は無視）の部屋を見えるようにする。呪われた部屋が初めて見えたら霊の玉+1
+function revealAround(s, id, dist) {
+  if (!s.revealed) return;
+  const seen = new Set([id]); let edge = [id];
+  for (let k = 0; k < dist; k++) { const nx = []; for (const x of edge) for (const y of adjacent(s, x)) if (!seen.has(y)) { seen.add(y); nx.push(y); } edge = nx; }
+  const fresh = [...seen].filter(x => !s.revealed[x]);
+  if (!fresh.length) return;
+  for (const x of fresh) s.revealed[x] = 1;
+  fx(s, { k: 'reveal', rooms: fresh });
+  for (const x of fresh) if (room(s, x)?.haunted) { log(s, `呪われた部屋（${room(s, x).name || x}）が見つかった`); addGhost(s, 1); }
+}
+function addGhost(s, n) {
+  const max = defs(s).rules.ghostMax || 4, k = Math.max(0, Math.min(n, max - (s.ghosts || 0)));
+  if (!k) return;
+  s.ghosts = (s.ghosts || 0) + k;
+  fx(s, { k: 'ghost', n: k, total: s.ghosts });
+  log(s, `竜の袋に霊の玉が入った（${s.ghosts}つ）`);
+}
+function ghostOut(s, n) {
+  const k = Math.min(n, s.ghosts || 0); if (!k) return;
+  s.ghosts -= k;
+  fx(s, { k: 'ghost', n: -k, total: s.ghosts });
+  log(s, `霊の玉を${k}つ祓った（残り${s.ghosts}）`);
+}
+// 部屋の仕掛け（祠・泉・祭壇・錠前の部屋）
+function catacombRoom(s, pid, to) {
+  const p = s.players[pid], r = room(s, to), st = s.rooms[to], ts = s.ts, R = defs(s).rules;
+  if (!r) return;
+  if (r.shrine && !p.shrines.includes(to)) {
+    p.shrines.push(to);
+    const g = p.shrines.length;
+    p.gold += g;
+    fx(s, { k: 'shrine', pid, room: to, n: g }); fx(s, { k: 'gold', pid, n: g });
+    log(s, `${p.name} は灯籠の祠に印を置いた（${g}つ目・金貨+${g}）`);
+  }
+  if (r.spring && ts && !(ts.spring ||= {})[to] && p.dmg > 0) { ts.spring[to] = 1; heal(s, pid, 1); log(s, `${p.name} は癒しの泉で回復した`); }
+  if (r.idol && ts && !ts.idol && s.idols > 0) {
+    ts.idol = 1; s.idols--;
+    p.vpTokens.push({ id: 'idol', vp: R.idolVp || 5 });
+    fx(s, { k: 'idol', pid });
+    log(s, `${p.name} は「黄金の蛙」を手に入れた（残り${s.idols}）`);
+  }
+  if (r.vault && !st.opened && (p.picks || 0) > 0) {
+    p.picks--; st.opened = pid + 1;
+    fx(s, { k: 'vault', pid, room: to, vault: r.vault });
+    if (r.vault === 'chest') {
+      log(s, `${p.name} は解錠針で宝箱を開けた`);
+      const id = s.bigPool?.pop();
+      if (id) takeSecret(s, pid, id); else run(s, pid, [{ gd: 5 }]);
+    } else if (r.vault === 'library') {
+      log(s, `${p.name} は解錠針で書庫を開け、「禁書の写本」を手に入れた`);
+      if (s.tomes > 0) { s.tomes--; p.discard.push('kinsho'); fx(s, { k: 'buy', pid, card: 'kinsho', res: 'kinsho' }); }
+    } else if (r.vault === 'cell') {
+      log(s, `${p.name} は解錠針で牢を開け、囚人を助け出した`);
+      for (let k = 0; k < 2 && s.prisoners?.length; k++) { takeSecret(s, pid, s.prisoners.pop()); if (p.status !== 'in') return; }
+    }
+  }
+}
 function takeSecret(s, pid, id) {
   const p = s.players[pid], d = secretDef(s, id);
   fx(s, { k: 'secret', pid, id, name: d.name });
@@ -513,6 +597,7 @@ function act(s, pid, a) {
       if (!e) return { err: 'その通路はない' };
       const ok = canMove(s, pid, e); if (!ok.ok) return { err: ok.why };
       ts.bt -= moveCost(e.t);
+      if (e.t.lock && !p.items.key && !(s.openLocks ||= {})[e.i]) { p.picks--; s.openLocks[e.i] = 1; fx(s, { k: 'pick', pid, n: -1 }); log(s, `${p.name} は解錠針で錠を開けた（以後は誰でも通れる）`); }
       if (e.t.mon && !ts.ignoreMon) {
         const pay = Math.min(ts.sw, e.t.mon), hurt = e.t.mon - pay;
         ts.sw -= pay;
@@ -633,6 +718,8 @@ export function maskFor(s, pid) {
   o.deckN = o.deck.length; o.deck = [];
   o.rng = 0;
   for (const r of Object.values(o.rooms)) { r.secretN = r.secrets.length; r.secrets = r.secrets.map(() => '?'); }
+  if (o.prisoners) o.prisoners = o.prisoners.map(() => '?');
+  if (o.bigPool) o.bigPool = o.bigPool.map(() => '?');
   return o;
 }
 

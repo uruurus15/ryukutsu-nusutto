@@ -366,3 +366,51 @@ export function generateMap(seed) {
     rooms: best.rooms, tunnels: best.tunnels,
   };
 }
+
+// ---------------- 地下墓地（拡張「亡者の地下墓地」用） ----------------
+// ふつうのランダム地図を作ってから、地下墓地の仕掛けを部屋に置く（同じ種なら誰の手元でも同じ）。
+//   灯籠の祠 5（上層2・深層3）、呪われた部屋 4（深層）、錠前の部屋 6（宝箱 深層2／書庫 上下1ずつ／牢 上下1ずつ）、
+//   癒しの泉 2（上下1ずつ）、蛙の祭壇 1（深層）、転移門 1組（上層の中ほど ↔ 深層の中ほど）
+export function generateCatacomb(seed) {
+  const base = generateMap(seed);
+  const R = rng((seed ^ 0x5CA7AC0B) >>> 0);
+  const rooms = base.rooms.map(r => ({ ...r })), tunnels = base.tunnels.map(t => ({ ...t }));
+  const rowOf = r => ROW_Y.reduce((bi, y, i) => Math.abs(y - r.y) < Math.abs(ROW_Y[bi] - r.y) ? i : bi, 0);
+  const free = r => !r.entrance && !r.market && !r.crystal && !r.artifact && !r.feat;
+  const upper = rooms.filter(r => !r.deep && !r.entrance), deep = rooms.filter(r => r.deep);
+  const place = (list, n, feat, set) => {
+    const c = R.shuffle(list.filter(free));
+    // なるべく同じ仕掛けが隣り合わないように
+    const out = [];
+    for (const r of c) {
+      if (out.length >= n) break;
+      if (out.some(o => tunnels.some(t => (t.a === o.id && t.b === r.id) || (t.b === o.id && t.a === r.id)))) continue;
+      out.push(r);
+    }
+    for (const r of c) { if (out.length >= n) break; if (!out.includes(r)) out.push(r); }
+    // 足りなければ地図のどこか空いている部屋に
+    if (out.length < n) for (const r of R.shuffle(rooms.filter(free))) { if (out.length >= n) break; if (!out.includes(r)) out.push(r); }
+    out.forEach(r => { r.feat = feat; set(r); delete r.secret; });
+  };
+  place(deep.filter(r => rowOf(r) >= 6 && rowOf(r) <= 9), 1, 'idol', r => r.idol = true);
+  place(upper.filter(r => rowOf(r) >= 2), 2, 'shrine', r => r.shrine = true);
+  place(deep, 3, 'shrine', r => r.shrine = true);
+  place(deep.filter(r => rowOf(r) >= 6), 2, 'vault', r => r.vault = 'chest');
+  place(upper.filter(r => rowOf(r) >= 2), 1, 'vault', r => r.vault = 'library');
+  place(deep, 1, 'vault', r => r.vault = 'library');
+  place(upper.filter(r => rowOf(r) >= 2), 1, 'vault', r => r.vault = 'cell');
+  place(deep, 1, 'vault', r => r.vault = 'cell');
+  place(upper, 1, 'spring', r => r.spring = true);
+  place(deep, 1, 'spring', r => r.spring = true);
+  // 呪われた部屋は他の仕掛けと重なってもよい（秘宝の部屋も可。40点の部屋は除く）
+  R.shuffle(deep.filter(r => r.artifact !== 40)).slice(0, 4).forEach(r => r.haunted = true);
+  // 転移門: 上層 2〜3 段目と深層 7〜8 段目で、左右が逆の部屋どうし
+  const ua = R.shuffle(upper.filter(r => rowOf(r) >= 2 && rowOf(r) <= 3));
+  const da = R.shuffle(deep.filter(r => rowOf(r) >= 6 && rowOf(r) <= 7 && r.artifact !== 40));
+  outer: for (const a of ua) for (const b of da) {
+    if ((a.x - W / 2) * (b.x - W / 2) > 0) continue;
+    if (tunnels.some(t => (t.a === a.id && t.b === b.id) || (t.a === b.id && t.b === a.id))) continue;
+    tunnels.push({ a: a.id, b: b.id, portal: true }); a.portal = b.id; b.portal = a.id; break outer;
+  }
+  return { ...base, id: 'catacomb:' + (seed >>> 0), name: '地下墓地', catacomb: true, fog: true, rooms, tunnels };
+}

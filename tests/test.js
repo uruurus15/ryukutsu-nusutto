@@ -14,9 +14,9 @@ const bad = (m) => { fails++; if (fails < 15) console.log('NG', m); };
 // ---- データの検査 ----
 const ops = ['sk', 'sw', 'bt', 'cl', 'gd', 'draw', 'heal', 'tele', 'trash', 'choose', 'if', 'then', 'else', 'allCl', 'rage', 'dmg',
   'othersCl', 'dragonAttack', 'dragonCubesBack', 'trashCard', 'trashBurgle', 'discardDraw', 'replaceRow', 'takeAdjacentSecret', 'buyCard', 'buyTomes',
-  'ignoreCrystal', 'ignoreTunnelMonsters', 'gemDiscount', 'goldBonus', 'skPerClank', 'skPerClank2'];
-const conds = ['companion', 'artifact', 'deep', 'gem', 'key', 'crown', 'escaped'];
-const fields = ['name', 'type', 'cost', 'sw', 'count', 'fire', 'tags', 'vp', 'vpRule', 'play', 'reward', 'arrive', 'acquire', 'onBuy', 'starter', 'reserve', 'art', 'deepOnly', 'crystalOnly', 'danger', 'desc'];
+  'ignoreCrystal', 'ignoreTunnelMonsters', 'gemDiscount', 'goldBonus', 'skPerClank', 'skPerClank2', 'pick', 'reveal', 'ghostOut', 'addGhost'];
+const conds = ['companion', 'artifact', 'deep', 'gem', 'key', 'crown', 'escaped', 'shrines', 'ghost'];
+const fields = ['name', 'type', 'cost', 'sw', 'count', 'fire', 'tags', 'vp', 'vpRule', 'play', 'reward', 'arrive', 'acquire', 'onBuy', 'starter', 'reserve', 'art', 'deepOnly', 'crystalOnly', 'danger', 'desc', 'cata', 'tome'];
 const isCond = c => conds.includes(c) || /^(item|secret):\w+$/.test(c);
 function checkOps(where, list) {
   for (const o of list || []) {
@@ -60,6 +60,18 @@ for (const pk of PACKS) {
     if (JSON.stringify(G.generateMap(k * 104729)) !== JSON.stringify(m)) bad('ランダム地図が同じ種で変わる');
   }
   if (ng) console.log(`ランダム地図 基準外 ${ng}/100`);
+  // 地下墓地: 仕掛けの数・同じ種で同じ地図・山札が拡張の100枚に入れ替わる
+  for (let k = 1; k <= 60; k++) {
+    const m = G.generateCatacomb(k * 7919);
+    const c = key => m.rooms.filter(r => r[key]).length;
+    if (c('shrine') !== 5 || c('haunted') !== 4 || m.rooms.filter(r => r.vault).length !== 6 || c('spring') !== 2 || c('idol') !== 1 || m.tunnels.filter(t => t.portal).length !== 1) bad(`地下墓地 seed${k}: 仕掛けの数`);
+    if (JSON.stringify(G.generateCatacomb(k * 7919)) !== JSON.stringify(m)) bad('地下墓地が同じ種で変わる');
+  }
+  const cs = newGame({ players: [{ name: 'a' }, { name: 'b' }], mapId: 'catacomb', seed: 3 });
+  if (!cs.packs.includes('catacomb')) bad('地下墓地で拡張が入らない');
+  const dk = defs(cs).deck; if (dk.length !== 100 || dk.some(id => card(cs, id).pack !== 'catacomb')) bad('地下墓地の山札が拡張の100枚でない');
+  const ns = newGame({ players: [{ name: 'a' }, { name: 'b' }], packs: ['catacomb'], mapId: 'random', seed: 3 });
+  if (defs(ns).deck.some(id => card(ns, id).cata)) bad('ふつうの地図に地下墓地専用の札が混ざる');
 }
 const MAP = process.argv[5] || 'random';
 

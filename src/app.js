@@ -1,12 +1,12 @@
 // 竜窟のぬすっと — 画面・進行・通信
 import * as E from './engine.js';
 import { botAction } from './bot.js';
-import { PACKS, allMaps } from './packs/index.js';
+import { PACKS, allMaps, mapPack } from './packs/index.js';
 import { Board, TUN_SVG, cardHTML, cardLine, invHTML, secretDesc, nameOf, reachable, COLORS, COLOR_NAMES, img, esc, secretName } from './view.js';
 import { IC, opsText } from './text.js';
 import * as FX from './fx.js';
 import { sfx, audio } from './audio.js';
-import { Host, Guest, makeCode, netConfig, saveNetConfig, probeTurn, testTurn, hasTurn } from './net.js';
+import { Host, Guest, makeCode } from './net.js';
 import { VERSION } from './version.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -23,6 +23,7 @@ const app = {
   queue: [], busy: false, host: null, guest: null, code: null,
   token: sessionStorage.getItem('ryukutsu.tok') || Math.random().toString(36).slice(2) + Date.now().toString(36),
   botTimer: null, auto: false, offSince: {},
+  undo: [], lastHost: 0, reconnecting: false,
 };
 sessionStorage.setItem('ryukutsu.tok', app.token);
 const prof = LS.get('profile', { name: '' });
@@ -49,12 +50,9 @@ function initTitle() {
   $('#btn-host').onclick = () => { audio.unlock(); startHost(); };
   $('#btn-join').onclick = () => { audio.unlock(); joinRoom($('#in-code').value); };
   $('#btn-rules').onclick = showRules;
-  $('#lnk-net').onclick = e => { e.preventDefault(); netSettings(); };
   if (LS.get('hostsave')) { $('#btn-resume').hidden = false; $('#btn-resume').onclick = () => resumeHost(); }
   const q = new URLSearchParams(location.search);
   // 招待URLに通信設定が付いていれば保存（自分で設定済みなら上書きしない）
-  if (q.get('turn') && !hasTurn()) { try { const [a2, ...k] = atob(q.get('turn')).split(':'); if (a2 && k.length) saveNetConfig({ meteredApp: a2, meteredKey: k.join(':') }); } catch {} }
-  if (q.get('turnu') && !hasTurn()) { try { const [u, ...k] = atob(q.get('turnu')).split(':'); if (u && k.length) saveNetConfig({ turnUser: u, turnPass: k.join(':') }); } catch {} }
   if (q.get('room')) { $('#in-code').value = q.get('room'); $('#btn-join').classList.add('primary'); if (sessionStorage.getItem('ryukutsu.joined') === q.get('room').toUpperCase()) setTimeout(() => joinRoom(q.get('room')), 300); }
 }
 const myName = () => (prof.name || 'ぬすっと').slice(0, 8);
@@ -78,22 +76,18 @@ async function openHost() {
   app.host = new Host(app.code, { data: onHostData, close: onHostClose, error: e => console.warn(e) });
   $('#lobby-status').textContent = '部屋を準備中…';
   await app.host.open();
-  $('#lobby-status').innerHTML = `友だちを待っています。コードか招待URLを送ってください。<br><span id="turn-st">${hasTurn() ? 'TURN 確認中…' : 'TURN 未設定（家が違う友だちとつながらないときは、タイトルの「通信の設定」へ）'}</span>`;
-  if (hasTurn()) testTurn().then(r => { const el = $('#turn-st'); if (el) el.innerHTML = r.ok ? '<b class="good">TURN OK</b>（家が違う友だちともつながりやすい）' : `<b class="warn">TURN NG: ${esc(r.err)}</b>`; });
+  hostHeartbeat();
+  $('#lobby-status').innerHTML = '友だちを待っています。コードか招待URLを送ってください。';
 }
 function inviteURL() {
   const u = new URL(location.href); u.search = ''; u.hash = '';
   u.searchParams.set('room', app.code);
-  const c = netConfig();
-  // ホストの通信設定を招待URLに含め、友だちは開くだけで同じTURNを使えるようにする
-  if (c.meteredApp && c.meteredKey) u.searchParams.set('turn', btoa(c.meteredApp + ':' + c.meteredKey));
-  else if (c.turnUser && c.turnPass) u.searchParams.set('turnu', btoa(c.turnUser + ':' + c.turnPass));
   return u.toString();
 }
 function renderLobby() {
   const L = app.lobby, host = app.mode !== 'guest';
   $('#lobby-code').innerHTML = app.mode === 'solo' ? 'ひとりで遊ぶ（CPUと対戦）' : `部屋コード <b>${app.code || '…'}</b> <button class="btn small" id="btn-copy">招待URLをコピー</button>`;
-  $('#btn-copy') && ($('#btn-copy').onclick = () => { const url = inviteURL(); navigator.clipboard.writeText(url).then(() => toast('招待URLをコピーしました' + (hasTurn() ? '（通信設定つき）' : '')), () => toast(url, 5000)); });
+  $('#btn-copy') && ($('#btn-copy').onclick = () => { const url = inviteURL(); navigator.clipboard.writeText(url).then(() => toast('招待URLをコピーしました'), () => toast(url, 5000)); });
   $('#seats').innerHTML = L.seats.map((s, i) => `<div class="seat" style="--c:${COLORS[i]}">
       <img src="${img('p' + i)}"><div class="sname">${esc(s.name)}${s.kind === 'cpu' ? ' <small>CPU</small>' : ''}${s.kind === 'human' && !s.online ? ' <small>切断</small>' : ''}${i === app.me ? ' <small>あなた</small>' : ''}</div>
       ${host && i > 0 ? `<button class="btn small ghost" data-kick="${i}">外す</button>` : ''}</div>`).join('')
@@ -103,9 +97,10 @@ function renderLobby() {
   const maps = allMaps(L.packs);
   $('#lobby-map').innerHTML = maps.map(m => `<option value="${m.id}" ${m.id === L.mapId ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
   $('#lobby-map').disabled = !host;
-  $('#lobby-map').onchange = e => { L.mapId = e.target.value; lobbyChanged(); };
-  $('#lobby-packs').innerHTML = PACKS.filter(p => p.id !== 'base').map(p => `<label class="pack"><input type="checkbox" data-pack="${p.id}" ${L.packs.includes(p.id) ? 'checked' : ''} ${host ? '' : 'disabled'}> <b>${esc(p.name)}</b><small>${esc(p.desc || '')}</small></label>`).join('') || '<small>拡張パックなし</small>';
+  $('#lobby-map').onchange = e => { L.mapId = e.target.value; const mp = mapPack(L.mapId); if (mp && !L.packs.includes(mp)) L.packs = [...L.packs, mp]; lobbyChanged(); };
+  $('#lobby-packs').innerHTML = PACKS.filter(p => p.id !== 'base').map(p => `<label class="pack"><input type="checkbox" data-pack="${p.id}" ${L.packs.includes(p.id) || mapPack(L.mapId) === p.id ? 'checked' : ''} ${host && mapPack(L.mapId) !== p.id ? '' : 'disabled'}> <b>${esc(p.name)}</b><small>${esc(p.desc || '')}</small></label>`).join('') || '<small>拡張パックなし</small>';
   $$('[data-pack]').forEach(c => c.onchange = () => { L.packs = $$('[data-pack]').filter(x => x.checked).map(x => x.dataset.pack); lobbyChanged(); });
+  const mpk = mapPack(L.mapId); $('#lobby-maphint') && ($('#lobby-maphint').textContent = mpk ? `この地図では拡張「${PACKS.find(p => p.id === mpk)?.name.replace(/^拡張「|」$/g, '')}」が必ず入り、山札が拡張の100枚に入れ替わります` : '');
   $('#btn-start').hidden = !host;
   $('#btn-start').disabled = L.seats.length < 2;
   $('#btn-start').onclick = startGame;
@@ -117,26 +112,58 @@ function lobbyChanged() { renderLobby(); if (app.mode === 'host') app.host.broad
 // ---------------- 通信（ホスト） ----------------
 function onHostData(conn, d) {
   const L = app.lobby;
+  conn._last = Date.now();
+  if (d.t === 'pong') return;
   if (d.t === 'hello') {
     conn._tok = d.token;
     if (d.v && d.v !== VERSION) { app.host.send(conn, { t: 'version', v: VERSION }); }
-    let i = L.seats.findIndex(s => s.token === d.token);
-    if (i < 0 && app.s) i = L.seats.findIndex(s => s.kind === 'human' && !s.online && s.name === d.name);
+    let i = L.seats.findIndex((s, k) => k > 0 && s.token === d.token);
+    // ゲーム中: 同じ名前の席に戻す（タブを閉じて開き直した人）。なければ席を選んでもらう
+    if (i < 0 && app.s) i = L.seats.findIndex((s, k) => k > 0 && s.kind === 'human' && s.name === d.name);
     if (i < 0) {
-      if (app.s) return app.host.send(conn, { t: 'full', why: 'ゲームはもう始まっています' });
+      if (app.s) {
+        const seats = L.seats.map((s, k) => ({ i: k, name: s.name, online: !!s.online })).filter(x => x.i > 0 && L.seats[x.i].kind === 'human');
+        if (!seats.length) return app.host.send(conn, { t: 'full', why: 'ゲームはもう始まっています' });
+        return app.host.send(conn, { t: 'pick', seats });
+      }
       if (L.seats.length >= 4) return app.host.send(conn, { t: 'full', why: '満員です' });
       L.seats.push({ kind: 'human', name: (d.name || 'ゲスト').slice(0, 8), token: d.token, online: true });
       i = L.seats.length - 1;
     }
-    const seat = L.seats[i]; seat.online = true; seat.token = d.token; conn._seat = i;
-    app.host.send(conn, { t: 'welcome', me: i, lobby: L });
-    if (app.s) { app.s.players[i].offline = false; sendState(conn, i, []); }
-    lobbyChanged();
-    toast(`${esc(seat.name)} が入りました`);
+    seatConn(conn, i, d.token);
     return;
   }
+  if (d.t === 'claim' && app.s) { // 席を選んで戻る
+    const s = L.seats[d.i];
+    if (!s || d.i === 0 || s.kind !== 'human') return app.host.send(conn, { t: 'full', why: 'その席には戻れません' });
+    conn._tok = d.token; seatConn(conn, d.i, d.token);
+    return;
+  }
+  if (d.t === 'undo' && conn._seat != null) return doUndo(conn._seat);
   if (d.t === 'act' && app.s && conn._seat != null) doAction(conn._seat, d.a);
   if (d.t === 'chat') { app.host.broadcast({ t: 'chat', name: L.seats[conn._seat]?.name, text: d.text }); showChat(L.seats[conn._seat]?.name, d.text); }
+}
+// 席に接続を結びつける（前の接続が残っていれば切る）
+function seatConn(conn, i, token) {
+  const L = app.lobby, seat = L.seats[i];
+  for (const c of app.host.conns.values()) if (c !== conn && c._seat === i) { c._seat = null; try { c.close(); } catch {} }
+  seat.online = true; seat.token = token; conn._seat = i; conn._last = Date.now();
+  app.host.send(conn, { t: 'welcome', me: i, lobby: L });
+  if (app.s) { app.s.players[i].offline = false; sendState(conn, i, []); }
+  lobbyChanged();
+  toast(`${esc(seat.name)} が${app.s ? '戻りました' : '入りました'}`);
+}
+// 生存確認: 黙って消えた接続（タブを閉じた等）を切断として扱う
+function hostHeartbeat() {
+  clearInterval(app.hb);
+  app.hb = setInterval(() => {
+    if (app.mode !== 'host' || !app.host) return;
+    for (const c of [...app.host.conns.values()]) {
+      if (c._seat == null) continue;
+      if (Date.now() - (c._last || Date.now()) > 15000) { app.host.conns.delete(c.peer); try { c.close(); } catch {} onHostClose(c); c._seat = null; continue; }
+      app.host.send(c, { t: 'ping' });
+    }
+  }, 4000);
 }
 function onHostClose(conn) {
   const i = conn._seat; if (i == null) return;
@@ -162,16 +189,30 @@ async function joinRoom(code) {
     data: onGuestData,
     close: () => { toast('ホストとの通信が切れました。再接続します…', 4000); setTimeout(() => reconnect(), 2500); },
   });
-  try { await app.guest.open(); app.guest.send({ t: 'hello', name: myName(), token: app.token, v: VERSION }); sessionStorage.setItem('ryukutsu.joined', code); }
-  catch (e) { console.warn(e); toast('部屋に入れませんでした。コード違い・ホスト不在のほか、回線の相性の場合はタイトルの「通信の設定」でTURNを設定すると改善します', 6000); app.mode = null; }
+  try { await app.guest.open(); app.lastHost = Date.now(); app.guest.send({ t: 'hello', name: myName(), token: app.token, v: VERSION }); sessionStorage.setItem('ryukutsu.joined', code); }
+  catch (e) { console.warn(e); toast('部屋に入れませんでした。部屋コードが合っているか、ホストが部屋を開いたままかを確かめてください', 6000); app.mode = null; }
 }
 async function reconnect() {
+  if (app.reconnecting) return;
+  app.reconnecting = true;
   try { app.guest.close(); } catch {}
   app.guest = new Guest(app.code, { data: onGuestData, close: () => setTimeout(() => reconnect(), 3000) });
-  try { await app.guest.open(); app.guest.send({ t: 'hello', name: myName(), token: app.token, v: VERSION }); toast('再接続しました'); }
-  catch { setTimeout(() => reconnect(), 4000); }
+  try { await app.guest.open(); app.lastHost = Date.now(); app.guest.send({ t: 'hello', name: myName(), token: app.token, v: VERSION }); toast('再接続しました'); app.reconnecting = false; }
+  catch { app.reconnecting = false; setTimeout(() => reconnect(), 4000); }
+}
+// ホストから15秒なにも来なければ切れたとみなして再接続
+setInterval(() => { if (app.mode === 'guest' && app.guest && app.lastHost && Date.now() - app.lastHost > 15000 && !app.reconnecting) { toast('ホストとの通信が途切れました。再接続します…', 3000); app.lastHost = Date.now(); reconnect(); } }, 5000);
+function pickSeat(seats) {
+  modal(`<h2>どの席に戻りますか？</h2><p>ゲームはもう始まっています。自分の席を選ぶと、続きから遊べます。</p>
+    <div class="pbtns">${seats.map(x => `<button class="btn big" data-seat="${x.i}">${esc(x.name)}${x.online ? '<small>接続中</small>' : '<small>切断中</small>'}</button>`).join('')}</div>`);
+  $$('[data-seat]').forEach(b => b.onclick = () => { $('#modal').hidden = true; app.guest.send({ t: 'claim', i: +b.dataset.seat, token: app.token }); });
 }
 function onGuestData(d) {
+  app.lastHost = Date.now();
+  if (d.t === 'ping') return app.guest.send({ t: 'pong' });
+  if (d.t === 'pick') return pickSeat(d.seats);
+  if (d.t === 'err') { toast(esc(d.err)); sfx.bad(); }
+  if (d.t === 'tolobby') { app.queue = []; app.view = null; $('#modal').hidden = true; renderLobby(); show('scr-lobby'); toast('ホストが次のゲームの準備を始めました'); return; }
   if (d.t === 'welcome') { app.me = d.me; app.lobby = d.lobby; if (!app.s) { renderLobby(); show('scr-lobby'); } }
   if (d.t === 'lobby') { app.lobby = d.lobby; if (!app.s) renderLobby(); }
   if (d.t === 'full') { toast(d.why, 4000); }
@@ -185,6 +226,7 @@ function onGuestData(d) {
 function startGame() {
   const L = app.lobby;
   app.s = E.newGame({ players: L.seats.map(s => ({ name: s.name, cpu: s.kind === 'cpu' })), packs: L.packs, mapId: L.mapId, seed: (Math.random() * 2 ** 32) >>> 0 });
+  app.undo = []; markUndo();
   enterGame();
   const fx = app.s.fx.slice();
   broadcastState(fx);
@@ -195,16 +237,43 @@ function enterGame() { show('scr-game'); if (!board) board = new Board($('#board
 function saveHost() { if (app.mode === 'host') LS.set('hostsave', { s: app.s, lobby: app.lobby, code: app.code }); }
 async function resumeHost() {
   const sv = LS.get('hostsave'); if (!sv) return;
-  app.mode = 'host'; app.me = 0; app.lobby = sv.lobby; app.code = sv.code; app.s = sv.s;
+  app.mode = 'host'; app.me = 0; app.lobby = sv.lobby; app.code = sv.code; app.s = sv.s; app.undo = []; markUndo();
   app.lobby.seats.forEach((s, i) => { if (i > 0 && s.kind === 'human') { s.online = false; app.s.players[i].offline = true; app.offSince[i] = Date.now(); } });
   app.lobby.seats[0].token = app.token;
   enterGame(); enqueue(app.s, []);
   try { await openHost(); toast(`部屋 ${app.code} を再開しました。友だちは同じURLで戻れます`, 4000); } catch { toast('通信を開けませんでした'); }
 }
 
+// ---------------- 一手戻す（ホスト／ソロが管理） ----------------
+// 戻せるのは手番の人の「カードを出す」「秘密を使う」と、その後の選択（選ぶ・除外）だけ。
+// 乱数を使った・山札を引いた・霧が晴れた・歩いた・買った・戦った・手番を終えた、のどれかが起きたら戻せない（履歴を消す）
+const UNDO_ACTS = new Set(['play', 'playAll', 'secret']);
+const UNDO_PEND = new Set(['choose', 'trash']);
+function undoMark(s) { return JSON.stringify([s.rng, s.turn, s.round, s.deck.length, s.ddiscard.length, s.dragon, Object.keys(s.revealed || {}).length, s.players.map(p => [p.deck.length, p.room, p.status])]); }
+function markUndo() { if (app.s) app.s.undoBy = app.undo.length ? app.undo[app.undo.length - 1].pid : -1; }
+function doUndo(pid) {
+  const top = app.undo[app.undo.length - 1];
+  const err = t => { if (pid === app.me) { toast(t); sfx.bad(); } else { const c = [...app.host.conns.values()].find(c => c._seat === pid); c && app.host.send(c, { t: 'err', err: t }); } };
+  if (!app.s || app.s.over || !top || top.pid !== pid) return err('戻せる操作がありません');
+  app.undo.pop();
+  const seq = app.s.seq;
+  app.s = JSON.parse(top.snap);
+  app.s.seq = seq + 1; app.s.fx = [{ k: 'undo', pid }];
+  app.s.log.push(`${app.s.players[pid].name} は一手戻した`);
+  markUndo();
+  const fx = app.s.fx.slice();
+  broadcastState(fx); enqueue(app.s, fx); saveHost();
+}
 function doAction(pid, a) {
   if (!app.s || !a) return;
+  const pend = app.s.pend, snap = JSON.stringify(app.s), m0 = undoMark(app.s);
   const r = E.dispatch(app.s, pid, a);
+  if (!r.err) {
+    const ok = !app.s.over && pid === app.s.turn && !isBot(pid) && undoMark(app.s) === m0
+      && (pend ? pend.pid === pid && UNDO_PEND.has(pend.kind) : UNDO_ACTS.has(a.t));
+    if (ok) { app.undo.push({ pid, snap }); if (app.undo.length > 40) app.undo.shift(); } else app.undo = [];
+    markUndo();
+  }
   if (r.err) { if (pid === app.me) { toast(r.err); sfx.bad(); } else if (app.mode === 'host') { const c = [...app.host.conns.values()].find(c => c._seat === pid); c && app.host.send(c, { t: 'err', err: r.err }); } return; }
   const fx = app.s.fx.slice();
   broadcastState(fx);
@@ -215,6 +284,10 @@ function doAction(pid, a) {
 function act(a) {
   if (app.mode === 'guest') { app.guest.send({ t: 'act', a }); return; }
   doAction(app.me, a);
+}
+function undo() {
+  if (!app.view || app.view.undoBy !== app.me || app.busy) return;
+  if (app.mode === 'guest') app.guest.send({ t: 'undo' }); else doUndo(app.me);
 }
 // CPU（と切断中の人）を動かす
 function actor(s) { return s.pend ? s.pend.pid : s.turn; }
@@ -317,6 +390,11 @@ async function playFx(s, fx) {
         break;
       }
       case 'secret': { sfx.secret(); const p = board.screenPos(s, s.players[e.pid].room); FX.sparkle(p.x, p.y, 24, 280); FX.popText(p.x, p.y - 60, esc(e.name), 'secret'); if (e.pid === app.me) { const d = E.secretDef(s, e.id); d && toast(`「${esc(d.name)}」を見つけた — ${secretDesc(d)}`, 4500); } break; }
+      case 'ghost': { if (e.n > 0) { sfx.bad(); toast(`👻 竜の袋に霊の玉が入った（${e.total}つ）`); } else toast(`霊の玉を祓った（残り${e.total}）`); break; }
+      case 'shrine': { const pp = board.screenPos(s, e.room); FX.popText(pp.x, pp.y - 50, `🏮 祠 ${e.n}つ目`, 'secret'); break; }
+      case 'vault': { sfx.secret(); const pp = board.screenPos(s, e.room); FX.sparkle(pp.x, pp.y, 20, 260); FX.popText(pp.x, pp.y - 60, { chest: '💎 宝箱を開けた', library: '📖 書庫を開けた', cell: '⛓ 牢を開けた' }[e.vault], 'secret'); break; }
+      case 'idol': { sfx.secret(); const pp = board.screenPos(s, s.players[e.pid].room); FX.popText(pp.x, pp.y - 60, '🐸 黄金の蛙（5点）', 'secret'); break; }
+      case 'undo': { toast(`${esc(names[e.pid])} が一手戻しました`); break; }
       case 'bonus': { sfx.secret(); const pp = playerPos(e.pid); pp && FX.popText(pp.x, pp.y, `開始ボーナス「${esc(e.name)}」`, 'secret'); break; }
       case 'rage': { sfx.rage(); const r = $('#rage'); r.classList.remove('pulse'); void r.offsetWidth; r.classList.add('pulse'); if (e.d > 0) FX.popText(r.getBoundingClientRect().left + 60, r.getBoundingClientRect().bottom + 10, '竜の怒りが高まった', 'bad'); break; }
       case 'arrive': { const p = slotPos(e.i); p && FX.popText(p.x, p.y, '登場！', 'clank'); break; }
@@ -362,7 +440,7 @@ function render() {
   $('#rage').innerHTML = '<span class="lbl">竜の怒り</span>' + R.rageTrack.map((v, i) => `<span class="rg ${i === s.rage ? 'on' : ''} ${i < s.rage ? 'past' : ''}">${v}</span>`).join('')
     + (E.dangerCount(s) ? `<span class="dangerbadge" title="列の危険札で、襲撃の玉が増える">危険+${E.dangerCount(s)}</span>` : '');
   const inBag = s.players.map(q => q.bag);
-  $('#bag').innerHTML = `<span class="lbl">竜の袋</span><span class="bc black">${s.dragon}</span>` + inBag.map((n, i) => n ? `<span class="bc" style="background:${COLORS[i]}">${n}</span>` : '').join('');
+  $('#bag').innerHTML = `<span class="lbl">竜の袋</span><span class="bc black">${s.dragon}</span>` + (s.ghosts ? `<span class="bc ghost" title="霊の玉: 襲撃で引くとダンジョンにいる全員が1ダメージ（袋に戻る）">👻${s.ghosts}</span>` : '') + inBag.map((n, i) => n ? `<span class="bc" style="background:${COLORS[i]}">${n}</span>` : '').join('');
   $('#clank').innerHTML = '<span class="lbl">物音</span>' + s.players.map((q, i) => `<span class="cl" data-c="${i}" style="--c:${COLORS[i]}">${'<i></i>'.repeat(Math.min(q.clank, 12))}${q.clank > 12 ? '+' + (q.clank - 12) : ''}${q.clank ? '' : '<em>0</em>'}</span>`).join('');
   $('#countdown').innerHTML = s.countdown ? `<span class="lbl">崩落まで</span>` + R.countdown.map((v, i) => `<span class="cd ${i < s.countdown.step ? 'done' : ''}">${v == null ? '☠' : '+' + v}</span>`).join('') : '';
   // 盤面
@@ -390,7 +468,7 @@ function render() {
       <img class="pav" src="${img('p' + i)}">
       <div class="pinfo"><div class="pname"><span class="ord">${order.indexOf(i) + 1}番手</span>${esc(q.name)} ${q.cpu ? '<small>CPU</small>' : ''}${q.offline ? '<small>切断</small>' : ''} ${st}</div>
       <div class="hp">${Array.from({ length: R.health }, (_, k) => `<i class="${k < q.dmg ? 'hurt' : ''}"></i>`).join('')}</div>
-      <div class="pstats"><span>${IC.gd}${q.gold}</span><span class="cap" title="持てる秘宝の数">秘宝 ${q.artifacts.length}/${E.capacity(q)}</span><span class="sc">${sc.total}点</span></div>
+      <div class="pstats"><span>${IC.gd}${q.gold}</span>${s.revealed ? `<span class="picks" title="解錠針: 錠前の部屋・錠の通路を開ける">🗝${q.picks || 0}</span><span class="picks" title="印を置いた灯籠の祠">🏮${q.shrines?.length || 0}</span>` : ''}<span class="cap" title="持てる秘宝の数">秘宝 ${q.artifacts.length}/${E.capacity(q)}</span><span class="sc">${sc.total}点</span></div>
       <div class="invs">${invHTML(s, q) || '<span class="none">持ち物なし</span>'}</div>
       <div class="pdeck">山${q.deckN ?? q.deck.length} 手${q.handN ?? q.hand.length} 捨${q.discard.length}</div></div></div>`;
   }).join('');
@@ -407,6 +485,10 @@ function render() {
   $$('#secrets .sec').forEach(b => b.onclick = () => myTurn && act({ t: 'secret', id: b.dataset.s }));
   $('#btn-all').disabled = !myTurn || !p.hand.length || !!s.pend;
   $('#btn-end').disabled = !myTurn || !!s.pend;
+  $('#btn-undo').disabled = !(s.undoBy === me && !s.over);
+  $('#overbtns').hidden = !s.over;
+  $('#btn-again2').textContent = app.mode === 'guest' ? '次のゲームを待つ' : '次のゲームへ';
+  $('#btn-again2').disabled = app.mode === 'guest';
   $('#btn-end').classList.toggle('primary', myTurn && !p.hand.length && !s.pend);
   $('#hint').innerHTML = hint(s, me, myTurn);
   renderPend(s);
@@ -498,6 +580,12 @@ function onRoomClick(rid) {
 }
 
 // 入力待ちパネル
+// 同じカードは1枚にまとめて ×n を出す（選ぶのはそのうち最初の1枚）
+function pickGroup(s, ids, zone, label) {
+  const first = new Map();
+  ids.forEach((id, i) => { const g = first.get(id); g ? g.n++ : first.set(id, { i, n: 1 }); });
+  return [...first].map(([id, g]) => `<div class="pickc" data-z="${zone}" data-i="${g.i}">${cardHTML(s, id)}${g.n > 1 ? `<b class="pickn">×${g.n}</b>` : ''}${label ? `<small>${label}</small>` : ''}</div>`).join('');
+}
 function renderPend(s) {
   const el = $('#pend'), pd = s.pend;
   if (!pd) { el.hidden = true; return; }
@@ -516,14 +604,14 @@ function renderPend(s) {
   } else if (pd.kind === 'trash') {
     const p = s.players[app.me];
     el.innerHTML = `${src}<div class="pq">除外するカードを1枚選ぶ（デッキから永久に取り除く）</div>
-      <div class="tr">${p.hand.map((id, i) => `<div class="pickc" data-z="hand" data-i="${i}">${cardHTML(s, id)}<small>手札</small></div>`).join('')}${p.discard.map((id, i) => `<div class="pickc" data-z="discard" data-i="${i}">${cardHTML(s, id)}<small>捨て札</small></div>`).join('')}</div>
+      <div class="tr">${pickGroup(s, p.hand, 'hand', '手札')}${pickGroup(s, p.discard, 'discard', '捨て札')}</div>
       <div class="pbtns"><button class="btn" id="pskip">除外しない</button></div>`;
     $$('.pickc', el).forEach(b => b.onclick = () => act({ zone: b.dataset.z, i: +b.dataset.i }));
     $('#pskip').onclick = () => act({ skip: true });
   } else if (pd.kind === 'discardDraw') {
     const p = s.players[app.me];
     el.innerHTML = `${src}<div class="pq">捨てる手札を1枚選ぶ（捨てたら${pd.n}枚引く）</div>
-      <div class="tr">${p.hand.map((id, i) => `<div class="pickc" data-i="${i}">${cardHTML(s, id)}</div>`).join('')}</div>
+      <div class="tr">${pickGroup(s, p.hand, 'hand', '')}</div>
       <div class="pbtns"><button class="btn" id="pskip">捨てない</button></div>`;
     $$('.pickc', el).forEach(b => b.onclick = () => act({ i: +b.dataset.i }));
     $('#pskip').onclick = () => act({ skip: true });
@@ -561,28 +649,48 @@ function showResult(s) {
   }).join('');
   modal(`<h2>結果発表</h2><table class="restab"><tr><th></th><th></th>${L.map(l => `<th>${l}</th>`).join('')}<th>合計</th></tr>${rows}</table>
     <div class="pbtns"><button class="btn primary" id="btn-again">${app.mode === 'guest' ? 'タイトルへ' : 'もう一度（同じメンバー）'}</button><button class="btn" data-close>盤面を見る</button></div>`, { cls: 'wide' });
-  $('#btn-again').onclick = () => { if (app.mode === 'guest') location.href = location.pathname; else { $('#modal').hidden = true; app.s = null; app.view = null; renderLobby(); show('scr-lobby'); lobbyChanged(); } };
+  $('#btn-again').onclick = () => { $('#modal').hidden = true; if (app.mode === 'guest') toTitle(); else nextGame(); };
+}
+// 同じメンバーで次のゲームへ（ホスト／ソロ）。ゲストもロビーへ連れていく
+function nextGame() {
+  $('#modal').hidden = true; app.s = null; app.view = null; app.queue = []; app.undo = [];
+  renderLobby(); show('scr-lobby'); lobbyChanged();
+  if (app.mode === 'host') app.host.broadcast({ t: 'tolobby' });
+}
+function toTitle() {
+  if (app.mode === 'host' && app.s && !app.s.over && !confirm('ゲームの途中です。タイトルへ戻りますか？（部屋は閉じます）')) return;
+  location.href = location.pathname;
 }
 
 // ---------------- あそびかた ----------------
 // 秘密トークンと市場の品の一覧（今の試合の定義、なければ基本セット）
 function itemsRules() {
-  const D = app.view ? E.defs(app.view) : E.defs({ packs: [], mapId: 'ryukutsu' });
+  const D = app.view ? E.defs(app.view) : E.defs({ packs: ['catacomb'], mapId: 'ryukutsu' });
   const row = (im, name, desc) => `<div><img src="${img(im)}"><span><b>${esc(name)}</b> ${desc}</span></div>`;
   return `<p class="small">部屋の<span style="color:#b48aff">紫の「？」</span>は小さな秘密、<span style="color:#f0b030">金の「？」</span>は大きな秘密（深層のみ）。1部屋に1個だけで、先に入った人が拾える（早い者勝ち）。何が出るかは拾うまでわからない。</p>
   <div class="legend items">${D.secrets.small.filter(d => !d.bonusOnly).map(d => row('t_' + d.id, d.name + '（小）', secretDesc(d))).join('')}${D.secrets.big.map(d => row('t_' + d.id, d.name + '（大）', secretDesc(d))).join('')}</div>
   <p class="small">市場の部屋にいるとき、金貨${D.rules.marketPrice}枚で買える。</p>
   <div class="legend items">${D.market.map(m => row('t_' + m.id, m.name, esc(m.desc))).join('')}</div>
-  <p class="small">持ち物はプレイヤー欄に絵つきで出る（マウスを乗せると説明）。取っておいた秘密は画面右下のボタンで使う。</p>`;
+  <p class="small">持ち物はプレイヤー欄に絵つきで出る（マウスを乗せると説明）。取っておいた秘密は画面右下のボタンで使う。</p>
+  ${(D.secrets.prisoner || []).length ? `<p class="small">地図「地下墓地」の⛓牢から助け出せる囚人（2人ずつ）:</p><div class="legend items">${D.secrets.prisoner.map(d => row('t_' + d.id, d.name, secretDesc(d))).join('')}</div>` : ''}`;
 }
 function showRules() {
   modal(`<h2>あそびかた</h2><div class="rules">
   <p>竜が眠る洞窟に忍びこみ、<b>秘宝を持って地上へ戻る</b>ぬすっとのゲーム。物音を立てると竜が目を覚まして襲ってくる。</p>
+  <h3>地図「地下墓地」（拡張「亡者の地下墓地」）</h3><ul>
+  <li>この地図を選ぶと拡張が必ず入り、ダンジョンの山札（100枚）が拡張の札に入れ替わる。</li>
+  <li><b>霧</b>: まだ見えていない部屋は描かれない。部屋に入ると、そこから通路でつながる部屋が見える（点線の通路は先が見えていない）。「見通す」札でもっと先まで見える。</li>
+  <li><b>👻 呪われた部屋</b>: 初めて見えたとき竜の袋に<b>霊の玉</b>が1つ入る（最大4つ）。竜の襲撃で霊の玉を引くと、ダンジョンにいる<b>全員</b>が1ダメージ（玉は袋に戻る）。「祓う」札で減らせる。</li>
+  <li><b>🏮 灯籠の祠</b>: 入ると自分の印を置き、金貨をもらう。1つ目は1枚、2つ目は2枚…と、自分が印を置いた祠の数だけ。1つの祠に印は1人1回。</li>
+  <li><b>🗝 解錠針</b>: 各自2本から始める。<b>錠前の部屋</b>に入ると1本使って開ける（1部屋1回だけ・早い者勝ち）。💎宝箱=大きな秘密1つ、📖書庫=「禁書の写本」（1点・技+1・1枚引く）を捨て札に、⛓牢=囚人2人（すぐ効くものと得点になるものがある）。錠の通路も解錠針1本で開き、以後は誰でも通れる。</li>
+  <li><b>💧 癒しの泉</b>: 入るたびに体力1回復（1手番1回）。<b>🐸 蛙の祭壇</b>: 入ると「黄金の蛙」（5点）を1つもらう（1手番1回・全部で3つ）。</li>
+  <li><b>🌀 転移門</b>: 紫の点線でつながった離れた2部屋は、足1で行き来できる（印なし）。</li></ul>
   <h3>手番の順と開始ボーナス</h3><ul>
   <li>手番の順はゲーム開始時にくじで決まり、ゲーム中は変わらない（プレイヤー欄の「○番手」）。</li>
   <li>3番手・4番手は不利なので、開始時に秘密を1つ選んで持って始める。4番手が先に選び、残りから3番手が選ぶ。
   選べるのは「風の羽根（${IC.bt}+1）」「忍びの心得（${IC.sk}+1）」「砥石（${IC.sw}+1）」「金貨袋（すぐ${IC.gd}+2）」。金貨袋以外は取っておいて好きな手番に使う。</li></ul>
   <h3>手番</h3><ul>
+  <li>「↶ 一手戻す」（Ctrl+Z）で、カードを出す・秘密を使う操作を手番の中で取り消せる。歩く・買う・戦う・カードを引く・竜の襲撃など乱数が入ったあとは戻せない。</li>
   <li>手札5枚を<b>すべて</b>出す。カードから ${IC.sk} 技・${IC.sw} 剣・${IC.bt} 足・${IC.cl} 物音・${IC.gd} 金貨 が得られる。</li>
   <li>${IC.sk} 技で列や常設のカードを買う（捨て札に入り、次からデッキで使える）。仕掛けは買うとすぐ効果。</li>
   <li>${IC.sw} 剣で怪物を倒すと報酬。通路の「牙」は1つにつき剣1で払う（足りないと1ダメージ）。</li>
@@ -603,7 +711,7 @@ function showRules() {
   ${itemsRules()}
   <h3>物音と竜</h3><ul>
   <li>物音を立てると自分の色の玉が物音エリアに置かれる。襲撃のとき物音エリアの玉は全部袋に入り、竜の怒りの数だけ袋から引く。</li>
-  <li>自分の色が出るたび1ダメージ。体力が尽きると気絶。黒玉は空振り。</li>
+  <li>自分の色が出るたび1ダメージ。体力が尽きると気絶。黒玉は空振り（地図「地下墓地」の霊の玉はダンジョンにいる全員に1ダメージ）。</li>
   <li>秘宝を取ったり竜の卵を見つけると竜の怒りが上がる。</li></ul>
   <h3>秘宝と脱出</h3><ul>
   <li>秘宝は1つまで（市場の大きな袋で+1）。秘宝を持って入口から地上へ出ると脱出（+20点）。</li>
@@ -612,34 +720,6 @@ function showRules() {
   <h3>得点</h3><p>秘宝＋カードの点＋金貨＋秘密トークン＋冠＋脱出ボーナス。</p>
   <p class="small">このゲームはデッキ構築ダンジョン探索というジャンルに着想を得たオリジナル作品です。カード・地図・数値はすべて独自のものです。</p>
   </div><div class="pbtns"><button class="btn" data-close>閉じる</button></div>`, { cls: 'wide' });
-}
-
-// ---------------- 通信の設定 ----------------
-function netSettings() {
-  const c = netConfig();
-  modal(`<h2>通信の設定（TURNサーバー）</h2>
-    <p class="small">家が違う友だちとつながるために、Metered の TURN サーバーを使います。どちらか一方を入れてください。ここで入れた値はこのブラウザにだけ保存され、ロビーの「招待URLをコピー」で作るURLにも含まれます（開いた友だちは設定不要）。</p>
-    <p class="small"><b>A) アプリ名とAPIキー</b>（xxx.metered.live の xxx と、TURN Credential の API キー）</p>
-    <label class="fld">アプリ名 <input id="nc-app" value="${esc(c.meteredApp || '')}"></label>
-    <label class="fld">APIキー <input id="nc-key" value="${esc(c.meteredKey || '')}"></label>
-    <p class="small"><b>B) Username と Credential</b>（ダッシュボードの ICE サーバー設定にある固定の資格情報）</p>
-    <label class="fld">Username <input id="nc-user" value="${esc(c.turnUser || '')}"></label>
-    <label class="fld">Credential <input id="nc-pass" value="${esc(c.turnPass || '')}"></label>
-    <p class="small" id="nc-st">状態: ${hasTurn() ? 'TURN 設定あり（確認中…）' : 'STUN のみ'}</p>
-    <div class="pbtns"><button class="btn primary" id="nc-save">保存して確認</button><button class="btn" id="nc-probe">TURN接続テスト</button><button class="btn" data-close>閉じる</button></div>
-    <p class="small">「TURN接続テスト」は、TURNサーバー経由だけで通信路を作れるかを実際に試します（約6秒）。成功すれば、家が違う友だちともつながります。</p>`);
-  $('#nc-probe').onclick = async () => {
-    $('#nc-st').textContent = 'TURN接続テスト中…（約6秒）';
-    const r = await probeTurn();
-    if ($('#nc-st')) $('#nc-st').innerHTML = r.ok ? `<b class="good">TURN接続テスト成功（中継候補 ${r.n}件）</b>` : `<b class="warn">TURN接続テスト失敗: ${esc(r.err)}</b>`;
-  };
-  const check = async () => {
-    const r = await testTurn();
-    const st = $('#nc-st'); if (!st) return;
-    st.innerHTML = r.ok ? `<b class="good">TURN 資格情報を取得できました（${r.n}件）</b>` : (hasTurn() ? `<b class="warn">TURN を取得できません: ${esc(r.err)}</b>` : '状態: STUN のみ');
-  };
-  if (hasTurn()) check();
-  $('#nc-save').onclick = () => { saveNetConfig({ meteredApp: $('#nc-app').value.trim(), meteredKey: $('#nc-key').value.trim(), turnUser: $('#nc-user').value.trim(), turnPass: $('#nc-pass').value.trim() }); $('#nc-st').textContent = '確認中…'; check(); };
 }
 
 // ---------------- チャット ----------------
@@ -658,6 +738,11 @@ function init() {
   FX.initFx();
   initTitle();
   $('#btn-all').onclick = () => act({ t: 'playAll' });
+  $('#btn-undo').onclick = undo;
+  $('#btn-result').onclick = () => app.view?.over && app.view.result && showResult(app.view);
+  $('#btn-again2').onclick = () => { if (app.mode !== 'guest') nextGame(); };
+  $('#btn-title').onclick = toTitle;
+  document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) { e.preventDefault(); undo(); } });
   $('#btn-end').onclick = () => {
     const s = app.view, p = s.players[app.me];
     if (p.hand.length) return toast('手札を全部出してから終了');
