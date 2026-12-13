@@ -21,8 +21,8 @@ import { generateTide, generateTomb, generateMine, generateLair, generateJungle,
 //   opt:nobase     基本の山札を外し、拡張の札だけで遊ぶ（拡張の札が1枚もなければ効かない）
 export const OPTIONS = [
   { id: 'opt:oldreserve', name: '従来の常設セット', desc: '強すぎて消えた「抜け道の地図」が存在したころの常設の山で遊ぶルール。' },
-  { id: 'opt:basepool', name: '基本の山札も混ぜる', desc: '拡張の地図（地下墓地など）でも、基本の山札100枚を加えて遊ぶ。', mapOnly: true },
-  { id: 'opt:nobase', name: '基本の山札を外す', desc: '基本の山札100枚を使わず、選んだ拡張の札だけでダンジョンの山札を作る。', addOnly: true },
+  { id: 'opt:basepool', name: '基本の山札も混ぜる', desc: '拡張の地図（地下墓地など）でも、基本の100枚を札のプールに加えて、200枚から山札100枚を選ぶ。', mapOnly: true },
+  { id: 'opt:nobase', name: '基本の山札を外す', desc: '基本の100枚を札のプールから外し、選んだ拡張の札だけでダンジョンの山札を作る（100枚に満たなければ全部）。', addOnly: true },
 ];
 export const isOpt = id => String(id).startsWith('opt:');
 
@@ -92,13 +92,21 @@ export function compose(packIds, mapId) {
 }
 // 基本の山札（100枚・紋章22枚）とくらべて、遊び方が大きく変わりそうな点を挙げる
 export function deckWarnings(packIds, mapId) {
-  const D = compose(packIds, mapId), n = D.deck.length, fire = D.deck.filter(id => D.cards[id].fire).length, rate = n ? fire / n : 0;
+  // 札のプールが100枚より多ければ100枚を選び、竜の紋章は20〜24枚に収める（engine の buildDeck）。収められないときだけ警告
+  const D = compose(packIds, mapId), pool = D.deck, isF = id => !!D.cards[id].fire;
+  if (pool.length > 100) {
+    const f = pool.filter(isF).length, lo = Math.max(20, 100 - (pool.length - f)), hi = Math.min(24, f);
+    const out = []; if (lo > hi) out.push(`竜の紋章の札が${f < 20 ? '足りず' : '多すぎて'}、山札100枚の紋章を20〜24枚に収められない（${f < 20 ? f : lo}枚になる）。`);
+    if (pool.every(id => D.cards[id].noStart)) out.push('どの札も強めの小拡張の札で、最初の列から強い札が並ぶ。');
+    return { n: 100, pool: pool.length, fire: Math.min(Math.max(20, Math.round(f * 100 / pool.length)), 24), warnings: out };
+  }
+  const n = pool.length, fire = pool.filter(isF).length, rate = n ? fire / n : 0;
   const out = [];
   if (n < 30) out.push(`ダンジョンの山札が${n}枚しかない（基本は100枚）。途中で山札が尽きて、ダンジョンの列が補充されなくなることがある。`);
   if (rate < 0.16) out.push(`竜の紋章の札が${fire}枚（${Math.round(rate * 100)}%）と少ない（基本は22%）。列に紋章が出にくく、竜の襲撃が起きにくい。`);
   if (rate > 0.3) out.push(`竜の紋章の札が${fire}枚（${Math.round(rate * 100)}%）と多い（基本は22%）。竜の襲撃が起きやすい。`);
   if (n && D.deck.every(id => D.cards[id].noStart)) out.push('どの札も強めの小拡張の札で、最初の列から強い札が並ぶ。');
-  return { n, fire, warnings: out };
+  return { n, pool: n, fire, warnings: out };
 }
 function mergeById(a, b) {
   const m = new Map(a.map(x => [x.id, x]));

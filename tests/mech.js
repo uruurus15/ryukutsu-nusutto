@@ -218,8 +218,8 @@ function vt() {
   return { s, p };
 }
 { // 最初の列に並ばない
-  let hit = 0; for (let k = 1; k <= 60; k++) { const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], seed: k, packs: ['veteran'] }); if (s.row.some(id => id && card(s, id).noStart)) hit++; if (s.deck.length + s.row.filter(Boolean).length !== 120) hit += 100; }
-  ok(hit === 0, 'veteran: none in first row, deck 120: ' + hit);
+  let hit = 0; for (let k = 1; k <= 60; k++) { const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], seed: k, packs: ['veteran'] }); if (s.row.some(id => id && card(s, id).noStart)) hit++; if (s.deck.length + s.row.filter(Boolean).length !== 100) hit += 100; { const all = [...s.deck, ...s.row.filter(Boolean)], f = all.filter(id => card(s, id).fire).length; if (f < 20 || f > 24) hit += 1000; } }
+  ok(hit === 0, 'veteran: none in first row, deck 100 of 120, fire 20-24: ' + hit);
 }
 { // 追加の手番（追加の中では取れない）
   const { s, p } = vt(); play(s, 'kan'); s.players[0].hand = []; dispatch(s, 0, { t: 'end' });

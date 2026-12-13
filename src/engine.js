@@ -17,6 +17,22 @@ function rnd(s) {
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
+// ダンジョンの山札: 札のプール（基本＋拡張）から100枚を選ぶ。プールが100枚以下ならそのまま全部。
+// 竜の紋章の札は基本の山札（100枚中22枚）の±2枚に収め、竜の襲撃の多さが変わらないようにする
+export const DECK_SIZE = 100, FIRE_TARGET = 22, FIRE_TOL = 2;
+export function fireRange(pool, isFire) {
+  const f = pool.filter(isFire).length, o = pool.length - f;
+  return [Math.max(FIRE_TARGET - FIRE_TOL, DECK_SIZE - o, 0), Math.min(FIRE_TARGET + FIRE_TOL, f, DECK_SIZE)];
+}
+function buildDeck(s, pool) {
+  if (pool.length <= DECK_SIZE) return shuffle(s, pool.slice());
+  const isF = id => !!card(s, id).fire;
+  const F = shuffle(s, pool.filter(isF)), O = shuffle(s, pool.filter(id => !isF(id)));
+  // ふつうに100枚引いたときの紋章の数を、許される範囲に寄せる
+  const nat = shuffle(s, pool.slice()).slice(0, DECK_SIZE).filter(isF).length;
+  const [lo, hi] = fireRange(pool, isF), f = lo <= hi ? Math.min(hi, Math.max(lo, nat)) : nat;
+  return shuffle(s, [...F.slice(0, f), ...O.slice(0, DECK_SIZE - f)]);
+}
 function shuffle(s, a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd(s) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
 // ---------------- 準備 ----------------
@@ -68,7 +84,7 @@ export function newGame({ players, packs = [], mapId = 'random', seed = Date.now
     shuffle(s, p.deck);
   });
   // ダンジョン
-  s.deck = shuffle(s, D.deck.slice());
+  s.deck = buildDeck(s, D.deck);
   s.ddiscard = [];
   s.row = Array(R.rowSize).fill(null);
   s.reserve = Object.fromEntries(D.reserve.map(r => [r.card, r.count]));
