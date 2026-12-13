@@ -4,8 +4,9 @@ import { compose, mapPack, MAP_GEN } from './packs/index.js';
 
 const cache = new Map();
 export function defs(s) {
-  const k = s.packs.join(',') + '|' + s.mapId;
-  if (!cache.has(k)) { if (cache.size > 30) cache.clear(); cache.set(k, compose(s.packs, s.mapId)); }
+  // genMap: ホストが作った地図（状態に入れて全員に配る。ブラウザごとに作り直すと計算の誤差で地図がずれることがあるため）
+  const k = s.packs.join(',') + '|' + s.mapId + (s.genMap ? '|g' : '');
+  if (!cache.has(k)) { if (cache.size > 30) cache.clear(); cache.set(k, compose(s.packs, s.mapId, s.genMap)); }
   return cache.get(k);
 }
 export const card = (s, id) => defs(s).cards[id];
@@ -46,6 +47,7 @@ export function newGame({ players, packs = [], mapId = 'random', seed = Date.now
   };
   const D = defs(s), R = D.rules, M = D.map;
   s.mapId = M.id;
+  if (String(M.id).includes(':')) s.genMap = JSON.parse(JSON.stringify(M));
   s.players = players.map((p, i) => ({
     name: p.name, color: i, cpu: !!p.cpu, room: M.start,
     deck: [], hand: [], discard: [], play: [], trashed: [],

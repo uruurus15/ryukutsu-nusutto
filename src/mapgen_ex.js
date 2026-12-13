@@ -198,7 +198,7 @@ function abyssAttempt(base, R, relax) {
   rows.slice(0, 3).forEach(row => { for (let k = 0; k + 1 < row.length; k++) if (R() < 0.4) link(row[k], row[k + 1]); });
   // 深層の最下部から最下層へ下りる通路（2〜3本）。40点の部屋とその手前の水晶洞からは下りない
   const segX = (p, q, r, s) => { const o = (a, b, c) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)); return o(p, q, r) * o(p, q, s) < 0 && o(r, s, p) * o(r, s, q) < 0; };
-  const nearSeg = (p, a, b) => { const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy; const k = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L)); return Math.hypot(p.x - a.x - k * dx, p.y - a.y - k * dy); };
+  const nearSeg = (p, a, b) => { const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy; const k = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L)); return Math.sqrt((p.x - a.x - k * dx) ** 2 + (p.y - a.y - k * dy) ** 2); };
   const clear = (a, b) => !has.has(key(a, b))
     && tunnels.every(x => x.a === a.id || x.b === a.id || x.a === b.id || x.b === b.id || !segX(a, b, byId.get(x.a), byId.get(x.b)))
     && rooms.every(r => r === a || r === b || nearSeg(r, a, b) > 60);

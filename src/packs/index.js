@@ -56,7 +56,7 @@ export const PACK_BY_ID = Object.fromEntries(PACKS.map(p => [p.id, p]));
 export function registerPack(p) { PACKS.push(p); PACK_BY_ID[p.id] = p; }
 
 // 選んだパックを1つにまとめる（後のパックが前のパックを上書き）
-export function compose(packIds, mapId) {
+export function compose(packIds, mapId, fixedMap) {
   const opts = new Set(packIds.filter(isOpt));
   const ids = ['base', ...packIds.filter(x => x !== 'base' && !isOpt(x))];
   const kind = mapKind(mapId);
@@ -79,7 +79,7 @@ export function compose(packIds, mapId) {
   }
   // 'random:種' はその種から地図を作る（同じ種なら誰の手元でも同じ地図）
   const gen = String(mapId).includes(':') && MAP_GEN[kind];
-  const map = gen ? gen(+String(mapId).split(':')[1]) : out.maps[mapId] || Object.values(out.maps)[0];
+  const map = fixedMap || (gen ? gen(+String(mapId).split(':')[1]) : out.maps[mapId] || Object.values(out.maps)[0]);
   // この地図を持つ拡張。山札を入れ替える拡張（addDeck でないもの）なら基本の山札を抜く
   const owner = gen && MAP_PACK[kind] && !PACK_BY_ID[MAP_PACK[kind]]?.addDeck ? MAP_PACK[kind] : null;
   Object.assign(out.rules, map.rules || {});

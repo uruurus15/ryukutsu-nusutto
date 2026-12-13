@@ -121,7 +121,7 @@ export function analyze(m) {
       const a = fwdK.get(x.id)?.[0] ?? 30, b = dijkstra(m, x.id, { key: true }).get(r.id)?.[0] ?? 30;
       return a + b - (fwdK.get(r.id)?.[0] ?? 30);
     })))),
-    minDist: Math.round(Math.min(...m.rooms.flatMap((r, i) => m.rooms.slice(i + 1).map(q => Math.hypot(r.x - q.x, r.y - q.y))))),
+    minDist: Math.round(Math.min(...m.rooms.flatMap((r, i) => m.rooms.slice(i + 1).map(q => Math.sqrt((r.x - q.x) ** 2 + (r.y - q.y) ** 2))))),
     // 合鍵なしで入れるのに、合鍵なしでは戻れない部屋（閉じ込め）。0 でなければだめ
     traps: m.rooms.filter(r => fwd.has(r.id) && !back.has(r.id)).length,
     locks: m.tunnels.filter(t => t.lock).length,
@@ -200,7 +200,7 @@ export function attempt(R) {
   });
   // 部屋が近すぎる配置は置き直す
   let ok = true;
-  for (let i = 0; i < rooms.length && ok; i++) for (let j = i + 1; j < rooms.length; j++) if (Math.hypot(rooms[i].x - rooms[j].x, rooms[i].y - rooms[j].y) < TARGET.minDist) { ok = false; break; }
+  for (let i = 0; i < rooms.length && ok; i++) for (let j = i + 1; j < rooms.length; j++) if (Math.sqrt((rooms[i].x - rooms[j].x) ** 2 + (rooms[i].y - rooms[j].y) ** 2) < TARGET.minDist) { ok = false; break; }
   if (ok) break;
   if (tries === 59) return null;
   }
@@ -225,7 +225,7 @@ export function attempt(R) {
   const level = t => Math.max(rooms[t.a - 1].y, rooms[t.b - 1].y);
   // 新しい通路を引けるか: ほかの通路と交差せず、ほかの部屋の近くを通らない
   const segX = (p, q, r, s) => { const o = (a, b, c) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)); return o(p, q, r) * o(p, q, s) < 0 && o(r, s, p) * o(r, s, q) < 0; };
-  const nearSeg = (p, a, b) => { const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy; const k = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L)); return Math.hypot(p.x - a.x - k * dx, p.y - a.y - k * dy); };
+  const nearSeg = (p, a, b) => { const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy; const k = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L)); return Math.sqrt((p.x - a.x - k * dx) ** 2 + (p.y - a.y - k * dy) ** 2); };
   const clear = (a, b) => !has.has(Math.min(a.id, b.id) + '-' + Math.max(a.id, b.id))
     && tunnels.every(x => x.a === a.id || x.b === a.id || x.a === b.id || x.b === b.id || !segX(a, b, rooms[x.a - 1], rooms[x.b - 1]))
     && rooms.every(r => r === a || r === b || nearSeg(r, a, b) > 60);
