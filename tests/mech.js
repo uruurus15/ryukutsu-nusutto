@@ -91,6 +91,7 @@ const play = (s, ...ids) => { const p = s.players[s.turn]; for (const id of ids)
 
 // ---- 地下墓地 ----
 import { defs, dragonAttack, exits as ex2, maskFor } from '../src/engine.js';
+import * as E2 from '../src/engine.js';
 function cata() {
   const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], mapId: 'catacomb', seed: 11, shuffleOrder: false });
   if (s.pend?.kind === 'bonus') s.pend = null;
@@ -266,6 +267,168 @@ function defsHas(s, id) { try { return !!card(s, id); } catch { return false; } 
   s.rooms[nb].secrets = ['potion']; s.pend = null;
   enter(s, nb); ok(p.dmg === 3 && p.secrets.includes('potion'), 'potion kept on pickup');
   dispatch(s, 0, { t: 'secret', id: 'potion' }); ok(p.dmg === 2 && !p.secrets.includes('potion'), 'potion used later');
+}
+// ---- 潮騒の洞窟 ----
+function td() {
+  const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], mapId: 'tide', seed: 31, shuffleOrder: false });
+  if (s.pend?.kind === 'bonus') s.pend = null;
+  const p = s.players[0]; p.hand = []; p.deck = []; p.discard = []; p.play = [];
+  return { s, p, q: s.players[1], M: defs(s).map };
+}
+{ // 水路は足+1、潜水具か泳ぐ効果で足1
+  const { s, p, M } = td(); const w = M.tunnels.findIndex(t => t.water && !t.oneway && !t.mon); const t = M.tunnels[w];
+  p.room = t.a; s.ts.bt = 1; ok(!!dispatch(s, 0, { t: 'move', tunnel: w }).err, 'water needs 2 boots');
+  s.ts.bt = 2; ok(!dispatch(s, 0, { t: 'move', tunnel: w }).err && p.room === t.b && s.ts.bt === 0, 'water with 2 boots');
+  p.room = t.a; s.ts.bt = 1; play(s, 'ashihire'); ok(s.ts.bt === 2, 'fins boot'); s.ts.bt = 1; ok(!dispatch(s, 0, { t: 'move', tunnel: w }).err, 'swim: water with 1 boot');
+  const { s: s2, p: p2 } = td(); p2.items.diving = 1; p2.room = t.a; s2.ts.bt = 1; ok(!dispatch(s2, 0, { t: 'move', tunnel: w }).err, 'diving gear: water with 1 boot');
+}
+{ // 水没した部屋で手番を始め、乾いた部屋へ出ないと1ダメージ。出れば無事。潜水具なら平気
+  const { s, p, M } = td(); const fr = M.rooms.find(r => r.flooded);
+  p.room = fr.id; s.turn = 1; s.players[1].hand = []; dispatch(s, 1, { t: 'end' }); // 相手の手番を終えると自分の手番
+  ok(s.turn === 0 && s.ts.wet, 'wet at turn start'); const d = p.dmg; p.hand = []; dispatch(s, 0, { t: 'end' }); ok(p.dmg === d + 1, 'water damage: ' + (p.dmg - d));
+  const { s: s2, p: p2, M: M2 } = td(); const fr2 = M2.rooms.find(r => r.flooded && ex2(s2, r.id).some(e => e.to && !M2.rooms[e.to - 1].flooded));
+  p2.room = fr2.id; s2.turn = 1; s2.players[1].hand = []; dispatch(s2, 1, { t: 'end' }); const dry = ex2(s2, fr2.id).find(e => e.to && !M2.rooms[e.to - 1].flooded);
+  walkTo(s2, dry.to); ok(!s2.ts.wet, 'dry room clears wet'); const d2 = p2.dmg; p2.hand = []; dispatch(s2, 0, { t: 'end' }); ok(p2.dmg === d2, 'no damage after leaving water');
+  const { s: s3, p: p3 } = td(); p3.items.diving = 1; p3.room = fr.id; s3.turn = 1; s3.players[1].hand = []; dispatch(s3, 1, { t: 'end' }); ok(!s3.ts.wet, 'diving gear: not wet');
+}
+{ // 物音の通路・金貨の部屋（1人1回）
+  const { s, p, M } = td(); const i = M.tunnels.findIndex(t => t.noise === 1 && !t.oneway); const t = M.tunnels[i];
+  p.room = t.a; s.ts.bt = 9; s.ts.sw = 9; const c0 = p.clank; dispatch(s, 0, { t: 'move', tunnel: i }); ok(p.clank === c0 + 1, 'noise tunnel clank');
+  const cr = M.rooms.find(r => r.coin); const g0 = p.gold; enter(s, cr.id); ok(p.gold === g0 + cr.coin, 'coin room gold');
+  const back = ex2(s, cr.id).find(e => e.to && !e.t.lock); walkTo(s, back.to); enter(s, cr.id); ok(p.gold === g0 + cr.coin, 'coin room once per player');
+}
+{ // 大ナマズは水没した部屋でだけ。潜水具は5点・市場に加わる
+  const { s, p, M } = td(); s.ts.sw = 9; p.room = M.rooms.find(r => !r.flooded && !r.entrance).id;
+  ok(!canBuy(s, 0, 'namazu').ok, 'catfish only in flooded'); p.room = M.rooms.find(r => r.flooded).id; ok(canBuy(s, 0, 'namazu').ok, 'catfish in flooded');
+  const b = score(s, 0).crowns; p.items.diving = 1; ok(score(s, 0).crowns === b + 5, 'diving gear 5 vp');
+  ok(defs(s).market.map(m => m.id).join() === 'key,bag,crown,diving', 'market keeps base items + diving');
+}
+// ---- 呪われた王墓 ----
+function tb() {
+  const s = newGame({ players: [{ name: 'A' }, { name: 'B' }, { name: 'C' }], mapId: 'tomb', seed: 41, shuffleOrder: false });
+  if (s.pend?.kind === 'bonus') s.pend = null;
+  const p = s.players[0]; p.hand = []; p.deck = []; p.discard = []; p.play = [];
+  return { s, p, q: s.players[1], M: defs(s).map };
+}
+{ // 墓守の王: 同じ区画でだけ戦える。剣2で金貨4と呪い1、剣3で呪い半分。倒すと動き、移った区画の人は呪い1
+  const { s, p, M } = tb(); s.ts.sw = 9;
+  p.room = M.rooms.find(r => r.zone !== s.wander && r.zone > 0).id; ok(!canBuy(s, 0, 'boshu').ok, 'tomb king only in its zone');
+  p.room = M.rooms.find(r => r.zone === s.wander).id; ok(canBuy(s, 0, 'boshu').ok, 'tomb king in its zone');
+  const g = p.gold, c = p.curses; let moved = 0; for (let k = 0; k < 20 && !moved; k++) { const w = s.wander; p.room = M.rooms.find(r => r.zone === w).id; s.ts.sw = 9; const g0 = p.gold; dispatch(s, 0, { t: 'buy', res: 'boshu' }); ok(p.gold === g0 + 4, 'king gold 4'); if (s.wander !== w) moved = 1; }
+  ok(p.curses > c && moved, 'king curse & moves');
+  p.curses = 5; p.room = M.rooms.find(r => r.zone === s.wander).id; s.ts.sw = 9; dispatch(s, 0, { t: 'buy', res: 'boshu2' }); ok(p.curses <= 2 + 1, 'king halves curses (rounded up): ' + p.curses);
+}
+{ // 移った区画にいる人だけ呪い。動かなければ呪いなし
+  const { s, p, q, M } = tb(); let seen = 0;
+  for (let k = 0; k < 40; k++) {
+    const w = s.wander; const other = (w + 1) % 4;
+    p.room = M.rooms.find(r => r.zone === other).id; q.room = M.rooms.find(r => r.zone === w).id;
+    const pc = p.curses, qc = q.curses; play(s, 'ouke');
+    if (s.wander === other) { seen++; ok(p.curses === pc + 1 && q.curses === qc, 'curse in new zone only'); }
+    else if (s.wander === w) ok(p.curses === pc && q.curses === qc, 'no curse when it stays');
+  }
+  ok(seen > 0, 'wander reached zone in 40 tries');
+}
+{ // 呪いの通路・仮面・得点・護符・伏せない
+  const { s, p, M } = tb(); const i = M.tunnels.findIndex(t => t.curse && !t.oneway); const t = M.tunnels[i];
+  p.room = t.a; s.ts.bt = 9; s.ts.sw = 9; const c0 = p.curses; dispatch(s, 0, { t: 'move', tunnel: i }); ok(p.curses === c0 + 1, 'curse tunnel');
+  const mr = M.rooms.find(r => r.mask); enter(s, mr.id); ok(p.vpTokens.some(x => x.id === 'mask' && x.vp === 10) && s.maskTaken, 'mask taken');
+  const back = ex2(s, mr.id).find(e => e.to && !e.t.lock); walkTo(s, back.to); enter(s, mr.id); ok(p.vpTokens.filter(x => x.id === 'mask').length === 1, 'mask only once');
+  const sc = score(s, 0); p.curses += 3; ok(score(s, 0).total === sc.total - 6, 'curse -2 each');
+  ok(maskFor(s, 1).players[0].vpTokens.some(x => x.id === 'mask') && maskFor(s, 1).players[0].curses === p.curses, 'mask & curses public');
+  p.dmg = 2; p.gold = 9; p.room = M.rooms.find(r => r.market).id; dispatch(s, 0, { t: 'market', item: 'gofu' }); ok(p.dmg === 1 && p.items.gofu === 1, 'amulet heals'); const b = score(s, 0).crowns; ok(b >= 6, 'amulet 6vp');
+}
+// ---- 黄金と絹の探検 ----
+function gs(mp) {
+  const s = newGame({ players: [{ name: 'A' }, { name: 'B' }, { name: 'C' }], mapId: mp, seed: 51, shuffleOrder: false });
+  if (s.pend?.kind === 'bonus') s.pend = null;
+  const p = s.players[0]; p.hand = []; p.deck = []; p.discard = []; p.play = [];
+  return { s, p, q: s.players[1], M: defs(s).map };
+}
+{ // 鉱脈: 技で掘って金貨、掘ったら歩けない、早い者勝ち、順位ボーナス
+  const { s, p, q, M } = gs('mine'); const vr = M.rooms.find(r => r.vein);
+  p.room = vr.id; s.ts.sk = vr.vein.cost - 1; ok(!!dispatch(s, 0, { t: 'mine' }).err, 'mine needs skill');
+  s.ts.sk = vr.vein.cost; const g = p.gold; ok(!dispatch(s, 0, { t: 'mine' }).err && p.gold === g + vr.vein.gold && s.ts.sk === 0, 'mine gives gold');
+  s.ts.bt = 5; const e = ex2(s, vr.id).find(x => x.to && !x.t.lock); ok(!!dispatch(s, 0, { t: 'move', tunnel: e.i }).err, 'no walking after mining');
+  s.ts.sk = 9; ok(!!dispatch(s, 0, { t: 'mine' }).err, 'vein only once');
+  ok(score(s, 0).mine === 15 && score(s, 1).mine === 0, 'mining bonus 1st');
+  q.veins = 1; q.veinDeep = 9999; ok(score(s, 1).mine === 15 && score(s, 0).mine === 8, 'tie broken by deepest');
+}
+{ // 昇降機は金貨1
+  const { s, p, M } = gs('mine'); const i = M.tunnels.findIndex(t => t.lift); const t = M.tunnels[i];
+  p.room = t.a; s.ts.bt = 3; p.gold = 0; ok(!!dispatch(s, 0, { t: 'move', tunnel: i }).err, 'lift needs gold');
+  p.gold = 2; ok(!dispatch(s, 0, { t: 'move', tunnel: i }).err && p.gold === 1 && p.room === t.b, 'lift costs 1 gold');
+}
+{ // 巣: 剣1で払う／なければ足+1、払った人に点、以後はふつう
+  const { s, p, q, M } = gs('lair'); const i = M.tunnels.findIndex(t => t.web && !t.oneway && !t.mon && !t.foot); const t = M.tunnels[i];
+  p.room = t.a; s.ts.bt = 1; s.ts.sw = 0; ok(!!dispatch(s, 0, { t: 'move', tunnel: i }).err, 'web needs sword or extra boot');
+  s.ts.sw = 1; ok(!dispatch(s, 0, { t: 'move', tunnel: i }).err && s.ts.sw === 0 && s.ts.bt === 0, 'web paid with sword');
+  ok(p.vpTokens.some(x => x.id === 'web' && x.vp >= 1), 'web token'); ok(maskFor(s, 1).players[0].vpTokens.every(x => x.id !== 'web'), 'web token hidden');
+  s.turn = 1; q.room = t.a; s.ts.bt = 1; s.ts.sw = 0; ok(!dispatch(s, 1, { t: 'move', tunnel: i }).err, 'cleared web is free');
+  const { s: s2, p: p2, M: M2 } = gs('lair'); const t2 = M2.tunnels[i]; p2.room = t2.a; s2.ts.bt = 2; s2.ts.sw = 0; ok(!dispatch(s2, 0, { t: 'move', tunnel: i }).err && s2.ts.bt === 0, 'web paid with boot');
+  const { s: s3, p: p3 } = gs('lair'); p3.room = t.a; s3.ts.bt = 1; s3.ts.sw = 1; play(s3, 'inochizuna'); s3.ts.bt = 1; ok(!dispatch(s3, 0, { t: 'move', tunnel: i }).err && s3.ts.sw === 1, 'ignoreWeb keeps sword');
+}
+{ // 繭: 剣1で切り開くまで取れない。開いた繭はほかの人も取れる
+  const { s, p, q, M } = gs('lair'); const cr = M.rooms.find(r => r.cocoon && r.secret);
+  const n0 = s.rooms[cr.id].secrets.length; enter(s, cr.id); ok(s.pend?.kind === 'choose' && s.rooms[cr.id].secrets.length === n0, 'cocoon asks');
+  dispatch(s, 0, { i: 1 }); ok(!s.cocoonOpen[cr.id] && s.rooms[cr.id].secrets.length === n0, 'cocoon declined');
+  const back = ex2(s, cr.id).find(x => x.to && !x.t.lock); walkTo(s, back.to); enter(s, cr.id); dispatch(s, 0, { i: 0 }); ok(s.cocoonOpen[cr.id] && s.rooms[cr.id].secrets.length === n0 - 1, 'cocoon cut & secret taken');
+  const gr = M.rooms.find(r => r.cocoonGold); const g = p.gold; enter(s, gr.id); dispatch(s, 0, { i: 0 }); ok(p.gold === g + gr.cocoonGold, 'gold cocoon');
+}
+{ // 女王蜘蛛の蓄え: 技8、1回だけ、聖典をもらう
+  const { s, p } = gs('lair'); s.ts.sk = 16; const n = s.reserve.seiten; dispatch(s, 0, { t: 'buy', res: 'takuwae4' }); ok(p.discard.includes('seiten') && s.reserve.seiten === n - 1 && s.reserve.takuwae4 === 0, 'cache gives tome');
+  ok(!!dispatch(s, 0, { t: 'buy', res: 'takuwae4' }).err, 'cache once');
+}
+// ---- 古猿の神殿 ----
+function ap(mp) {
+  const s = newGame({ players: [{ name: 'A' }, { name: 'B' }, { name: 'C' }], mapId: mp, seed: 61, shuffleOrder: false });
+  if (s.pend?.kind === 'bonus') s.pend = null;
+  const p = s.players[0]; p.hand = []; p.deck = []; p.discard = []; p.play = [];
+  return { s, p, q: s.players[1], M: defs(s).map };
+}
+{ // 密林: 通路の部品を歩いて拾う、点は種類ごとに数×数、番兵で選んでもらう（3回まで）
+  const { s, p, M } = ap('jungle'); const i = +Object.keys(s.tparts).find(k => !M.tunnels[k].oneway); const t = M.tunnels[i]; const kind = s.tparts[i];
+  p.room = t.a; s.ts.bt = 9; s.ts.sw = 9; dispatch(s, 0, { t: 'move', tunnel: i }); ok(p.parts[kind] === 1 && s.tparts[i] == null, 'pick part on tunnel');
+  p.parts = { gear: 3, spring: 2, oil: 0 }; ok(score(s, 0).parts === 13, 'parts n*n');
+  s.ts.sw = 9; dispatch(s, 0, { t: 'buy', res: 'banpei' }); ok(s.pend?.kind === 'choose' && s.pend.opts.length === 3, 'guardian asks'); dispatch(s, 0, { i: 0 }); ok(p.parts.gear === 4 && s.guard.length === 2, 'guardian part');
+  s.ts.sw = 9; dispatch(s, 0, { t: 'buy', res: 'banpei' }); dispatch(s, 0, { i: 0 }); s.ts.sw = 9; dispatch(s, 0, { t: 'buy', res: 'banpei' }); dispatch(s, 0, { i: 0 });
+  s.ts.sw = 9; ok(s.guard.length === 0 && !canBuy(s, 0, 'banpei').ok, 'guardian 3 times');
+  const b = p.bag = 4; p.gold = 9; p.room = M.rooms.find(r => r.market).id; dispatch(s, 0, { t: 'market', item: 'tokimodoshi' }); ok(p.bag === b - 3 && p.items.tokimodoshi === 1, 'time winder');
+}
+{ // 神殿: 部品で同じ印の歯車の部屋を回す、閉じた通路は通れない、竜の襲撃で回る、部品は伏せる
+  const { s, p, M } = ap('temple'); const g = M.rooms.find(r => r.gear); const G = g.gear;
+  const closedI = G.ts.find(i => !E2.tunnelOpen(s, i)); ok(closedI != null, 'some gear tunnel closed');
+  const other = M.tunnels[closedI].a === g.id ? M.tunnels[closedI].b : M.tunnels[closedI].a;
+  p.room = other; ok(!ex2(s, other).some(e => e.i === closedI), 'closed tunnel not an exit');
+  p.parts = { gear: 0, spring: 0, oil: 0 }; ok(!!dispatch(s, 0, { t: 'rotate' }).err, 'rotate needs part');
+  p.parts[G.sym] = 1; dispatch(s, 0, { t: 'rotate' }); ok(s.pend?.kind === 'choose', 'rotate asks');
+  const k = s.pend.opts.findIndex(o => { const sg = o.find(x => x.setGear)?.setGear; return sg && sg.room === g.id && E2.gearOpenTo(s, g.id, sg.r).includes(other); });
+  dispatch(s, 0, { i: k }); ok(E2.tunnelOpen(s, closedI) && p.parts[G.sym] === 0, 'rotated open & part used');
+  ok(maskFor(s, 1).players[0].parts.hidden != null && maskFor(s, 0).players[0].parts.gear != null, 'parts hidden from others');
+  const before = JSON.stringify(s.gears); let changed = 0; for (let t = 0; t < 12; t++) { dragonAttack(s, 0); if (JSON.stringify(s.gears) !== before) changed = 1; } ok(changed, 'dragon rotates temple');
+  ok(score(s, 0).parts === 0, 'temple parts no points');
+}
+// ---- 旅の仲間たち ----
+{ // 分かれ道: 札が現れると、全員が手番の人から順に選ぶ
+  const s = newGame({ players: [{ name: 'A' }, { name: 'B' }, { name: 'C' }], packs: ['party'], seed: 71, shuffleOrder: false });
+  if (s.pend?.kind === 'bonus') s.pend = null;
+  s.players.forEach(p => { p.hand = []; p.gold = 0; p.dmg = 2; });
+  s.players[2].status = 'escaped';
+  s.row[0] = null; s.deck.push('dohyo');
+  dispatch(s, 0, { t: 'end' });
+  ok(s.turn === 1 && s.pend?.kind === 'choose' && s.pend.pid === 1, 'vote starts with next turn player');
+  dispatch(s, 1, { i: 0 }); ok(s.players[1].gold === 2 && s.pend?.pid === 0, 'vote passes to next');
+  dispatch(s, 0, { i: 1 }); ok(s.players[0].dmg === 1 && !s.pend, 'vote done (escaped skipped)');
+}
+{ // かけつけ: ほかの人の手番の竜の襲撃で、手札から自動で出る（袋に玉がなければ出ない）
+  const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], packs: ['party'], seed: 72, shuffleOrder: false });
+  if (s.pend?.kind === 'bonus') s.pend = null;
+  const q = s.players[1]; q.hand = ['migawari', 'kenkyaku']; q.bag = 0; q.clank = 3; q.dmg = 2;
+  s.dragon = 0; dragonAttack(s, 0);
+  ok(!q.hand.includes('migawari') && q.discard.includes('migawari') && q.bag <= 1, 'react on attack');
+  ok(!q.hand.includes('kenkyaku'), 'heal react fires');
+  const q2 = s.players[1]; q2.hand = ['migawari']; q2.bag = 0; q2.clank = 0; dragonAttack(s, 0); ok(q2.hand.includes('migawari'), 'no react when bag empty');
+  const p0 = s.players[0]; p0.hand = ['migawari']; p0.bag = 3; dragonAttack(s, 0); ok(p0.hand.includes('migawari'), 'no react on own turn');
 }
 console.log(`${n - fails}/${n} OK`);
 process.exit(fails ? 1 : 0);

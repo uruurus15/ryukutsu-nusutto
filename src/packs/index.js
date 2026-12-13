@@ -3,7 +3,13 @@ import base from './base.js';
 import catacomb from './catacomb.js';
 import blade from './blade.js';
 import veteran from './veteran.js';
+import tide from './tide.js';
+import tomb from './tomb.js';
+import goldsilk from './goldsilk.js';
+import ape from './ape.js';
+import party from './party.js';
 import { generateMap, generateCatacomb, generateBlade } from '../mapgen.js';
+import { generateTide, generateTomb, generateMine, generateLair, generateJungle, generateTemple } from '../mapgen_ex.js';
 // 設定（パックの一覧に 'opt:…' として混ぜて運ぶ。compose が読む）
 //   opt:basepool   拡張の地図でも基本の山札を混ぜる
 //   opt:oldreserve 常設を従来のセット（抜け道の地図＋盗賊の手ほどき）にする
@@ -13,10 +19,23 @@ export const OPTIONS = [
 ];
 export const isOpt = id => String(id).startsWith('opt:');
 
-export const PACKS = [base, catacomb, blade, veteran];
-// 種から作る地図（'名前:種'）と、その地図を選ぶと必ず入る拡張
-export const MAP_GEN = { random: generateMap, catacomb: generateCatacomb, blade: generateBlade };
-export const MAP_PACK = { catacomb: 'catacomb', blade: 'blade' };
+export const PACKS = [base, catacomb, blade, tide, tomb, goldsilk, ape, party, veteran];
+// 種から作る地図（'名前:種'）。pack はその地図を選ぶと必ず入る拡張
+export const GEN_MAPS = [
+  { id: 'random', name: '基本マップ（ランダム・毎回変わる）', gen: generateMap },
+  { id: 'catacomb', name: '地下墓地（ランダム・拡張「亡者の地下墓地」）', gen: generateCatacomb, pack: 'catacomb' },
+  { id: 'blade', name: '牙の坑道（ランダム・拡張「剣と牙の坑道」）', gen: generateBlade, pack: 'blade' },
+  { id: 'tide', name: '潮騒の洞窟（ランダム・拡張「潮騒の洞窟」）', gen: generateTide, pack: 'tide' },
+  { id: 'tomb', name: '呪われた王墓（ランダム・拡張「呪われた王墓」）', gen: generateTomb, pack: 'tomb' },
+  { id: 'mine', name: 'ドワーフの鉱山（ランダム・拡張「黄金と絹の探検」）', gen: generateMine, pack: 'goldsilk' },
+  { id: 'lair', name: '蜘蛛の巣（ランダム・拡張「黄金と絹の探検」）', gen: generateLair, pack: 'goldsilk' },
+  { id: 'jungle', name: '古猿の密林（ランダム・拡張「古猿の神殿」）', gen: generateJungle, pack: 'ape' },
+  { id: 'temple', name: '古猿の神殿（ランダム・拡張「古猿の神殿」）', gen: generateTemple, pack: 'ape' },
+];
+export const MAP_GEN = Object.fromEntries(GEN_MAPS.map(m => [m.id, m.gen]));
+export const MAP_PACK = Object.fromEntries(GEN_MAPS.filter(m => m.pack).map(m => [m.id, m.pack]));
+// mapOnly は地図の種類1つか、その配列
+export const mapOk = (only, kind) => !only || (Array.isArray(only) ? only.includes(kind) : only === kind);
 export function mapKind(mapId) { return String(mapId).split(':')[0]; }
 export function mapPack(mapId) { return MAP_PACK[mapKind(mapId)] || null; }
 export const PACK_BY_ID = Object.fromEntries(PACKS.map(p => [p.id, p]));
@@ -27,6 +46,7 @@ export function registerPack(p) { PACKS.push(p); PACK_BY_ID[p.id] = p; }
 export function compose(packIds, mapId) {
   const opts = new Set(packIds.filter(isOpt));
   const ids = ['base', ...packIds.filter(x => x !== 'base' && !isOpt(x))];
+  const kind = mapKind(mapId);
   const out = { cards: {}, rules: {}, reserve: [], market: [], secrets: { small: [], big: [], prisoner: [] }, starter: null, maps: {}, deck: [] };
   for (const id of ids) {
     const p = PACK_BY_ID[id];
@@ -35,18 +55,20 @@ export function compose(packIds, mapId) {
     for (const [cid, c] of Object.entries(p.cards || {})) out.cards[cid] = { id: cid, pack: id, ...c };
     if (p.starter) out.starter = p.starter;
     if (p.reserve) out.reserve = opts.has('opt:oldreserve') && p.reserveClassic ? p.reserveClassic : p.reserve;
-    if (p.reserveAdd) out.reserve = [...out.reserve, ...p.reserveAdd];
+    if (p.reserveAdd) out.reserve = [...out.reserve, ...p.reserveAdd.filter(r => mapOk(r.mapOnly, kind))];
     // 初期デッキの入れ替え [[元, 新, 枚数]]
     for (const [from, to, n] of p.starterSwap || []) out.starter = out.starter.map(([c, k]) => c === from ? [c, k - n] : [c, k]).filter(([, k]) => k > 0).concat([[to, n]]);
     if (p.market) out.market = p.market;
+    if (p.marketAdd) out.market = [...out.market, ...p.marketAdd.filter(m => mapOk(m.mapOnly, kind))];
     for (const k of ['small', 'big', 'prisoner']) if (p.secrets?.[k]) out.secrets[k] = mergeById(out.secrets[k], p.secrets[k]);
     for (const m of p.maps || []) out.maps[m.id] = { pack: id, ...m };
     for (const cid of p.removeCards || []) delete out.cards[cid];
   }
   // 'random:種' はその種から地図を作る（同じ種なら誰の手元でも同じ地図）
-  const kind = mapKind(mapId), gen = String(mapId).includes(':') && MAP_GEN[kind];
+  const gen = String(mapId).includes(':') && MAP_GEN[kind];
   const map = gen ? gen(+String(mapId).split(':')[1]) : out.maps[mapId] || Object.values(out.maps)[0];
-  const owner = gen ? MAP_PACK[kind] : null; // この地図を持つ拡張（山札を入れ替える）
+  // この地図を持つ拡張。山札を入れ替える拡張（addDeck でないもの）なら基本の山札を抜く
+  const owner = gen && MAP_PACK[kind] && !PACK_BY_ID[MAP_PACK[kind]]?.addDeck ? MAP_PACK[kind] : null;
   Object.assign(out.rules, map.rules || {});
   out.map = map;
   // 山札: 拡張の地図では基本の山札を使わず拡張の100枚に入れ替える（設定「基本の山札も混ぜる」なら残す）。
@@ -54,7 +76,7 @@ export function compose(packIds, mapId) {
   for (const c of Object.values(out.cards)) {
     if (c.starter || c.reserve || c.tome) continue;
     if (owner && c.pack === 'base' && !opts.has('opt:basepool')) continue;
-    const only = c.cata ? 'catacomb' : c.mapOnly; if (only && only !== kind) continue;
+    const only = c.cata ? 'catacomb' : c.mapOnly; if (!mapOk(only, kind)) continue;
     for (let i = 0; i < (c.count || 1); i++) out.deck.push(c.id);
   }
   return out;
@@ -66,7 +88,7 @@ function mergeById(a, b) {
 }
 export function allMaps(packIds = []) {
   const ids = ['base', ...packIds.filter(x => x !== 'base' && !isOpt(x))];
-  const r = [{ id: 'random', name: '基本マップ（ランダム・毎回変わる）', pack: 'base' }, { id: 'catacomb', name: '地下墓地（ランダム・拡張「亡者の地下墓地」）', pack: 'catacomb' }, { id: 'blade', name: '牙の坑道（ランダム・拡張「剣と牙の坑道」）', pack: 'blade' }];
+  const r = GEN_MAPS.map(m => ({ id: m.id, name: m.name, pack: m.pack || 'base' }));
   for (const id of ids) for (const m of PACK_BY_ID[id]?.maps || []) r.push({ id: m.id, name: m.name, pack: id });
   return r;
 }

@@ -1,5 +1,6 @@
 // 盤面（SVG）とカードの描画
-import { defs, card, exits, canMove, moveCost, secretDef } from './engine.js';
+import { defs, card, exits, canMove, moveCost, secretDef, ZONE_NAME, tunnelOpen, PART_KINDS, PART_NAME } from './engine.js';
+export const PART_ICON = { gear: '⚙', spring: '🌀', oil: '🏺' };
 import { cardText, opsText, TYPE_NAME, TAG_NAME, IC } from './text.js';
 
 export const COLORS = ['#e8484f', '#3d8bff', '#2fbf71', '#f2b01e'];
@@ -58,6 +59,12 @@ function featHTML(r) {
   if (r.haunted) { const [e, n, d] = FEAT.haunted; h += `<g class="feat f-haunted" transform="translate(42,-40)"><title>${n}: ${d}</title><circle r="27"/><text y="11">${e}</text></g>`; }
   if (r.portal) h += `<g class="feat f-portal" transform="translate(42,36)"><title>転移門: つながった部屋へ足1で行ける</title><circle r="25"/><text y="10">🌀</text></g>`;
   if (r.shrine) h += '<g class="smarks" transform="translate(-42,-2)"></g>';
+  if (r.gear) h += `<g class="feat f-gearroom g-${r.gear.sym}" transform="translate(-42,-40)"><title>歯車の部屋（${PART_NAME[r.gear.sym]}の印）: 向きで通れる通路が変わる。「${PART_NAME[r.gear.sym]}」の部品を1つ使うと、この部屋にいるか隣にいるとき好きな向きに回せる。竜の襲撃でも回る</title><circle r="28"/><text y="10">${PART_ICON[r.gear.sym]}</text></g>`;
+  if (r.vein) h += `<g class="feat f-vein" transform="translate(-42,-40)"><title>鉱脈: 技${r.vein.cost}を払って掘ると金貨${r.vein.gold}（早い者勝ち。掘った手番はもう歩けない）</title><circle r="28"/><text y="-2">⛏</text><text class="vc" y="20">${r.vein.cost}→${r.vein.gold}</text></g>`;
+  if (r.cocoon) h += `<g class="feat f-cocoon" transform="translate(42,-38)"><title>絹の繭: 剣1で切り開くまで中身（${r.cocoonGold ? '金貨' + r.cocoonGold : r.secret === 'big' ? '大きな秘密' : '小さな秘密'}）が取れない。開いた繭はだれでも取れる</title><circle r="24"/><text y="9">🕸</text></g>`;
+  if (r.mask) h += `<g class="feat f-mask" transform="translate(-42,-40)"><title>黄金の王の仮面: 最初に入った人が10点</title><circle r="28"/><text y="10">👑</text></g>`;
+  if (r.coin) h += `<g class="feat f-coin" transform="translate(-42,-40)"><title>金貨の部屋: 初めて入ったとき金貨${r.coin}枚（1人1回）</title><circle r="27"/><text y="10">${r.coin}</text></g>`;
+  if (r.flooded) h += `<g class="feat f-water" transform="translate(40,-38)"><title>水没した部屋: ここで手番を始めたら、その手番のうちに乾いた部屋へ出ないと1ダメージ（潜水具があれば平気）</title><circle r="22"/><text y="8">🌊</text></g>`;
   return h;
 }
 const SECRET_IMG = id => img('t_' + id);
@@ -72,7 +79,12 @@ const TUN_ICON = {
 };
 export const TUN_SVG = TUN_ICON;
 TUN_ICON.blade = '<rect class="bg" x="-21" y="-21" width="42" height="42" rx="21"/><g stroke="#fff" stroke-width="3.5" stroke-linecap="round"><path d="M-11,11 L10,-10"/><path d="M11,11 L-10,-10"/><path d="M-13,5 L-5,13"/><path d="M13,5 L5,13"/></g>';
-const TUN_TIP = { foot: '足+: この通路は足が余分に1つ要る', mon: '牙（怪物）: 1つにつき剣1で払う。足りないと1ダメージ', lock: '錠: 合鍵を持っていないと通れない', blade: '剣の門: この手番の剣が3ないと通れない（剣は減らない）' };
+TUN_ICON.water = '<circle class="bg" r="22"/><path fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" d="M-14,-5 q3.5,-5 7,0 t7,0 t7,0 t7,0 M-14,6 q3.5,-5 7,0 t7,0 t7,0 t7,0"/>';
+TUN_ICON.curse = '<circle class="bg" r="22"/><g fill="#fff"><path d="M-11,-4 A11,11 0 1 1 11,-4 L8,6 L-8,6 Z"/><rect x="-7" y="6" width="14" height="7" rx="2"/></g><g fill="#5a2a6a"><circle cx="-5" cy="-3" r="3.4"/><circle cx="5" cy="-3" r="3.4"/></g>';
+TUN_ICON.web = '<circle class="bg" r="22"/><g fill="none" stroke="#fff" stroke-width="2.2"><path d="M0,-17 V17 M-17,0 H17 M-12,-12 L12,12 M12,-12 L-12,12"/><path d="M0,-6 L6,0 L0,6 L-6,0 Z M0,-12 L12,0 L0,12 L-12,0 Z"/></g>';
+TUN_ICON.lift = '<rect class="bg" x="-20" y="-20" width="40" height="40" rx="6"/><g fill="#fff"><path d="M-7,-4 L0,-13 L7,-4 Z"/><path d="M-7,4 L0,13 L7,4 Z"/></g>';
+TUN_ICON.noise = '<circle class="bg" r="22"/><g fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"><path d="M-12,-5 L-6,-5 L1,-12 L1,12 L-6,5 L-12,5 Z" fill="#fff" stroke-width="1.5"/><path d="M6,-7 Q11,0 6,7"/><path d="M11,-12 Q19,0 11,12"/></g>';
+const TUN_TIP = { web: '蜘蛛の巣: 通るとき剣1（なければ足+1）で払う。払った人は隠れた点（1〜4）をもらい、以後はだれでもふつうに通れる', lift: '昇降機: 通るとき金貨1を払う', curse: '呪いの通路: 歩いて通ると呪い1（1つにつき−2点）。瞬間移動なら呪われない', water: '水路: 足が余分に1つ要る（潜水具か「泳ぐ」効果があれば要らない）', noise: '物音の通路: 通ると物音+（数）。瞬間移動なら鳴らない', foot: '足+: この通路は足が余分に1つ要る', mon: '牙（怪物）: 1つにつき剣1で払う。足りないと1ダメージ', lock: '錠: 合鍵を持っていないと通れない', blade: '剣の門: この手番の剣が3ないと通れない（剣は減らない）' };
 export class Board {
   constructor(el, onRoom) {
     this.el = el; this.onRoom = onRoom; this.built = null;
@@ -86,13 +98,19 @@ export class Board {
     // 深層の境目
     t += `<rect x="0" y="${M.depthY}" width="${M.w}" height="${M.h - M.depthY}" fill="url(#deepg)"/>`;
     t += `<line x1="0" y1="${M.depthY}" x2="${M.w}" y2="${M.depthY}" class="depthline"/>`;
+    if (M.zones) {
+      for (const x of M.zoneX) t += `<line x1="${x}" y1="${M.depthY}" x2="${x}" y2="${M.h}" class="zoneline"/>`;
+      M.zones.forEach((z, i) => { t += `<g class="zonetag" data-zone="${i}" transform="translate(${z.x},${z.y})"><title>区画「${ZONE_NAME[i]}」: 墓守の王がここに移ると、この区画の部屋にいる全員が呪い1</title><rect x="-110" y="-26" width="220" height="44" rx="12"/><text class="zn" y="6">${ZONE_NAME[i]}</text><text class="zk" x="82" y="9">💀</text></g>`; });
+    }
     // 通路
     const tunnels = M.tunnels.map((tn, i) => ({ ...tn, i, A: R.get(tn.a), B: R.get(tn.b) }));
     tunnels.push({ a: M.start, b: 0, i: -1, A: R.get(M.start), B: { x: ex.x, y: ex.y } });
-    const tpath = tn => { if (!tn.portal) return `M${tn.A.x},${tn.A.y} L${tn.B.x},${tn.B.y}`; const mx = (tn.A.x + tn.B.x) / 2, my = (tn.A.y + tn.B.y) / 2, dx = tn.B.x - tn.A.x, dy = tn.B.y - tn.A.y; return `M${tn.A.x},${tn.A.y} Q${mx - dy * 0.25},${my + dx * 0.25} ${tn.B.x},${tn.B.y}`; };
-    for (const tn of tunnels) t += `<path d="${tpath(tn)}" class="tun-under ${tn.portal ? 'portal' : ''}" data-ta="${tn.a}" data-tb="${tn.b}"/>`;
-    for (const tn of tunnels) t += `<path d="${tpath(tn)}" class="tun ${tn.lock ? 'lock' : ''} ${tn.portal ? 'portal' : ''}" data-tun="${tn.i}" data-ta="${tn.a}" data-tb="${tn.b}">${tn.portal ? '<title>転移門: 離れた部屋どうしを足1で行き来できる</title>' : ''}</path>`;
+    const tpath = tn => { if (!tn.portal && !tn.lift) return `M${tn.A.x},${tn.A.y} L${tn.B.x},${tn.B.y}`; const mx = (tn.A.x + tn.B.x) / 2, my = (tn.A.y + tn.B.y) / 2, dx = tn.B.x - tn.A.x, dy = tn.B.y - tn.A.y; return `M${tn.A.x},${tn.A.y} Q${mx - dy * 0.25},${my + dx * 0.25} ${tn.B.x},${tn.B.y}`; };
+    for (const tn of tunnels) t += `<path d="${tpath(tn)}" class="tun-under ${tn.portal ? 'portal' : ''}" data-tun="${tn.i}" data-ta="${tn.a}" data-tb="${tn.b}"/>`;
+    for (const tn of tunnels) t += `<path d="${tpath(tn)}" class="tun ${tn.lift ? 'lift' : ''} ${tn.water ? 'water' : ''} ${tn.lock ? 'lock' : ''} ${tn.portal ? 'portal' : ''}" data-tun="${tn.i}" data-ta="${tn.a}" data-tb="${tn.b}">${tn.portal ? '<title>転移門: 離れた部屋どうしを足1で行き来できる</title>' : ''}</path>`;
     let marks = '';
+    // 通路に置かれたからくり部品（古猿の密林）
+    for (const tn of tunnels) if (tn.part) { const x = tn.A.x + (tn.B.x - tn.A.x) * 0.3, y = tn.A.y + (tn.B.y - tn.A.y) * 0.3; t += `<g class="tpart" data-tp="${tn.i}" transform="translate(${x},${y})"><circle r="19"/><text y="7"></text></g>`; }
     for (const tn of tunnels) {
       const mx = (tn.A.x + tn.B.x) / 2, my = (tn.A.y + tn.B.y) / 2;
       const ang = Math.atan2(tn.B.y - tn.A.y, tn.B.x - tn.A.x);
@@ -102,6 +120,11 @@ export class Board {
       if (tn.mon) icons.push(['mon', tn.mon]);
       if (tn.lock) icons.push(['lock', 1]);
       if (tn.blade) icons.push(['blade', tn.blade]);
+      if (tn.water) icons.push(['water', 1]);
+      if (tn.noise) icons.push(['noise', tn.noise]);
+      if (tn.curse) icons.push(['curse', tn.curse]);
+      if (tn.web) icons.push(['web', 1]);
+      if (tn.lift) icons.push(['lift', 1]);
       const nx = Math.cos(ang), ny = Math.sin(ang);
       icons.forEach(([k, n], j) => {
         const off = (j - (icons.length - 1) / 2) * 62;
@@ -117,7 +140,7 @@ export class Board {
     t += `<g class="exit" transform="translate(${ex.x},${ex.y})" data-room="0"><rect x="-80" y="-26" width="160" height="44" rx="22"/><text y="5">☀ 地上へ脱出</text></g>`;
     // 部屋
     for (const r of M.rooms) {
-      const cls = ['room', r.deep ? 'deep' : '', r.crystal ? 'crystal' : '', r.market ? 'market' : '', r.entrance ? 'entrance' : ''].join(' ');
+      const cls = ['room', r.deep ? 'deep' : '', r.flooded ? 'flooded' : '', r.crystal ? 'crystal' : '', r.market ? 'market' : '', r.entrance ? 'entrance' : ''].join(' ');
       t += `<g class="${cls}" data-room="${r.id}" transform="translate(${r.x},${r.y})">
         <circle class="halo" r="50"/>
         ${r.crystal ? '<polygon class="crys" points="0,-46 40,-20 40,22 0,46 -40,22 -40,-20"/>' : ''}
@@ -180,6 +203,19 @@ export class Board {
         el.classList.toggle('fog', !a && !b); el.classList.toggle('stub', a !== b);
       });
     }
+    // 墓守の王の区画（名札を光らせ、その区画の部屋に印）
+    if (M.zones) {
+      this.svg.querySelectorAll('.zonetag').forEach(el => el.classList.toggle('here', +el.dataset.zone === s.wander));
+      for (const r of M.rooms) this.svg.querySelector(`.room[data-room="${r.id}"]`)?.classList.toggle('wander', r.zone === s.wander);
+      for (const r of M.rooms) if (r.mask) this.svg.querySelector(`.room[data-room="${r.id}"] .f-mask`)?.classList.toggle('opened', !!s.maskTaken);
+    }
+    // 歯車の部屋で閉じている通路・通路の部品
+    if (s.gears) M.tunnels.forEach((t, i) => { const c = !tunnelOpen(s, i); this.svg.querySelectorAll(`[data-tun="${i}"]`).forEach(el => el.classList.toggle('closed', c)); });
+    if (s.tparts) this.svg.querySelectorAll('.tpart').forEach(el => { const k = s.tparts[el.dataset.tp]; el.classList.toggle('gone', !k); el.querySelector('text').textContent = k ? PART_ICON[k] : ''; el.querySelector('circle').setAttribute('class', k ? 'p-' + k : ''); });
+    // 掘られた鉱脈・払われた巣・開いた繭
+    if (s.veins) for (const r of M.rooms) if (r.vein) { const el = this.svg.querySelector(`.room[data-room="${r.id}"] .f-vein`); if (el) { el.classList.toggle('opened', s.veins[r.id] != null); const c = s.veins[r.id] != null ? COLORS[s.veins[r.id]] : ''; el.querySelector('circle').style.stroke = c; } }
+    if (s.webs) M.tunnels.forEach((t, i) => { if (t.web) this.svg.querySelectorAll(`.ti.web[data-ti="${i}"]`).forEach(el => el.classList.toggle('opened', s.webs[t.a + '-' + t.b] != null)); });
+    if (s.cocoonOpen) for (const r of M.rooms) if (r.cocoon) this.svg.querySelector(`.room[data-room="${r.id}"] .f-cocoon`)?.classList.toggle('opened', !!s.cocoonOpen[r.id]);
     // 解錠針で開いた錠
     for (const k of Object.keys(s.openLocks || {})) this.svg.querySelectorAll(`.ti.lock[data-ti="${k}"]`).forEach(el => el.classList.add('opened'));
     // コマ
@@ -230,7 +266,7 @@ export function reachable(s, me) {
   for (const e of exits(s, p.room)) {
     if (!canMove(s, me, e).ok) continue;
     const cur = byRoom.get(e.to);
-    const cost = moveCost(e.t) + (e.t.mon || 0) * 0.5;
+    const cost = moveCost(e.t, s, me) + (e.t.mon || 0) * 0.5 + (e.t.noise || 0) * 0.3;
     if (!cur || cost < cur.cost) byRoom.set(e.to, { tunnel: e.i, cost });
     set.add(e.to);
   }
@@ -243,6 +279,8 @@ export function secretDesc(d) {
   if (d.use) out.push(d.keep ? `取っておき、好きな手番に使う: ${opsText(d.use)}` : `見つけたらすぐ: ${opsText(d.use)}`);
   if (d.vp) out.push(`持っていると${d.vp}点`);
   if (d.rage) out.push(`見つけると竜の怒り+${d.rage}`);
+  if (d.wander) out.push('見つけると墓守の王が動く');
+  if (d.onBuy) out.push(`買ったとき: ${opsText(d.onBuy)}`);
   return out.join('。');
 }
 // 持ち物のチップ一覧（秘宝・市場の品・得点になる秘密・取っておいた秘密）。同じものは ×n にまとめる
@@ -260,9 +298,13 @@ export function invHTML(s, q, hide = false) {
     if (n) chip('t_' + m.id, esc(m.name) + (n > 1 ? ` ×${n}` : ''), `${m.name}: ${m.desc}`);
   }
   for (const v of q.crowns) chip('t_crown', `冠 <b>${v}</b>点`, `竜王の冠 ${v}点`);
+  if (q.parts) { const hn = q.parts.hidden ?? (hide && s.gears && !s.over ? PART_KINDS.reduce((a, k) => a + (q.parts[k] || 0), 0) : null); if (hn != null) { if (hn) chips.push(`<span class="inv part" title="からくり部品（中身は本人にだけ見える）">⚙ 部品 ×${hn}</span>`); } else for (const k of PART_KINDS) if (q.parts[k]) chips.push(`<span class="inv part" title="からくり部品「${PART_NAME[k]}」${D.map.jungle ? `（種類ごとに 数×数 点）` : '（同じ印の歯車の部屋を回すのに使う）'}">${PART_ICON[k]} ${PART_NAME[k]} <b>${q.parts[k]}</b></span>`); }
+  if (q.veins) chips.push(`<span class="inv vein" title="掘った鉱脈の数（多い順に15／8／4点）">⛏ 鉱脈 <b>${q.veins}</b></span>`);
+  if (q.curses) chips.push(`<span class="inv curse" title="呪い: 1つにつき−${D.rules.curseVp || 2}点">💀 呪い <b>${q.curses}</b></span>`);
   const group = ids => ids.reduce((m, id) => m.set(id, (m.get(id) || 0) + 1), new Map());
   if (hide) { // ほかの人の秘密は数だけ（中身も得点も伏せる）。蛙はみんなの前で取るので見せる
-    const pub = t => t.id === 'idol' || t.id === 'medal';
+    const pub = t => t.id === 'idol' || t.id === 'medal' || t.id === 'mask';
+    if (q.vpTokens.some(t => t.id === 'mask')) chip('t_mask', '黄金の王の仮面', '黄金の王の仮面（10点）');
     const nh = q.vpTokens.filter(t => !pub(t)).length + q.secrets.length, ni = q.vpTokens.filter(t => t.id === 'idol').length;
     if (ni) chip('t_idol', `黄金の蛙${ni > 1 ? ' ×' + ni : ''}`, '黄金の蛙');
     const nm = q.vpTokens.filter(t => t.id === 'medal').length;

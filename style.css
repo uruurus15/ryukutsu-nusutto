@@ -344,3 +344,53 @@ footer.me { --meh: clamp(210px, 27vh, 300px); display: flex; gap: 10px; padding:
 .pickc.sel { outline: 3px solid #ffd34a; border-radius: 10px; transform: translateY(-6px); }
 #hand .fromdeck { position: relative; opacity: .92; }
 #hand .fromdeck .fdl { position: absolute; left: 0; right: 0; bottom: -2px; text-align: center; font-size: 11px; background: #3b2a66; color: #e8dcff; border-radius: 6px; }
+/* 潮騒の洞窟 */
+.room.flooded .rbg { fill: #12405e; stroke: #5ec8ff; }
+.tun.water { stroke: #3a8cc8; }
+.ti.water .bg { fill: #1a5d8a; stroke: #8fdcff; stroke-width: 2; }
+.ti.noise .bg { fill: #8a3a5a; stroke: #ff9ac8; stroke-width: 2; }
+.feat.f-coin circle { fill: #6a5210; stroke: #ffd84a; }
+.feat.f-coin text { fill: #ffe27a; font-size: 30px; font-weight: bold; }
+.feat.f-water circle { fill: #0e3a58; stroke: #5ec8ff; }
+.feat.f-water text { font-size: 24px; }
+/* 呪われた王墓 */
+.zoneline { stroke: #b07ad8; stroke-width: 4; stroke-dasharray: 14 12; opacity: .55; }
+.zonetag rect { fill: #2a1a36cc; stroke: #8a6aa8; stroke-width: 2; }
+.zonetag .zn { fill: #d8c4ee; font-size: 24px; text-anchor: middle; }
+.zonetag .zk { font-size: 26px; opacity: 0; }
+.zonetag.here rect { fill: #5a1a5acc; stroke: #ff7ae0; stroke-width: 4; }
+.zonetag.here .zk { opacity: 1; }
+.room.wander:not(.reach):not(.teleto) .halo { fill: #b03ab0; opacity: .28; }
+.ti.curse .bg { fill: #5a2a6a; stroke: #e0a0ff; stroke-width: 2; }
+.feat.f-mask circle { fill: #6a5210; stroke: #ffd84a; }
+.feat.f-mask text { font-size: 30px; }
+.feat.f-mask.opened { opacity: .3; }
+.inv.curse { background: #5a2a6a99; }
+/* 黄金と絹の探検 */
+.feat.f-vein circle { fill: #4a3a1a; stroke: #e0b050; stroke-width: 3; }
+.feat.f-vein text { font-size: 22px; }
+.feat.f-vein .vc { fill: #ffe08a; font-size: 15px; font-weight: bold; }
+.feat.f-vein.opened { opacity: .45; }
+.feat.f-cocoon circle { fill: #e8e4f0; stroke: #9a8ab0; }
+.feat.f-cocoon text { font-size: 24px; }
+.feat.f-cocoon.opened { opacity: .3; }
+.ti.web .bg { fill: #6a6a7a; stroke: #eee; stroke-width: 2; }
+.ti.web.opened { opacity: .25; }
+.ti.lift .bg { fill: #6a4a1a; stroke: #ffc86a; stroke-width: 2; }
+.tun.lift { stroke: #b08a3a; stroke-dasharray: 6 10; }
+.inv.vein { background: #6a5a2a99; }
+.mitem.mine { border-color: #e0b050; }
+/* 古猿の神殿 */
+.tun.closed, .tun-under.closed { opacity: .18; }
+.tpart circle { fill: #3a3a2a; stroke: #e8d8a0; stroke-width: 2.5; }
+.tpart circle.p-gear { fill: #5a5a6a; } .tpart circle.p-spring { fill: #2a5a5a; } .tpart circle.p-oil { fill: #6a3a1a; }
+.tpart text { font-size: 20px; text-anchor: middle; }
+.tpart.gone { display: none; }
+.feat.f-gearroom circle { fill: #4a4a5a; stroke: #d8d8e8; stroke-width: 3; stroke-dasharray: 6 4; }
+.feat.f-gearroom.g-spring circle { fill: #1a4a4a; } .feat.f-gearroom.g-oil circle { fill: #5a2a10; }
+.feat.f-gearroom text { font-size: 30px; }
+.inv.part { background: #4a4a5a99; }
+.mitem.gearbtn { border-color: #d8d8e8; }
+/* 旅の仲間たち */
+.react { color: #9fd8ff; font-size: .92em; }
+.arrive.vote { color: #ffd88a; }

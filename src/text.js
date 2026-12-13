@@ -4,7 +4,7 @@ export const IC = { sk: ic('sk', '技'), sw: ic('sw', '剣'), bt: ic('bt', '足'
 const COND = {
   companion: 'ほかの仲間が場にいれば', artifact: '秘宝を持っていれば', deep: '深層にいれば', gem: 'ほかの宝石が場にあれば',
   key: '合鍵を持っていれば', crown: '冠を持っていれば', escaped: '脱出していれば',
-  shrines: '灯籠の祠に2つ以上印を置いていれば', ghost: '竜の袋に霊の玉があれば', weapon: 'ほかの武器が場にあれば',
+  shrines: '灯籠の祠に2つ以上印を置いていれば', flooded: '水没した部屋にいれば', cursed: '呪いを1つ以上持っていれば', vein: '鉱脈を1つ以上掘っていれば', parts3: 'からくり部品を3つ以上持っていれば', nocurse: '呪いを持っていなければ', ghost: '竜の袋に霊の玉があれば', weapon: 'ほかの武器が場にあれば',
 };
 // 条件の表示名。'item:bag' / 'secret:egg' のような形にも対応（nm は ID→名前）
 export function condText(c, nm = x => x) {
@@ -48,6 +48,18 @@ export function opsText(ops, nm = x => x) {
     if (o.takeAdjacentSecret) out.push('隣の部屋の秘密を1つ取る');
     if (o.buyCard) out.push(`金貨${o.buyCard.price}を払って「${nm(o.buyCard.id)}」を${o.buyCard.n || 1}枚取ってよい`);
     if (o.ignoreCrystal) out.push('この手番は水晶洞で止まらない');
+    if (o.swim) out.push('泳ぐ（この手番、水路を足1で通れる）');
+    if (o.curse) out.push(`<span class="bad">自分に呪い${o.curse}</span>`);
+    if (o.othersCurse) out.push(`<span class="bad">ダンジョンにいるほかの全員に呪い${o.othersCurse}</span>`);
+    if (o.uncurse) out.push(`呪いを${o.uncurse}つ解く`);
+    if (o.uncurseHalf) out.push('呪いを半分（切り上げ）解く');
+    if (o.gainPart) out.push(`からくり部品を${o.gainPart}つ引く`);
+    if (o.freeRotate) out.push('近くの歯車の部屋を1つ好きな向きに回してよい');
+    if (o.guardPart) out.push('石の番兵の部品を1つ選んでもらう（全部で3つ）');
+    if (o.bagBack) out.push(`竜の袋から自分の玉を${o.bagBack}つ取り除く`);
+    if (o.ignoreWeb) out.push('この手番、蜘蛛の巣をタダで払える');
+    if (o.gainCard) out.push(`常設の「${nm(o.gainCard)}」を1枚もらう`);
+    if (o.wander) out.push('<b>墓守の王が動く</b>（移った区画にいる全員に呪い1）');
     if (o.ignoreTunnelMonsters) out.push('この手番は通路の牙を無視');
     if (o.gemDiscount) out.push(`この手番、宝石の費用−${o.gemDiscount}`);
     if (o.goldBonus) out.push(`この手番、金貨を得るたび${IC.gd}+${o.goldBonus}`);
@@ -81,11 +93,13 @@ export function vpRuleText(r, nm = x => x) {
 
 export function cardText(c, nm = x => x) {
   const parts = [];
-  const lim = [c.deepOnly ? '深層でのみ' : '', c.crystalOnly ? '水晶洞でのみ' : ''].filter(Boolean).join('・');
+  const lim = [c.deepOnly ? '深層でのみ' : '', c.crystalOnly ? '水晶洞でのみ' : '', c.roomOnly === 'flooded' ? '水没した部屋でのみ' : '', c.roomOnly === 'wander' ? '墓守の王と同じ区画にいるときだけ' : ''].filter(Boolean).join('・');
   if (lim) parts.push(`<div class="limit">${lim}${c.type === 'monster' ? '戦える' : '手に入る'}</div>`);
   if (c.bottom) parts.push('<div class="limit">シャッフルすると必ず山札の底へ。山札にある間、手番中にいつでも山札から出せる</div>');
   if (c.danger) parts.push(`<div class="danger">危険${c.danger}: 列にある間、襲撃の玉+${c.danger}</div>`);
   if (c.arrive) parts.push(`<div class="arrive">登場時: ${opsText(c.arrive, nm)}</div>`);
+  if (c.vote) parts.push(`<div class="arrive vote">分かれ道（現れたとき全員が選ぶ）: ${c.vote.map(o => o.length ? opsText(o, nm) : 'なにもしない').join(' ／ ')}</div>`);
+  if (c.react) parts.push(`<div class="react">かけつけ（${c.react.on === 'attack' ? 'ほかの人の手番の竜の襲撃' : 'ほかの人が秘宝を取ったとき'}、手札にあれば自動で出る）: ${opsText(c.react.ops, nm)}</div>`);
   const acq = c.acquire || c.onBuy;
   if (acq) parts.push(`<div class="acq">手に入れたとき: ${opsText(acq, nm)}</div>`);
   if (c.type === 'monster') parts.push(`<div>倒すと: ${opsText(c.reward, nm)}</div>`);

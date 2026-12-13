@@ -35,11 +35,31 @@ export function newGame({ players, packs = [], mapId = 'random', seed = Date.now
     deck: [], hand: [], discard: [], play: [], trashed: [],
     dmg: 0, bag: 0, clank: 0, artifacts: [], items: { key: 0, bag: 0 }, crowns: [], gold: 0,
     secrets: [], vpTokens: [], took: {}, status: 'in', deep: false, order: 0,
-    picks: M.catacomb ? (R.picksStart || 0) : 0, shrines: [],
+    picks: M.catacomb ? (R.picksStart || 0) : 0, shrines: [], curses: 0, parts: { gear: 0, spring: 0, oil: 0 },
   }));
   // 地下墓地の仕掛け
   s.ghosts = 0; s.openLocks = {};
   if (M.catacomb) { s.idols = R.idols || 0; s.tomes = R.tomes || 0; s.prisoners = []; s.revealed = {}; }
+  // 呪われた王墓: 墓守の王がいる区画（0 = 上層、1〜3 = 深層の左・中・右）。最初は深層のどこか
+  if (M.tomb) { s.wander = 1 + Math.floor(rnd(s) * 3); s.maskTaken = false; }
+  // 黄金と絹: 鉱脈（部屋 id → 掘った人）、巣（通路 → 払った人）と巣の点（隠れている）、繭（部屋 → 開いた）
+  if (M.mine) s.veins = {};
+  // 古猿の神殿: 密林は通路の部品（通路番号 → 種類）と番兵の部品。神殿は歯車の部屋の向きと、最初に配る部品3つ
+  if (M.jungle) {
+    const pool = shuffle(s, PART_KINDS.flatMap(k => [k, k, k, k, k]));
+    s.tparts = {}; M.tunnels.forEach((t, i) => { if (t.part && pool.length) s.tparts[i] = pool.pop(); });
+    s.guard = PART_KINDS.slice();
+  }
+  if (M.temple) {
+    s.gears = {}; for (const r of M.rooms) if (r.gear) s.gears[r.id] = Math.floor(rnd(s) * r.gear.ts.length);
+    const pool = shuffle(s, PART_KINDS.flatMap(k => [k, k, k, k, k, k]));
+    s.players.forEach(p => { for (let k = 0; k < 3; k++) p.parts[pool.pop()]++; });
+  }
+  if (M.lair) {
+    s.webs = {}; s.webVals = {}; s.cocoonOpen = {};
+    const ws = M.tunnels.filter(t => t.web), vals = shuffle(s, (R.webVals || [1, 1, 2, 2, 2, 3, 3, 3, 4, 4]).slice());
+    ws.forEach((t, k) => s.webVals[webKey(t)] = vals[k % vals.length]);
+  }
   // 手番の順: 開始時にシャッフルして、ゲーム中は変えない（s.turn はプレイヤー番号のまま）
   s.order = s.players.map((_, i) => i);
   if (shuffleOrder) shuffle(s, s.order);
@@ -119,25 +139,72 @@ export function isDeep(s, roomId) { return !!room(s, roomId)?.deep; }
 export function exits(s, roomId) {
   const M = defs(s).map, out = [];
   M.tunnels.forEach((t, i) => {
+    if (s.gears && !tunnelOpen(s, i)) return;
     if (t.a === roomId) out.push({ i, to: t.b, t });
     else if (t.b === roomId && !t.oneway) out.push({ i, to: t.a, t });
   });
   if (roomId === M.start) out.push({ i: -1, to: 0, t: { a: M.start, b: 0 } }); // 地上へ
   return out;
 }
+// 古猿の神殿: 歯車の部屋の通路は、部屋の向きで開いているものだけ通れる（瞬間移動は関係ない）
+export const PART_KINDS = ['gear', 'spring', 'oil'];
+export const PART_NAME = { gear: '歯車', spring: 'ばね', oil: '油壺' };
+function gearOfTunnel(M) { if (!M._gt) { M._gt = {}; for (const r of M.rooms) if (r.gear) r.gear.ts.forEach(i => M._gt[i] = r.id); } return M._gt; }
+export function tunnelOpen(s, i) {
+  if (!s.gears) return true;
+  const M = defs(s).map, g = gearOfTunnel(M)[i]; if (g == null) return true;
+  const G = room(s, g).gear, n = G.ts.length, k = G.ts.indexOf(i);
+  return (((k - (s.gears[g] || 0)) % n) + n) % n < G.open;
+}
+// 向き r のときに開く通路の行き先
+export function gearOpenTo(s, gid, r) { const G = room(s, gid).gear, n = G.ts.length, M = defs(s).map; return G.ts.filter((i, k) => (((k - r) % n) + n) % n < G.open).map(i => M.tunnels[i].a === gid ? M.tunnels[i].b : M.tunnels[i].a); }
+const DIRS = ['右', '右下', '下', '左下', '左', '左上', '上', '右上'];
+export function dirWord(s, from, to) { const a = room(s, from), b = room(s, to); const ang = Math.atan2(b.y - a.y, b.x - a.x); return DIRS[((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8]; }
+// 回せる歯車の部屋と向き（usePart なら同じ印の部品を持っている部屋だけ）
+export function rotateChoices(s, pid, usePart) {
+  const p = s.players[pid], opts = [], labels = [];
+  if (!s.gears) return { opts, labels };
+  const near = [p.room, ...adjacent(s, p.room)].filter(id => room(s, id)?.gear);
+  for (const g of near) {
+    const G = room(s, g).gear; if (usePart && !(p.parts[G.sym] > 0)) continue;
+    for (let r = 0; r < G.ts.length; r++) {
+      if (r === s.gears[g]) continue;
+      opts.push([...(usePart ? [{ usePart: G.sym }] : []), { setGear: { room: g, r } }]);
+      labels.push(`${room(s, g).name || '歯車の部屋'}（${PART_NAME[G.sym]}）を回す → 開く向き: ${gearOpenTo(s, g, r).map(to => dirWord(s, g, to)).join('・')}`);
+    }
+  }
+  return { opts, labels };
+}
+function rotatePend(s, pid, usePart, rest = []) {
+  const { opts, labels } = rotateChoices(s, pid, usePart);
+  if (!opts.length) { log(s, '回せる歯車の部屋が近くにない'); return false; }
+  s.pend = { pid, kind: 'choose', title: usePart ? '部品を1つ使って歯車の部屋を回す' : '歯車の部屋を1つ回してよい', opts: [...opts, []], labels: [...labels, 'やめる'], rest };
+  return true;
+}
+function gainPart(s, pid, kind) { const p = s.players[pid]; p.parts[kind] = (p.parts[kind] || 0) + 1; fx(s, { k: 'part', pid, kind }); plog(s, pid, `${p.name} はからくり部品「${PART_NAME[kind]}」を手に入れた`, s.gears ? `${p.name} はからくり部品を手に入れた` : `${p.name} はからくり部品「${PART_NAME[kind]}」を手に入れた`); }
+export function partsScore(s, p) { if (!defs(s).map.jungle) return 0; return PART_KINDS.reduce((a, k) => a + (p.parts?.[k] || 0) ** 2, 0); }
 export function adjacent(s, roomId) { // 瞬間移動の候補（向き・鍵は無視、地上は除く）
   const M = defs(s).map, set = new Set();
   for (const t of M.tunnels) { if (t.a === roomId) set.add(t.b); if (t.b === roomId) set.add(t.a); }
   return [...set];
 }
-export function moveCost(t) { return 1 + (t.foot || 0); }
+// 足の数。水路（water）は潜水具か「泳ぐ」効果がなければ足+1
+export function moveCost(t, s, pid) { return 1 + (t.foot || 0) + (t.water && !(s && canSwim(s, pid)) ? 1 : 0) + (s && webBlocks(s, t) && !(s.turn === pid && (s.ts?.ignoreWeb || s.ts?.sw >= 1)) ? 1 : 0); }
+// 巣（蜘蛛の巣の通路）: まだだれも払っていなければ、剣1か足+1（剣があれば剣で払う）
+export const webKey = t => t.a + '-' + t.b;
+export function webBlocks(s, t) { return !!(t.web && s.webs && s.webs[webKey(t)] == null); }
+export function canSwim(s, pid) { return !!(s.players[pid]?.items?.diving || (s.turn === pid && s.ts?.swim)); }
+export const ROOM_ONLY = { flooded: '水没した部屋', wander: '墓守の王と同じ区画' };
+export function roomHas(s, id, key) { const r = room(s, id); if (!r) return false; return key === 'wander' ? s.wander != null && r.zone === s.wander : !!r[key]; }
 export function canMove(s, pid, e) {
   const p = s.players[pid], ts = s.ts;
   if (ts.crystal) return { ok: false, why: '水晶洞で足止め中' };
+  if (ts.mined) return { ok: false, why: '鉱脈を掘った手番はもう歩けない（瞬間移動はできる）' };
+  if (e.t.lift && p.gold < 1) return { ok: false, why: '昇降機には金貨1が要る' };
   if (e.t.lock && !p.items.key && !s.openLocks?.[e.i] && !(p.picks > 0)) return { ok: false, why: s.revealed ? '合鍵か解錠針が必要' : '合鍵が必要' };
   if (e.t.blade && ts.sw < e.t.blade) return { ok: false, why: `剣が${e.t.blade}ないと通れない（剣は減らない）` };
   if (e.to === 0 && !p.artifacts.length) return { ok: false, why: '秘宝がないと地上に戻れない' };
-  if (ts.bt < moveCost(e.t)) return { ok: false, why: `足が${moveCost(e.t)}必要` };
+  if (ts.bt < moveCost(e.t, s, pid)) return { ok: false, why: `足が${moveCost(e.t, s, pid)}必要` };
   return { ok: true };
 }
 
@@ -148,7 +215,11 @@ function startTurn(s) {
     if (s.over) return;
     const p = s.players[s.turn];
     s.ts = { sk: 0, sw: 0, bt: 0, neg: 0, crystal: false, bought: 0, clankMade: 0, skPer: 0, skPerGiven: 0, goldBonus: 0, gemDiscount: 0, ignoreCrystal: false, ignoreMon: false };
-    if (p.status === 'in') { fx(s, { k: 'turn', pid: s.turn }); return; }
+    if (p.status === 'in') {
+      // 水没した部屋で手番を始めたら、この手番のうちに乾いた部屋へ出ないと1ダメージ
+      if (room(s, p.room)?.flooded && !p.items.diving) s.ts.wet = true;
+      fx(s, { k: 'turn', pid: s.turn }); return;
+    }
     // ダンジョンにいない人の手番: カウントダウンを進める
     if (s.countdown && s.countdown.by === s.turn) {
       const extra = R.countdown[s.countdown.step];
@@ -210,6 +281,28 @@ function knockout(s, pid) {
   if (!s.countdown) s.countdown = { by: pid, step: 0 };
   if (s.pend?.pid === pid) s.pend = null;
 }
+// 採掘の順位ボーナス: 掘った鉱脈の数で 1位15・2位8・3位4（1つ以上掘った人だけ。同じ数なら深い鉱脈を掘った人が上）
+export function mineBonus(s, i) {
+  if (!s.veins) return 0;
+  const pts = defs(s).rules.mineBonus || [15, 8, 4];
+  const rk = s.players.map((q, j) => ({ j, n: q.veins || 0, d: q.veinDeep || 0 })).filter(x => x.n > 0).sort((a, b) => b.n - a.n || b.d - a.d || a.j - b.j);
+  const k = rk.findIndex(x => x.j === i);
+  return k >= 0 ? pts[k] || 0 : 0;
+}
+// 呪い（1つにつき−2点）。地図「呪われた王墓」
+function addCurse(s, pid, n) { const p = s.players[pid]; if (p.status !== 'in' || n <= 0) return; p.curses = (p.curses || 0) + n; fx(s, { k: 'curse', pid, n }); log(s, `${p.name} は呪われた（呪い ${p.curses}）`); }
+function removeCurse(s, pid, n) { const p = s.players[pid]; const k = Math.min(n, p.curses || 0); if (!k) return; p.curses -= k; fx(s, { k: 'uncurse', pid, n: k }); log(s, `${p.name} の呪いが${k}つ解けた（呪い ${p.curses}）`); }
+// 墓守の王が動く: 4つの区画からくじで選ぶ。ほかの区画へ移ったら、その区画の部屋にいる全員に呪い1
+function moveWander(s) {
+  if (s.wander == null) return;
+  const to = Math.floor(rnd(s) * 4);
+  if (to === s.wander) { fx(s, { k: 'wander', from: to, to }); log(s, '墓守の王は動かなかった'); return; }
+  const from = s.wander; s.wander = to;
+  fx(s, { k: 'wander', from, to });
+  log(s, `墓守の王が${ZONE_NAME[to]}へ移った`);
+  s.players.forEach((q, j) => { if (q.status === 'in' && room(s, q.room)?.zone === to) addCurse(s, j, 1); });
+}
+export const ZONE_NAME = ['上層', '深層の西', '深層の中央', '深層の東'];
 function heal(s, pid, n) { const p = s.players[pid]; const h = Math.min(n, p.dmg); p.dmg -= h; if (h) fx(s, { k: 'heal', pid, n: h }); }
 function rage(s, n) {
   const R = defs(s).rules;
@@ -220,8 +313,17 @@ function rage(s, n) {
 // 竜の襲撃
 export function dragonAttack(s, extra = 0) {
   const R = defs(s).rules;
+  // 古猿の神殿: 竜が暴れると歯車の部屋が回る（くじ: 歯車／ばね／油壺の印の部屋がひとつ回る・全部回る・回らない）
+  if (s.gears) {
+    const k = Math.floor(rnd(s) * 5), sym = PART_KINDS[k];
+    const rooms = defs(s).map.rooms.filter(r => r.gear && (k === 3 || r.gear.sym === sym));
+    if (k < 4) for (const r of rooms) s.gears[r.id] = (s.gears[r.id] + 1) % r.gear.ts.length;
+    fx(s, { k: 'gears', sym: k === 3 ? 'all' : k === 4 ? null : sym });
+    log(s, k === 4 ? '竜の咆哮が響いたが、神殿は動かなかった' : `竜の咆哮で神殿が揺れ、${k === 3 ? 'すべての' : '「' + PART_NAME[sym] + '」の印の'}歯車の部屋が回った`);
+  }
   // 物音エリアの玉を袋へ
   s.players.forEach(p => { p.bag += p.clank; p.clank = 0; });
+  reactAll(s, 'attack');
   const danger = dangerCount(s);
   const n = R.rageTrack[s.rage] + extra + danger;
   const draws = [];
@@ -260,13 +362,15 @@ export function costOf(s, pid, id) {
 // 列からタダで取れる札（普通の札・仲間・宝石。深層・水晶洞の条件は満たす必要あり）
 export function rowTakeable(s, pid) {
   const p = s.players[pid], out = [];
-  s.row.forEach((id, i) => { if (!id) return; const c = card(s, id); if (c.type !== 'card') return; if (c.deepOnly && !isDeep(s, p.room)) return; if (c.crystalOnly && !room(s, p.room)?.crystal) return; out.push(i); });
+  s.row.forEach((id, i) => { if (!id) return; const c = card(s, id); if (c.type !== 'card') return; if (c.deepOnly && !isDeep(s, p.room)) return; if (c.roomOnly && !roomHas(s, p.room, c.roomOnly)) return; if (c.crystalOnly && !room(s, p.room)?.crystal) return; out.push(i); });
   return out;
 }
 export function canBuy(s, pid, id) {
   const c = card(s, id), p = s.players[pid], ts = s.ts;
   if (c.deepOnly && !isDeep(s, p.room)) return { ok: false, why: '深層にいるときだけ' + (c.type === 'monster' ? '戦える' : '手に入る') };
   if (c.crystalOnly && !room(s, p.room)?.crystal) return { ok: false, why: '水晶洞にいるときだけ' + (c.type === 'monster' ? '戦える' : '手に入る') };
+  if (c.roomOnly && !roomHas(s, p.room, c.roomOnly)) return { ok: false, why: (ROOM_ONLY[c.roomOnly] || c.roomOnly) + 'にいるときだけ' + (c.type === 'monster' ? '戦える' : '手に入る') };
+  if (c.guard && !(s.guard?.length)) return { ok: false, why: '番兵の部品はもう残っていない' };
   if (c.type === 'monster') return ts.sw >= c.sw ? { ok: true } : { ok: false, why: `剣が${c.sw}必要` };
   const cost = costOf(s, pid, id);
   return ts.sk >= cost ? { ok: true, cost } : { ok: false, why: `技が${cost}必要` };
@@ -286,6 +390,11 @@ function cond(s, pid, c, self) {
   if (c.startsWith('secret:')) { const id = c.slice(7); return p.secrets.includes(id) || p.vpTokens.some(t => t.id === id); }
   switch (c) {
     case 'crown': return p.crowns.length > 0;
+    case 'flooded': return !!room(s, p.room)?.flooded;
+    case 'cursed': return (p.curses || 0) > 0;
+    case 'vein': return (p.veins || 0) > 0;
+    case 'parts3': return PART_KINDS.reduce((a, k) => a + (p.parts?.[k] || 0), 0) >= 3;
+    case 'nocurse': return !(p.curses > 0);
     case 'escaped': return p.status === 'escaped';
     case 'companion': { let n = 0; for (const id of p.play) if (card(s, id).tags?.includes('companion')) n++; return n >= 2 || (n >= 1 && !card(s, self)?.tags?.includes('companion')); }
     case 'weapon': { let n = 0; for (const id of p.play) if (card(s, id).tags?.includes('weapon')) n++; return n >= 2 || (n >= 1 && !card(s, self)?.tags?.includes('weapon')); }
@@ -311,6 +420,27 @@ function run(s, pid, ops, src) {
     if (o.goldBonus) ts.goldBonus += o.goldBonus;
     if (o.gemDiscount) ts.gemDiscount += o.gemDiscount;
     if (o.ignoreCrystal) { ts.ignoreCrystal = true; ts.crystal = false; }
+    if (o.swim && s.turn === pid) ts.swim = true;
+    if (o.curse) addCurse(s, pid, o.curse);
+    if (o.othersCurse) s.players.forEach((q, j) => { if (j !== pid && q.status === 'in') addCurse(s, j, o.othersCurse); });
+    if (o.uncurse) removeCurse(s, pid, o.uncurse);
+    if (o.uncurseHalf) removeCurse(s, pid, Math.ceil((p.curses || 0) / 2));
+    if (o.wander) moveWander(s);
+    if (o.ignoreWeb && s.turn === pid) ts.ignoreWeb = true;
+    if (o.gainPart) for (let k = 0; k < o.gainPart; k++) gainPart(s, pid, PART_KINDS[Math.floor(rnd(s) * 3)]);
+    if (o.takeGuard) { const j = (s.guard || []).indexOf(o.takeGuard); if (j >= 0) { s.guard.splice(j, 1); gainPart(s, pid, o.takeGuard); } }
+    if (o.usePart) { p.parts[o.usePart]--; fx(s, { k: 'part', pid, kind: o.usePart, n: -1 }); }
+    if (o.setGear) { s.gears[o.setGear.room] = o.setGear.r; fx(s, { k: 'gears', room: o.setGear.room }); log(s, `${p.name} は歯車の部屋を回した`); }
+    if (o.bagBack) { const k = Math.min(o.bagBack, p.bag); p.bag -= k; if (k) { fx(s, { k: 'bagBack', pid, n: k }); log(s, `${p.name} は竜の袋から自分の玉を${k}つ取り除いた`); } }
+    if (o.guardPart) { if (s.guard?.length) { s.pend = { pid, kind: 'choose', title: '石の番兵の部品を1つもらう', opts: s.guard.map(k => [{ takeGuard: k }]), labels: s.guard.map(k => PART_NAME[k]), rest: ops.slice(i + 1), src }; return; } }
+    if (o.freeRotate) { if (rotatePend(s, pid, false, ops.slice(i + 1))) { s.pend.src = src; return; } }
+    if (o.gainCard) { if (s.reserve[o.gainCard] > 0) { s.reserve[o.gainCard]--; p.discard.push(o.gainCard); fx(s, { k: 'buy', pid, card: o.gainCard, res: o.gainCard }); log(s, `${p.name} は「${card(s, o.gainCard).name}」をもらった`); } }
+    if (o.cocoonCut) {
+      const to = o.cocoonCut, r = room(s, to), st = s.rooms[to]; s.cocoonOpen[to] = 1; fx(s, { k: 'cocoon', pid, room: to });
+      log(s, `${p.name} は絹の繭を切り開いた`);
+      if (r.cocoonGold) { p.gold += r.cocoonGold; fx(s, { k: 'gold', pid, n: r.cocoonGold }); }
+      if (st.secrets.length && !p.took[to]) { p.took[to] = 1; takeSecret(s, pid, st.secrets.pop()); }
+    }
     if (o.ignoreTunnelMonsters) ts.ignoreMon = true;
     if (o.skPerClank) { ts.skPer = o.skPerClank; perClankSkill(s); }
     if (o.cl) addClank(s, pid, o.cl);
@@ -398,10 +528,17 @@ function enterRoom(s, pid, to, how) {
   const r = room(s, to), st = s.rooms[to];
   if (r.crystal && how === 'walk' && !s.ts.ignoreCrystal) s.ts.crystal = true;
   revealAround(s, to, 1);
+  if (s.turn === pid && s.ts?.wet && !r.flooded) s.ts.wet = false;
+  // 王の仮面: 最初に入った人だけ（10点）
+  if (r.mask && !s.maskTaken) { s.maskTaken = true; p.vpTokens.push({ id: 'mask', vp: defs(s).rules.maskVp || 10 }); fx(s, { k: 'mask', pid }); log(s, `${p.name} は「黄金の王の仮面」を手に入れた（${defs(s).rules.maskVp || 10}点）`); }
+  // 金貨の部屋: 人ごとに初めて入ったときだけ
+  if (r.coin && !(p.coinTook ||= {})[to]) { p.coinTook[to] = 1; p.gold += r.coin; fx(s, { k: 'gold', pid, n: r.coin }); log(s, `${p.name} は${r.name || '部屋'}で金貨${r.coin}枚を拾った`); }
   catacombRoom(s, pid, to);
   if (p.status !== 'in') return;
   altarRoom(s, pid, to);
   // 秘密
+  // 繭の部屋（蜘蛛の巣）: 剣1で切り開くまで中身を取れない
+  if (r.cocoon && !s.cocoonOpen?.[to]) { cocoonRoom(s, pid, to); return; }
   if (st.secrets.length && !p.took[to]) {
     p.took[to] = 1;
     const id = st.secrets.pop();
@@ -411,6 +548,12 @@ function enterRoom(s, pid, to, how) {
   if (st.artifact && p.artifacts.length < capacity(p)) {
     s.pend = { pid, kind: 'artifact', room: to, v: st.artifact };
   }
+}
+function cocoonRoom(s, pid, to) {
+  if (s.turn !== pid || s.pend) return;
+  if (!(s.ts.sw >= 1)) { fx(s, { k: 'cocoonNo', pid, room: to }); return; }
+  const r = room(s, to);
+  s.pend = { pid, kind: 'choose', title: '絹の繭（剣1で切り開くと中身が取れる。開いた繭はだれでも取れる）', opts: [[{ sw: -1 }, { cocoonCut: to }], []], labels: [`剣1を払って切り開く（${r.cocoonGold ? '金貨' + r.cocoonGold : r.secret === 'big' ? '大きな秘密' : '小さな秘密'}）`, 'やめる'], rest: [] };
 }
 function secretDef(s, id) { const D = defs(s); return [...D.secrets.small, ...D.secrets.big, ...(D.secrets.prisoner || [])].find(x => x.id === id); }
 
@@ -489,6 +632,7 @@ function takeSecret(s, pid, id) {
   plog(s, pid, `${p.name} は「${d.name}」を見つけた`, `${p.name} は${secretKind(s, id)}を見つけた`);
   if (d.vp) p.vpTokens.push({ id, vp: d.vp });
   if (d.rage) rage(s, d.rage);
+  if (d.wander) moveWander(s);
   if (d.keep) p.secrets.push(id);
   else if (d.use) run(s, pid, d.use);
 }
@@ -537,7 +681,9 @@ function act(s, pid, a) {
       }
       case 'choose': {
         const o = pd.opts[a.i]; if (!o) return { err: '選択肢がない' };
-        s.pend = null; run(s, pid, [...o, ...pd.rest], pd.src); return;
+        s.pend = null; run(s, pid, [...o, ...pd.rest], pd.src);
+        if (pd.vq) nextVote(s, pd.vq);
+        return;
       }
       case 'tele': {
         if (a.skip) { s.pend = null; continueRest(s, pd); return; }
@@ -604,6 +750,7 @@ function act(s, pid, a) {
           log(s, `${p.name} は秘宝（${pd.v}点）を手に入れた！ 竜の怒りが高まる`);
           fx(s, { k: 'artifact', pid, room: pd.room, v: pd.v });
           rage(s, 1);
+          reactAll(s, 'artifact');
         }
         if (pd.after?.length) run(s, pid, pd.after);
         return;
@@ -655,7 +802,7 @@ function act(s, pid, a) {
       ts.sk -= can.cost;
       if (a.row != null) s.row[a.row] = null; else s.reserve[id]--;
       if (c.type === 'device') {
-        s.ddiscard.push(id);
+        if (a.row != null) s.ddiscard.push(id);
         fx(s, { k: 'device', pid, card: id, row: a.row });
         log(s, `${p.name} は「${c.name}」を使った`);
         run(s, pid, c.reward || [], id);
@@ -668,11 +815,37 @@ function act(s, pid, a) {
       }
       return;
     }
+    case 'rotate': { // 部品を1つ使って歯車の部屋を回す（地図「古猿の神殿」）
+      if (!s.gears) return { err: 'この地図に歯車の部屋はない' };
+      if (!rotatePend(s, pid, true)) return { err: '回せる歯車の部屋が近くにない（同じ印の部品が要る）' };
+      return;
+    }
+    case 'mine': { // 鉱脈を掘る（地図「ドワーフの鉱山」）
+      const r = room(s, p.room), v = r?.vein;
+      if (!v || !s.veins) return { err: 'ここに鉱脈はない' };
+      if (s.veins[p.room] != null) return { err: 'もう掘られている' };
+      if (ts.sk < v.cost) return { err: `技が${v.cost}必要` };
+      ts.sk -= v.cost; p.gold += v.gold; s.veins[p.room] = pid; p.veins = (p.veins || 0) + 1; p.veinDeep = Math.max(p.veinDeep || 0, r.y); ts.mined = true;
+      fx(s, { k: 'mine', pid, room: p.room, gold: v.gold }); fx(s, { k: 'gold', pid, n: v.gold });
+      log(s, `${p.name} は鉱脈を掘った（金貨+${v.gold}。この手番はもう歩けない）`);
+      return;
+    }
     case 'move': {
       const e = exits(s, p.room).find(x => x.i === a.tunnel);
       if (!e) return { err: 'その通路はない' };
       const ok = canMove(s, pid, e); if (!ok.ok) return { err: ok.why };
-      ts.bt -= moveCost(e.t);
+      ts.bt -= moveCost(e.t, s, pid);
+      if (s.tparts && s.tparts[a.tunnel]) { const k = s.tparts[a.tunnel]; delete s.tparts[a.tunnel]; gainPart(s, pid, k); }
+      if (e.t.lift) { p.gold -= 1; fx(s, { k: 'gold', pid, n: -1 }); log(s, `${p.name} は昇降機を使った（金貨−1）`); }
+      if (webBlocks(s, e.t)) {
+        const k = webKey(e.t), v = s.webVals[k] || 1;
+        if (!ts.ignoreWeb && ts.sw >= 1) ts.sw -= 1;
+        s.webs[k] = pid; p.vpTokens.push({ id: 'web', vp: v });
+        fx(s, { k: 'web', pid, tunnel: a.tunnel });
+        plog(s, pid, `${p.name} は蜘蛛の巣を払った（巣の点 ${v}）`, `${p.name} は蜘蛛の巣を払った`);
+      }
+      if (e.t.curse) { log(s, `${p.name} は呪いの通路を通った`); addCurse(s, pid, e.t.curse); }
+      if (e.t.noise) { addClank(s, pid, e.t.noise); log(s, `${p.name} は物音の通路を通った（物音+${e.t.noise}）`); }
       if (e.t.lock && !p.items.key && !(s.openLocks ||= {})[e.i]) { p.picks--; s.openLocks[e.i] = 1; fx(s, { k: 'pick', pid, n: -1 }); log(s, `${p.name} は解錠針で錠を開けた（以後は誰でも通れる）`); }
       if (e.t.mon && !ts.ignoreMon) {
         const pay = Math.min(ts.sw, e.t.mon), hurt = e.t.mon - pay;
@@ -693,6 +866,7 @@ function act(s, pid, a) {
       if (m.id === 'crown') { const k = m.count - s.market[m.id] - 1; p.crowns.push(m.vp[k] ?? m.vp[m.vp.length - 1]); }
       else p.items[m.id] = (p.items[m.id] || 0) + 1;
       fx(s, { k: 'market', pid, item: m.id });
+      if (m.onBuy) run(s, pid, m.onBuy);
       log(s, `${p.name} は市場で「${m.name}」を買った`);
       return;
     }
@@ -722,7 +896,9 @@ function endTurn(s) {
   for (const f of fresh) {
     const c = card(s, f.c);
     if (c.arrive) { fx(s, { k: 'arrive', card: f.c, i: f.i }); log(s, `「${c.name}」が現れた！`); run(s, pid, c.arrive, f.c); }
+    if (c.vote) (s.votes ||= []).push(f.c);
   }
+  if (s.ts?.wet && p.status === 'in' && room(s, p.room)?.flooded && !p.items.diving) { log(s, `${p.name} は水の中で息が続かなかった（1ダメージ）`); damage(s, pid, 1, 'water'); }
   if (fresh.some(f => card(s, f.c).fire) && !s.over) dragonAttack(s, 0);
   for (let k = 0; k < (s.ts?.endFire || 0) && !s.over; k++) { log(s, `${p.name} の札の代償: 竜が火を吐く！`); dragonAttack(s, 0); }
   // 片付け
@@ -732,10 +908,35 @@ function endTurn(s) {
   } else { p.discard.push(...p.play, ...p.hand); p.play = []; p.hand = []; }
   s.pend = null;
   if (s.over) return;
-  if (s.ts?.extraTurn && p.status === 'in') { s.inExtra = true; fx(s, { k: 'extraTurn', pid }); log(s, `${p.name} の追加の手番`); startTurn(s); return; }
+  if (s.ts?.extraTurn && p.status === 'in') { s.inExtra = true; fx(s, { k: 'extraTurn', pid }); log(s, `${p.name} の追加の手番`); startTurn(s); nextVote(s); return; }
   s.inExtra = false;
   nextPlayer(s);
   startTurn(s);
+  nextVote(s);
+}
+// 拡張「旅の仲間たち」の分かれ道: 現れた札ごとに、ダンジョンにいる全員が（いまの手番の人から順に）1つずつ選ぶ
+function nextVote(s, vq) {
+  if (s.over || s.pend) return;
+  while (true) {
+    if (!vq) { if (!s.votes?.length) { delete s.votes; return; } const id = s.votes.shift(); const order = s.order || s.players.map((_, i) => i); const k = order.indexOf(s.turn); vq = { card: id, queue: [...order.slice(k), ...order.slice(0, k)].filter(j => s.players[j].status === 'in') }; }
+    if (!vq.queue.length) { vq = null; continue; }
+    const pid = vq.queue[0], c = card(s, vq.card);
+    s.pend = { pid, kind: 'choose', title: `「${c.name}」が現れた！ 1つ選ぶ（全員が選ぶ）`, opts: c.vote, labels: c.vote.map(o => o.length ? null : 'なにもしない'), rest: [], vq: { card: vq.card, queue: vq.queue.slice(1) }, src: vq.card };
+    return;
+  }
+}
+// かけつけ: ほかの人の手番に、手札にあれば自動で出る
+function reactAll(s, on) {
+  s.players.forEach((q, j) => {
+    if (j === s.turn || q.status !== 'in') return;
+    for (const id of [...q.hand]) {
+      const c = card(s, id); if (c.react?.on !== on) continue;
+      if (on === 'attack' && c.react.ops.every(o => o.bagBack) && !q.bag) continue; // 袋に自分の玉がなければ出さない
+      q.hand.splice(q.hand.indexOf(id), 1); q.discard.push(id);
+      fx(s, { k: 'react', pid: j, card: id }); log(s, `${q.name} の「${c.name}」がかけつけた！`);
+      run(s, j, c.react.ops, id);
+    }
+  });
 }
 
 // ---------------- 終了・得点 ----------------
@@ -771,8 +972,11 @@ export function score(s, i) {
     cards: cards.reduce((a, id) => a + (card(s, id).vp || 0) + vpRule(s, i, card(s, id).vpRule, cards), 0),
     gold: p.gold * R.goldVp,
     tokens: p.vpTokens.reduce((a, t) => a + t.vp, 0),
-    crowns: p.crowns.reduce((a, v) => a + v, 0),
+    crowns: p.crowns.reduce((a, v) => a + v, 0) + D.market.reduce((a, m) => a + (typeof m.vp === 'number' ? (p.items[m.id] || 0) * m.vp : 0), 0),
     escape: p.status === 'escaped' ? R.escapeBonus : 0,
+    curses: -(p.curses || 0) * (R.curseVp || 2),
+    mine: mineBonus(s, i),
+    parts: partsScore(s, p),
   };
   let total = Object.values(b).reduce((a, v) => a + v, 0);
   if (p.status === 'out' && p.deep) total = 0;
@@ -794,9 +998,11 @@ export function maskFor(s, pid) {
   o.players.forEach((p, i) => {
     p.deckN = p.deck.length; p.deck = i === pid ? p.deck.slice().sort() : [];
     if (i !== pid) { p.handN = p.hand.length; p.hand = []; }
-    if (i !== pid && !s.over) { p.secrets = p.secrets.map(() => '?'); p.vpTokens = p.vpTokens.map(t => t.id === 'idol' || t.id === 'medal' ? t : { id: '?', vp: 0 }); }
+    if (i !== pid && !s.over) { p.secrets = p.secrets.map(() => '?'); p.vpTokens = p.vpTokens.map(t => t.id === 'idol' || t.id === 'medal' || t.id === 'mask' ? t : { id: '?', vp: 0 }); }
   });
   o.deckN = o.deck.length; o.deck = [];
+  if (o.webVals && !s.over) o.webVals = {};
+  if (o.gears && !s.over) o.players.forEach((p, i) => { if (i !== pid) { const n = PART_KINDS.reduce((a, k) => a + (p.parts?.[k] || 0), 0); p.parts = { hidden: n }; } });
   o.rng = 0;
   o.log = o.log.map(t => logText(t, pid));
   for (const r of Object.values(o.rooms)) { r.secretN = r.secrets.length; r.secrets = r.secrets.map(() => '?'); }

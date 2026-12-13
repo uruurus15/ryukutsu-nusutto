@@ -486,3 +486,4 @@ export function generateBlade(seed) {
   }
   return { ...base, id: 'blade:' + (seed >>> 0), name: '牙の坑道', blade: true, rooms, tunnels };
 }
+export { dijkstra, ROW_Y, DEPTH_Y, W, H };

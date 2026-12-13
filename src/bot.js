@@ -1,5 +1,6 @@
 // CPU。dispatch に渡す行動を1つ返す。
-import { defs, card, exits, canMove, moveCost, capacity, adjacent, isDeep, supply, room, canBuy, secretDef } from './engine.js';
+import { defs, card, exits, canMove, moveCost, capacity, adjacent, isDeep, supply, room, canBuy, secretDef, rotateChoices, PART_KINDS } from './engine.js';
+const rotTried = new WeakMap(); // 手番ごとに歯車を回そうとした回数（s.ts をキーに）
 
 // 体力の上限（判断のしきい値はこれに対する割合で決める）
 const hpMax = s => defs(s).rules.health;
@@ -25,13 +26,18 @@ export function cardValue(s, id, p) {
         + (o.dragonCubesBack || 0) * 0.2 + (o.trashCard || o.trashBurgle ? 0.6 : 0) - (o.dragonAttack ? 2 : 0) - (o.allCl || 0) * 0.2
         + (o.topDeck ? 2.5 : 0) + (o.extraTurn ? 6 : 0) + (o.cycle ? 1.2 : 0) + (o.takeRow ? 4 : 0) + (o.othersDmg || 0) * 0.8
         - (o.othersDraw || 0) * 0.9 - (o.endFire || 0) * 2.2 + (o.medal || 0) * 4
+        - (o.curse || 0) * 1.8 + (o.othersCurse || 0) * 0.5 * (s.players.length - 1) + Math.min(o.uncurse || 0, (p?.curses || 0) + 0.3) * 1.7 + (o.uncurseHalf ? Math.ceil((p?.curses || 0) / 2) * 1.7 : 0)
+        + (o.gainPart || 0) * (defs(s).map.jungle ? 1.3 : defs(s).map.temple ? 0.7 : 0) + (o.freeRotate && s.gears ? 0.8 : 0)
+        + (o.ignoreWeb ? (defs(s).map.lair ? 0.6 : 0) : 0) + (o.gainCard ? 4 : 0) + (o.bagBack || 0) * 0.45 - (o.dmg || 0) * 1.2
+        + (o.swim ? (defs(s).map.tide && !p?.items?.diving ? 0.8 : 0) : 0)
         + (o.pick || 0) * (s.revealed ? 0.9 : 0.2) + (o.ghostOut || 0) * ((s.ghosts || 0) > 0 ? 1.3 : 0.3) + (o.reveal ? 0.2 : 0) - (o.addGhost || 0) * 0.3;
-      if (o.then) { const b = v; walk(o.then); v = b + (v - b) * (o.if === 'weapon' ? weaponOdds : 0.55); }
+      if (o.then) { const b = v; walk(o.then); v = b + (v - b) * (o.if === 'weapon' ? weaponOdds : o.if === 'flooded' ? 0.35 : o.if === 'cursed' ? ((p?.curses || 0) > 0 ? 0.8 : 0.3) : o.if === 'nocurse' ? ((p?.curses || 0) > 0 ? 0.2 : 0.7) : o.if === 'vein' ? ((p?.veins || 0) > 0 ? 0.95 : 0.4) : o.if === 'parts3' ? (PART_KINDS.reduce((a, k) => a + (p?.parts?.[k] || 0), 0) >= 3 ? 0.95 : 0.4) : 0.55); }
       if (o.per) { const b = v; walk(o.per.ops); v = b + (v - b) * (o.per.tag === 'weapon' ? weaponOdds * 1.5 : 0.8); }
     }
   };
   walk(c.play);
   const acq = c.acquire || c.onBuy; if (acq) { const b = v; walk(acq); v = b + (v - b) * 0.4; }
+  if (c.react) { const b = v; walk(c.react.ops); v = b + (v - b) * (c.react.on === 'attack' ? 0.45 : 0.25) - 0.3; } // かけつけ: 出たら次の手札が1枚減る
   v += (c.vp || 0) * 0.55 + (c.vpRule ? 1.5 : 0);
   return v;
 }
@@ -41,7 +47,7 @@ function plan(s, pid) {
   const p = s.players[pid], M = defs(s).map;
   const dist = new Map([[p.room, 0]]), prev = new Map();
   const q = [p.room];
-  const weight = e => moveCost(e.t) + (e.t.mon || 0) * (p.dmg >= hpMax(s) * 0.55 ? 2.5 : 0.9);
+  const weight = e => moveCost(e.t, s, pid) + (e.t.mon || 0) * (p.dmg >= hpMax(s) * 0.55 ? 2.5 : 0.9) + (e.t.noise || 0) * 0.4 + (room(s, e.to)?.flooded && !p.items.diving ? 0.5 : 0) + (e.t.curse || 0) * 2.2 + (e.t.web && s.webs?.[e.t.a + '-' + e.t.b] == null && !(s.turn === pid && s.ts?.sw >= 1) ? 0.5 : 0) + (e.t.lift ? 0.6 : 0) - (s.tparts?.[e.i] ? 0.4 : 0);
   while (q.length) {
     q.sort((a, b) => dist.get(a) - dist.get(b));
     const u = q.shift();
@@ -50,6 +56,7 @@ function plan(s, pid) {
       if (e.t.lock && !p.items.key && !s.openLocks?.[e.i] && !(p.picks > 0)) continue;
       if (e.t.blade && !(s.turn === pid && (s.ts?.sw || 0) >= e.t.blade)) continue;
       if (e.to === 0 && !p.artifacts.length) continue;
+      if (e.t.lift && p.gold < 1) continue;
       const d = dist.get(u) + weight(e) + (room(s, e.to)?.crystal ? 0.5 : 0);
       if (!dist.has(e.to) || d < dist.get(e.to)) { dist.set(e.to, d); prev.set(e.to, { from: u, e }); q.push(e.to); }
     }
@@ -98,6 +105,8 @@ function chooseTarget(s, pid) {
     if (rr.spring && p.dmg >= 3 && !p.artifacts.length && !s.countdown) v += 5;
     if (rr.altar && !st.altar?.[pid] && (s.ts?.sw || 0) >= (R.altarSw || 2)) v += 7;
     if (rr.idol && s.idols > 0) v += 10;
+    if (rr.vein && s.veins?.[rid] == null && s.turn === pid && (s.ts?.sk || 0) >= rr.vein.cost) v += rr.vein.gold + ((p.veins || 0) < 3 ? 9 : 3);
+    if (rr.cocoon && !s.cocoonOpen?.[rid] && s.turn === pid && (s.ts?.sw || 0) >= 1) v += rr.cocoonGold || (rr.secret === 'big' ? 6 : 3);
     if (v <= 0) continue;
     const sc = v - d * 2.2;
     if (sc > bv) { bv = sc; best = rid; }
@@ -117,8 +126,11 @@ export function botAction(s, pid) {
         return { i: bi };
       }
       case 'choose': {
+        if (pd.opts.some(o => o.some(x => x.setGear))) { const k = bestGear(s, pid, pd.opts); return { i: k >= 0 ? k : pd.opts.length - 1 }; }
+        if (pd.opts.some(o => o.some(x => x.takeGuard))) { let bi = 0; pd.opts.forEach((o, i) => { if ((p.parts[o[0].takeGuard] || 0) > (p.parts[pd.opts[bi][0].takeGuard] || 0)) bi = i; }); return { i: bi }; }
+        { const k = pd.opts.findIndex(o => o.some(x => x.cocoonCut)); if (k >= 0) return { i: k }; }
         let bi = 0, bv = -1;
-        pd.opts.forEach((o, i) => { const v = o.reduce((a, x) => a + (x.sk || 0) + (x.sw || 0) * (ts.sw < 3 ? 1 : 0.5) + (x.bt || 0) * 1.3 + (x.gd || 0) * 0.9 + (x.heal || 0) * (p.dmg > hpMax(s) * 0.35 ? 1.5 : 0.5) + (x.draw || 0) * 1.4 - (x.cl || 0) * 0.5 - (x.dragonAttack ? 4 : 0) + (x.tele || x.takeAdjacentSecret ? 1.2 : 0) + (x.trash ? 0.5 : 0) + (x.medal ? 4.5 : 0), 0); if (v > bv) { bv = v; bi = i; } });
+        pd.opts.forEach((o, i) => { const v = o.reduce((a, x) => a + (x.sk || 0) + (x.sw || 0) * (ts.sw < 3 ? 1 : 0.5) + (x.bt || 0) * 1.3 + (x.gd || 0) * 0.9 + (x.heal || 0) * (p.dmg > hpMax(s) * 0.35 ? 1.5 : 0.5) + (x.draw || 0) * 1.4 - (x.cl || 0) * 0.5 - (x.dragonAttack ? 4 : 0) + (x.tele || x.takeAdjacentSecret ? 1.2 : 0) + (x.trash ? 0.5 : 0) + (x.medal ? 4.5 : 0) + (x.bagBack || 0) * Math.min(1, (p.bag || 0) / 2) * 0.6 - (x.dmg || 0) * (p.dmg >= hpMax(s) - 3 ? 4 : 1.2), 0); if (v > bv) { bv = v; bi = i; } });
         return { i: bi };
       }
       case 'tele': {
@@ -169,15 +181,21 @@ export function botAction(s, pid) {
   for (const id of p.secrets) {
     if (id === 'hush' && p.clank >= 2) return { t: 'secret', id };
     if (id === 'focus' || id === 'focus2') return { t: 'secret', id };
-    if (id === 'boots') return { t: 'secret', id };
+    if (id === 'boots' || id === 'kokyu') return { t: 'secret', id };
+    if (id === 'goriki' && s.row.some(x => x && card(s, x).type === 'monster' && card(s, x).sw > ts.sw && card(s, x).sw <= ts.sw + 2)) return { t: 'secret', id };
     { const h = (secretDef(s, id)?.use || []).reduce((t, o) => t + (o.heal || 0), 0); if (h && p.dmg >= h) return { t: 'secret', id }; }
   }
   // 市場
   if (room(s, p.room)?.market && p.gold >= R.marketPrice) {
     if (!p.items.bag && s.market.bag > 0 && p.artifacts.length >= 1 && !s.countdown) return { t: 'market', item: 'bag' };
+    if (s.market.diving > 0 && !p.items.diving && !p.artifacts.length && !s.countdown) return { t: 'market', item: 'diving' };
     if (s.market.crown > 0) return { t: 'market', item: 'crown' };
+    if (s.market.tokimodoshi > 0 && p.bag >= 3) return { t: 'market', item: 'tokimodoshi' };
+    if (s.market.gofu > 0 && (p.dmg >= 1 || p.gold >= R.marketPrice + 3)) return { t: 'market', item: 'gofu' };
     if (!p.items.key && s.market.key > 0) return { t: 'market', item: 'key' };
   }
+  // 歯車の部屋: 部品を使って回すと目的地へ近くなるなら回す（1手番2回まで）
+  if (s.gears && (rotTried.get(ts) || 0) < 2) { const { opts } = rotateChoices(s, pid, true); if (opts.length && bestGear(s, pid, opts) >= 0) { rotTried.set(ts, (rotTried.get(ts) || 0) + 1); return { t: 'rotate' }; } }
   // 移動（足を先に使い切る）
   const { target, pl } = chooseTarget(s, pid);
   if (target != null && target !== p.room) {
@@ -187,6 +205,8 @@ export function botAction(s, pid) {
       if (!(hurt && R.health - p.dmg <= hurt + 1)) return { t: 'move', tunnel: e.i };
     }
   }
+  // 鉱脈を掘る（掘るとその手番は歩けないので、動き終わってから）
+  { const rr = room(s, p.room); if (rr?.vein && s.veins?.[p.room] == null && ts.sk >= rr.vein.cost) return { t: 'mine' }; }
   // 怪物退治
   let bm = null, bmv = 0;
   s.row.forEach((id, i) => { if (!id) return; const c = card(s, id); if (c.type === 'monster' && canBuy(s, pid, id).ok) { const v = c.sw + 1 + (c.danger || 0) * 2; if (v > bmv) { bmv = v; bm = { t: 'buy', row: i }; } } });
@@ -203,14 +223,23 @@ export function botAction(s, pid) {
     if (!(n > 0)) continue; const c = card(s, id);
     if (c.type === 'monster') continue;
     if (!canBuy(s, pid, id).ok) continue;
-    const v = cardValue(s, id, p) + c.cost * 0.2 - 0.3;
+    const v = (c.type === 'device' ? deviceValue(s, pid, c) : cardValue(s, id, p)) + c.cost * 0.2 - 0.3;
     if (v > bv) { bv = v; best = { t: 'buy', res: id }; }
   }
   // 常設の怪物: 倒せるなかで金貨の多いもの（深層の岩喰い鬼など）。報酬が金貨3以上なら買い物より先に
   const gdOf = id => (card(s, id).reward || []).reduce((a, o) => a + (o.gd || 0), 0);
+  // 石の番兵（古猿の密林）
+  if (s.guard?.length && s.reserve.banpei > 0 && canBuy(s, pid, 'banpei').ok) return { t: 'buy', res: 'banpei' };
+  // 墓守の王: 呪いが2つ以上あれば剣3で解く
+  if ((p.curses || 0) >= 2 && s.reserve.boshu2 > 0 && canBuy(s, pid, 'boshu2').ok) return { t: 'buy', res: 'boshu2' };
   const mons = Object.keys(s.reserve).filter(id => card(s, id).type === 'monster' && s.reserve[id] > 0 && canBuy(s, pid, id).ok).sort((a, b) => gdOf(b) - gdOf(a));
   if (mons.length && (gdOf(mons[0]) >= 3 || !best)) return { t: 'buy', res: mons[0] };
   if (best) return best;
+  // 水没した部屋で手番を始めたら、終わる前に乾いた部屋へ出る（潮騒の洞窟）
+  if (ts.wet && room(s, p.room)?.flooded) {
+    const e = exits(s, p.room).filter(x => x.to !== 0 && !room(s, x.to)?.flooded && canMove(s, pid, x).ok && !((x.t.mon || 0) > ts.sw))[0];
+    if (e) return { t: 'move', tunnel: e.i };
+  }
   return { t: 'end' };
 }
 function deviceValue(s, pid, c) {
@@ -230,8 +259,19 @@ function deviceValue(s, pid, c) {
     if (o.pick) v += o.pick * 0.9;
     if (o.sw) v += o.sw * (s.row.some(id => id && card(s, id).type === 'monster') || Object.keys(s.reserve).some(id => card(s, id).type === 'monster' && card(s, id).deepOnly && isDeep(s, p.room)) ? 0.9 : 0.3);
     if (o.ghostOut) v += Math.min(o.ghostOut, s.ghosts || 0) * 2.2;
+    if (o.curse) v -= o.curse * 1.8;
+    if (o.uncurse) v += Math.min(o.uncurse, p.curses || 0) * 1.8;
+    if (o.gainCard) v += 5;
   }
   return v;
+}
+// 歯車の向きを試して、目的地までの道がいちばん縮むもの（足1.5以上縮まなければ -1）
+function bestGear(s, pid, opts) {
+  const { target } = chooseTarget(s, pid); if (target == null) return -1;
+  const base = plan(s, pid).dist.get(target) ?? 1e9;
+  let bi = -1, bd = base - 1.5;
+  opts.forEach((o, i) => { const sg = o.find(x => x.setGear)?.setGear; if (!sg) return; const old = s.gears[sg.room]; s.gears[sg.room] = sg.r; const d = plan(s, pid).dist.get(target) ?? 1e9; s.gears[sg.room] = old; if (d < bd) { bd = d; bi = i; } });
+  return bi;
 }
 function distFrom(s, pid, from, target) {
   const p = s.players[pid];
