@@ -18,9 +18,11 @@ import { generateTide, generateTomb, generateMine, generateLair, generateJungle,
 // 設定（パックの一覧に 'opt:…' として混ぜて運ぶ。compose が読む）
 //   opt:basepool   拡張の地図でも基本の山札を混ぜる
 //   opt:oldreserve 常設を従来のセット（抜け道の地図＋盗賊の手ほどき）にする
+//   opt:nobase     基本の山札を外し、拡張の札だけで遊ぶ（拡張の札が1枚もなければ効かない）
 export const OPTIONS = [
   { id: 'opt:oldreserve', name: '従来の常設セット', desc: '強すぎて消えた「抜け道の地図」が存在したころの常設の山で遊ぶルール。' },
   { id: 'opt:basepool', name: '基本の山札も混ぜる', desc: '拡張の地図（地下墓地など）でも、基本の山札100枚を加えて遊ぶ。', mapOnly: true },
+  { id: 'opt:nobase', name: '基本の山札を外す', desc: '基本の山札100枚を使わず、選んだ拡張の札だけでダンジョンの山札を作る。', addOnly: true },
 ];
 export const isOpt = id => String(id).startsWith('opt:');
 
@@ -78,13 +80,25 @@ export function compose(packIds, mapId) {
   out.map = map;
   // 山札: 拡張の地図では基本の山札を使わず拡張の100枚に入れ替える（設定「基本の山札も混ぜる」なら残す）。
   // 地図専用の札（cata = 地下墓地、mapOnly = その地図）は、その地図でだけ入れる
+  const dropBase = opts.has('opt:nobase') && Object.values(out.cards).some(c => c.pack !== 'base' && !c.starter && !c.reserve && !c.tome && !c.hired && mapOk(c.cata ? 'catacomb' : c.mapOnly, kind));
   for (const c of Object.values(out.cards)) {
     if (c.starter || c.reserve || c.tome || c.hired) continue;
     if (owner && c.pack === 'base' && !opts.has('opt:basepool')) continue;
+    if (dropBase && c.pack === 'base') continue;
     const only = c.cata ? 'catacomb' : c.mapOnly; if (!mapOk(only, kind)) continue;
     for (let i = 0; i < (c.count || 1); i++) out.deck.push(c.id);
   }
   return out;
+}
+// 基本の山札（100枚・紋章22枚）とくらべて、遊び方が大きく変わりそうな点を挙げる
+export function deckWarnings(packIds, mapId) {
+  const D = compose(packIds, mapId), n = D.deck.length, fire = D.deck.filter(id => D.cards[id].fire).length, rate = n ? fire / n : 0;
+  const out = [];
+  if (n < 30) out.push(`ダンジョンの山札が${n}枚しかない（基本は100枚）。途中で山札が尽きて、ダンジョンの列が補充されなくなることがある。`);
+  if (rate < 0.16) out.push(`竜の紋章の札が${fire}枚（${Math.round(rate * 100)}%）と少ない（基本は22%）。列に紋章が出にくく、竜の襲撃が起きにくい。`);
+  if (rate > 0.3) out.push(`竜の紋章の札が${fire}枚（${Math.round(rate * 100)}%）と多い（基本は22%）。竜の襲撃が起きやすい。`);
+  if (n && D.deck.every(id => D.cards[id].noStart)) out.push('どの札も強めの小拡張の札で、最初の列から強い札が並ぶ。');
+  return { n, fire, warnings: out };
 }
 function mergeById(a, b) {
   const m = new Map(a.map(x => [x.id, x]));

@@ -1,7 +1,7 @@
 // 竜窟のぬすっと — 画面・進行・通信
 import * as E from './engine.js';
 import { botAction } from './bot.js';
-import { PACKS, PACK_BY_ID, allMaps, mapPack, OPTIONS, isOpt } from './packs/index.js';
+import { PACKS, PACK_BY_ID, allMaps, mapPack, OPTIONS, isOpt, deckWarnings } from './packs/index.js';
 import { Board, TUN_SVG, cardHTML, cardLine, invHTML, secretDesc, nameOf, reachable, COLORS, COLOR_NAMES, img, esc, secretName } from './view.js';
 import { IC, opsText } from './text.js';
 import * as FX from './fx.js';
@@ -101,15 +101,23 @@ function renderLobby() {
   $('#lobby-packs').innerHTML = PACKS.filter(p => p.id !== 'base').map(p => `<label class="pack"><input type="checkbox" data-pack="${p.id}" ${L.packs.includes(p.id) || mapPack(L.mapId) === p.id ? 'checked' : ''} ${host && mapPack(L.mapId) !== p.id ? '' : 'disabled'}> <b>${esc(p.name)}</b><small>${esc(p.desc || '')}</small></label>`).join('') || '<small>拡張パックなし</small>';
   $$('[data-pack]').forEach(c => c.onchange = () => { L.packs = [...$$('[data-pack]').filter(x => x.checked).map(x => x.dataset.pack), ...L.packs.filter(isOpt)]; lobbyChanged(); });
   // 設定（L.packs に 'opt:…' で入れる）
-  $('#lobby-opts').innerHTML = OPTIONS.filter(o => !o.mapOnly || (mapPack(L.mapId) && !PACK_BY_ID[mapPack(L.mapId)]?.addDeck)).map(o => `<label class="pack"><input type="checkbox" data-opt="${o.id}" ${L.packs.includes(o.id) ? 'checked' : ''} ${host ? '' : 'disabled'}> <b>${esc(o.name)}</b><small>${esc(o.desc)}</small></label>`).join('');
+  $('#lobby-opts').innerHTML = OPTIONS.filter(o => (!o.mapOnly || (mapPack(L.mapId) && !PACK_BY_ID[mapPack(L.mapId)]?.addDeck)) && (!o.addOnly || hasAddCards(L))).map(o => `<label class="pack"><input type="checkbox" data-opt="${o.id}" ${L.packs.includes(o.id) ? 'checked' : ''} ${host ? '' : 'disabled'}> <b>${esc(o.name)}</b><small>${esc(o.desc)}</small></label>`).join('');
   $$('[data-opt]').forEach(c => c.onchange = () => { L.packs = c.checked ? [...L.packs, c.dataset.opt] : L.packs.filter(x => x !== c.dataset.opt); lobbyChanged(); });
   const mpk = mapPack(L.mapId); $('#lobby-maphint') && ($('#lobby-maphint').textContent = mpk ? `この地図では拡張「${PACKS.find(p => p.id === mpk)?.name.replace(/^拡張「|」$/g, '')}」が必ず入り、${PACK_BY_ID[mpk]?.addDeck ? '拡張の札が基本の山札に加わります' : L.packs.includes('opt:basepool') ? '山札は拡張の100枚に基本の100枚を加えた200枚になります' : '山札が拡張の100枚に入れ替わります'}` : '');
+  { const w = lobbyWarnings(L); $('#lobby-warn').innerHTML = w.length ? '<b>⚠ 遊び方が大きく変わります</b><ul>' + w.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : ''; }
   $('#btn-start').hidden = !host;
   $('#btn-start').disabled = L.seats.length < 2;
   $('#btn-start').onclick = startGame;
   $('#lobby-status').hidden = app.mode === 'solo';
   $('#btn-leave').onclick = () => location.href = location.pathname;
 }
+// 基本の山札に札を足す拡張（または地図）が入っているか（「基本の山札を外す」を出すかどうか）
+function hasAddCards(L) {
+  const mp = mapPack(L.mapId); if (mp && !PACK_BY_ID[mp]?.addDeck) return false; // 山札を入れ替える地図では意味がない
+  return [...L.packs.filter(x => !isOpt(x)), mp].some(id => id && PACK_BY_ID[id] && Object.values(PACK_BY_ID[id].cards || {}).some(c => !c.reserve && !c.starter && !c.tome && !c.hired));
+}
+function lobbyWarnings(L) { return deckWarnings([...lobbyPacks(L), mapPack(L.mapId)].filter(Boolean), String(L.mapId).includes(':') ? L.mapId : L.mapId + ':1').warnings; }
+function lobbyPacks(L) { return L.packs.filter(x => !OPTIONS.find(o => o.id === x)?.mapOnly || mapPack(L.mapId)).filter(x => x !== 'opt:nobase' || hasAddCards(L)); }
 function lobbyChanged() { renderLobby(); if (app.mode === 'host') app.host.broadcast({ t: 'lobby', lobby: app.lobby, v: VERSION }); }
 
 // ---------------- 通信（ホスト） ----------------
@@ -230,7 +238,8 @@ function onGuestData(d) {
 // ---------------- ゲーム開始・進行（ホスト／ソロ） ----------------
 function startGame() {
   const L = app.lobby;
-  app.s = E.newGame({ players: L.seats.map(s => ({ name: s.name, cpu: s.kind === 'cpu' })), packs: L.packs.filter(x => !OPTIONS.find(o => o.id === x)?.mapOnly || mapPack(L.mapId)), mapId: L.mapId, seed: (Math.random() * 2 ** 32) >>> 0 });
+  const w = lobbyWarnings(L); if (w.length && !confirm('この組み合わせでは遊び方が大きく変わります。\n\n・' + w.join('\n・') + '\n\nこのまま始めますか？')) return;
+  app.s = E.newGame({ players: L.seats.map(s => ({ name: s.name, cpu: s.kind === 'cpu' })), packs: lobbyPacks(L), mapId: L.mapId, seed: (Math.random() * 2 ** 32) >>> 0 });
   app.undo = []; markUndo();
   enterGame();
   const fx = app.s.fx.slice();
@@ -490,7 +499,7 @@ function render() {
   $$('#reserve .slot').forEach(el => el.onclick = () => tryBuy({ t: 'buy', res: el.dataset.res }, el.dataset.res));
   // 市場
   const inMarket = !!E.room(s, p.room)?.market && p.status === 'in';
-  $('#market').innerHTML = `<div class="mh">市場 <small>${inMarket ? '金貨' + R.marketPrice + 'で購入' : '（市の部屋にいるときだけ買える）'}</small></div>` + D.market.map(m => `<button class="mitem ${inMarket && myTurn && p.gold >= R.marketPrice && s.market[m.id] > 0 ? 'ok' : ''}" data-m="${m.id}" title="${esc(m.desc)}"><img src="${img('t_' + m.id)}"><span>${esc(m.name)}<em>${esc(m.desc)}</em></span><small>${m.id === 'crown' && s.market.crown > 0 ? (m.vp[m.count - s.market.crown] ?? '') + '点・' : ''}残${s.market[m.id]}</small></button>`).join('');
+  $('#market').innerHTML = `<div class="mh">市場 <small>${inMarket ? '金貨' + R.marketPrice + 'で購入' : '（市の部屋にいるときだけ買える）'}</small></div>` + D.market.map(m => `<button class="mitem ${inMarket && myTurn && p.gold >= R.marketPrice && s.market[m.id] > 0 && !(m.onePer && p.items?.[m.id]) ? 'ok' : ''}" data-m="${m.id}" title="${esc(m.desc)}"><img src="${img('t_' + m.id)}"><span>${esc(m.name)}<em>${esc(m.desc)}</em></span><small>${m.id === 'crown' && s.market.crown > 0 ? (m.vp[m.count - s.market.crown] ?? '') + '点・' : ''}残${s.market[m.id]}</small></button>`).join('');
   // 歯車の部屋（地図「古猿の神殿」）: 近くに回せる部屋があれば
   if (s.gears && p.status === 'in' && E.rotateChoices(s, me, true).opts.length) { $('#market').insertAdjacentHTML('beforeend', `<button class="mitem gearbtn ${myTurn ? 'ok' : ''}" id="btn-rotate"><span>⚙ 部品を使って歯車の部屋を回す<em>同じ印の部品を1つ使い、いる部屋か隣の歯車の部屋を好きな向きに</em></span></button>`); $('#btn-rotate').onclick = () => { if (myTurn) act({ t: 'rotate' }); }; }
   // 竜鱗（小拡張「竜狩りの誓い」）: 技・剣・足のどれかに替える
@@ -504,7 +513,7 @@ function render() {
   // プレイヤー
   const order = s.order || s.players.map((_, i) => i);
   $('#players').innerHTML = order.map(i => {
-    const q = s.players[i], sc = E.score(s, i), hide = i !== me && !s.over;
+    const q = s.players[i], sc = E.score(s, i), hide = i !== me && !s.over && s.players[me]?.status === 'in';
     const st = q.status === 'escaped' ? '<b class="st esc">脱出</b>' : q.status === 'out' ? `<b class="st ko">気絶${q.deep ? '（0点）' : ''}</b>` : '';
     return `<div class="pl ${i === s.turn ? 'cur' : ''} ${i === me ? 'mine' : ''}" data-p="${i}" style="--c:${COLORS[i]}">
       <img class="pav" src="${img('p' + i)}">
@@ -759,6 +768,11 @@ function itemsRules() {
   <p class="small">持ち物はプレイヤー欄に絵つきで出る（マウスを乗せると説明）。取っておいた秘密は画面右下のボタンで使う。</p>
   ${(D.secrets.prisoner || []).length ? `<p class="small">地図「地下墓地」の⛓牢から助け出せる囚人（2人ずつ）:</p><div class="legend items">${D.secrets.prisoner.map(d => row('t_' + d.id, d.name, secretDesc(d))).join('')}</div>` : ''}`;
 }
+function activePacks() {
+  if (app.view?.packs) return app.view.packs.filter(x => x !== 'base' && !isOpt(x));
+  if (app.lobby && document.querySelector('#scr-lobby.active')) return [...(app.lobby.packs || []), mapPack(app.lobby.mapId)].filter(x => x && !isOpt(x));
+  return [];
+}
 function showRules() {
   modal(`<h2>あそびかた</h2><div class="rules">
   <p>竜が眠る洞窟に忍びこみ、<b>秘宝を持って地上へ戻る</b>ダンジョンローグ。物音を立てると竜が目を覚まして襲ってくる。命あるうちに地上へ脱出せよ。</p>
@@ -772,7 +786,7 @@ function showRules() {
   <li>${IC.sk} 技で列や常設のカードを買う（捨て札に入り、次からデッキで使える）。仕掛けは買うとすぐ効果。</li>
   <li>${IC.sw} 剣で怪物を倒すと報酬。通路の「牙」は1つにつき剣1で払う（足りないと1ダメージ）。</li>
   <li>${IC.bt} 足1で通路を1本進む。<b>水晶洞</b>に入るとその手番はもう歩けない。</li>
-  <li>手番の終わりに列が補充される。新しい札に <b>🐉竜の紋章</b> があると<b>竜の襲撃</b>。</li></ul>
+  <li>手番の終わりに列が補充される。新しい札に <b><img class="dmarki" src="assets/img/dmark.webp" alt="">竜の紋章</b> があると<b>竜の襲撃</b>。</li></ul>
   <h3>通路の印</h3>
   <div class="legend">
     <div><svg viewBox="-24 -24 48 48"><g class="ti foot">${TUN_SVG.foot}</g></svg><span><b>足+</b> この通路は足が1つ余分に要る（数字があればその数）</span></div>
@@ -802,7 +816,7 @@ function showRules() {
   <li>だれかが脱出／気絶すると<b>カウントダウン</b>開始。その人の手番ごとに竜が荒れ狂い、最後は全員気絶。</li>
   <li>気絶したとき<b>深層</b>にいると0点。浅い層なら救出され生存できるが脱出ボーナスはなくなる。</li></ul>
   <h3>得点</h3><p>秘宝＋カードの点＋金貨＋秘密トークン＋冠＋脱出ボーナス。</p>
-  <h3>地図「地下墓地」（拡張「亡者の地下墓地」）</h3><ul>
+  <div class="rsec" data-pk="catacomb"><h3>地図「地下墓地」（拡張「亡者の地下墓地」）</h3><ul>
   <li>この地図を選ぶと拡張が必ず入り、ダンジョンの山札（100枚）が拡張の札に入れ替わる。</li>
   <li><b>霧</b>: まだ見えていない部屋は描かれない。部屋に入ると、そこから通路でつながる部屋が見える（点線の通路は先が見えていない）。「見通す」札でもっと先まで見える。</li>
   <li><b>👻 呪われた部屋</b>: 初めて見えたとき竜の袋に<b>霊の玉</b>が1つ入る（最大4つ）。竜の襲撃で霊の玉を引くと、ダンジョンにいる<b>全員</b>が1ダメージ（玉は袋に戻る）。「祓う」札で減らせ、<b>祓った人は1つにつき金貨2枚</b>をもらう。</li>
@@ -810,59 +824,68 @@ function showRules() {
   <li><b>関所</b>: 入口のすぐ下の段の通路は、下りの一方通行が多い。上りは真ん中の<b>錠の近道</b>（合鍵か解錠針）か、端の<b>険しい登り道</b>（足+2）だけ。秘宝を取って早く帰るなら鍵を用意しておこう。</li>
   <li><b>🗝 解錠針</b>: 各自1本から始める（残りの本数はプレイヤー欄の持ち物「解錠針 n」）。<b>錠前の部屋</b>に入ると1本使って開ける（1部屋1回だけ・早い者勝ち）。💎宝箱=大きな秘密1つ、📖書庫=「禁書の写本」（1点・技+1・1枚引く）を捨て札に、⛓牢=囚人2人（すぐ効くものと得点になるものがある）。錠の通路も解錠針1本で開き、以後は誰でも通れる。</li>
   <li><b>💧 癒しの泉</b>: 入るたびに体力1回復（1手番1回）。<b>🐸 蛙の祭壇</b>: 入ると「黄金の蛙」（5点）を1つもらう（1手番1回・全部で3つ）。</li>
-  <li><b>🌀 転移門</b>: 紫の点線でつながった離れた2部屋は、足1で行き来できる（印なし）。</li></ul>
-  <h3>地図「牙の坑道」（拡張「剣と牙の坑道」）</h3><ul>
+  <li><b>🌀 転移門</b>: 紫の点線でつながった離れた2部屋は、足1で行き来できる（印なし）。</li></ul></div>
+  <div class="rsec" data-pk="blade"><h3>地図「牙の坑道」（拡張「剣と牙の坑道」）</h3><ul>
   <li>この地図を選ぶと拡張が必ず入り、ダンジョンの山札（100枚）が拡張の札に入れ替わる（設定「基本の山札も混ぜる」で基本の100枚も混ぜられる）。</li>
   <li><b>⚔ 剣の祭壇</b>: 入ったとき、この手番の剣が2あれば、剣2を払って「剣聖の勲章」（5点）／金貨3と体力1回復／物音−3と足+1 から1つ選べる（やめてもよい。1人1部屋1回）。</li>
   <li><b>剣の門</b>（✕の印の通路）: この手番の剣が3ないと通れない。通っても剣は減らない。剣がなくても遠回りで帰れる。</li>
   <li>この拡張が入ると（どの地図でも）: 常設に<b>深層の岩喰い鬼</b>（深層にいるときだけ戦える・剣3で金貨3・何度でも）が加わり、最初のデッキの忍び足1枚が<b>短刀</b>（剣1・武器）になる。</li>
-  <li>「ほかの武器が場にあれば」「場のほかの仲間1枚につき」など、武器と仲間を並べるほど強くなる札が多い。<b>手番の終わりに竜が火を吐く</b>札・<b>ほかの全員が1枚引く</b>札は、代償のぶん強い。</li></ul>
-  <h3>地図「潮騒の洞窟」（拡張「潮騒の洞窟」）</h3><ul>
+  <li>「ほかの武器が場にあれば」「場のほかの仲間1枚につき」など、武器と仲間を並べるほど強くなる札が多い。<b>手番の終わりに竜が火を吐く</b>札・<b>ほかの全員が1枚引く</b>札は、代償のぶん強い。</li></ul></div>
+  <div class="rsec" data-pk="tide"><h3>地図「潮騒の洞窟」（拡張「潮騒の洞窟」）</h3><ul>
   <li>この地図を選ぶと拡張が必ず入り、拡張の札（38枚）が基本の山札に加わる。</li>
   <li><b>🌊 水没した部屋</b>（青い部屋）: 深層へ降りる通路の先は、市場でなければ必ず水没している（深層へは水の中か市場を通って入る）。ここで手番を始めたら、その手番のうちに水没していない部屋へ出ないと、手番の終わりに1ダメージ。</li>
   <li><b>水路</b>（波の印）: 水没した部屋どうしの通路。足が1つ余分に要る。</li>
   <li><b>物音の通路</b>（音の印）: 歩いて通ると物音+1（数字があればその数）。瞬間移動なら鳴らない。</li>
   <li><b>金貨の部屋</b>（金の数字）: 初めて入ったとき、その数の金貨をもらう（1人1部屋1回）。自分が取った部屋は暗くなって✓が付き、取った人の色の点が下に並ぶ。</li>
-  <li>市場に<b>潜水具</b>（水路を足1で通れ、水没した部屋でもダメージなし・5点）が2つ加わる。常設に<b>金鱗の大ナマズ</b>（水没した部屋にいるときだけ戦える・剣2で金貨2・何度でも）が加わる。</li>
-  <li>「泳ぐ」札はその手番だけ潜水具と同じように水路を通れる。水にかかわる札はこの地図でだけ山札に入る（ほかの地図でこの拡張を入れたときは23枚）。</li></ul>
-  <h3>地図「呪われた王墓」（拡張「呪われた王墓」）</h3><ul>
+  <li>市場に<b>潜水具</b>（水路を足1で通れ、水没した部屋でもダメージなし・5点）が人数分加わる（1人1つまで）。常設に<b>金鱗の大ナマズ</b>（水没した部屋にいるときだけ戦える・剣2で金貨2・何度でも）が加わる。</li>
+  <li>「泳ぐ」札はその手番だけ潜水具と同じように水路を通れる。水にかかわる札はこの地図でだけ山札に入る（ほかの地図でこの拡張を入れたときは23枚）。</li></ul></div>
+  <div class="rsec" data-pk="tomb"><h3>地図「呪われた王墓」（拡張「呪われた王墓」）</h3><ul>
   <li>この地図を選ぶと拡張が必ず入り、拡張の札（40枚）が基本の山札に加わる。</li>
-  <li><b>💀 呪い</b>: ゲームの終わりに1つにつき<b>−2点</b>。呪いは札や墓守の王で解ける。だれが何個持っているかは見える。</li>
+  <li><b>💀 呪い</b>: ゲームの終わりに1つにつき<b>−2点</b>。呪いは札や呪い喰いの近衛兵で解ける。だれが何個持っているかは見える。</li>
   <li><b>区画</b>: 地図は4つの区画に分かれる（上層・深層の西／中央／東。深層は縦の線で区切る）。<b>墓守の王</b>はどれかの区画にいる（光っている名札）。</li>
-  <li><b>墓守の王</b>（常設）: 同じ区画の部屋にいるときだけ戦える。剣2で「宝を奪う」＝金貨4と呪い1、剣3で「呪いを解く」＝自分の呪いを半分（切り上げ）解く。何度でも戦える。</li>
-  <li><b>墓守の王が動く</b>: 倒されたとき・「墓守の王が動く」札や秘密のとき、くじで4つの区画から1つを選んで移る。<b>ほかの区画へ移ったら、移った先の区画の部屋にいる全員が呪い1</b>。</li>
+  <li><b>墓守の王の近衛兵</b>（常設・2種類）: 墓守の王と同じ区画の部屋にいるときだけ戦える（<b>王の区画</b>）。<b>宝物庫の近衛兵</b>（剣2）＝金貨4と呪い1、<b>呪い喰いの近衛兵</b>（剣3）＝自分の呪いを半分（切り上げ）解く。何度でも戦える。倒すと墓守の王が動く。</li>
+  <li><b>墓守の王が動く</b>: 近衛兵が倒されたとき・「墓守の王が動く」札や秘密のとき、くじで4つの区画から1つを選んで移る。<b>ほかの区画へ移ったら、移った先の区画の部屋にいる全員が呪い1</b>。</li>
   <li><b>呪いの通路</b>（髑髏の印）: 歩いて通ると呪い1。瞬間移動なら呪われない。</li>
   <li><b>👑 黄金の王の仮面</b>: 深層のひと部屋。最初に入った人が10点。</li>
   <li>市場に<b>生命の護符</b>（買ったとき体力1回復・6点）が2つ加わる。秘密に黄金の甲虫（3点）・王妃の宝石箱（金貨5）・王の黄金杯（7点）。どれも見つけると墓守の王が動く。</li>
-  <li>呪いにかかわる札はこの地図でだけ山札に入る（ほかの地図でこの拡張を入れたときは19枚）。</li></ul>
-  <h3>地図「ドワーフの鉱山」「蜘蛛の巣」（拡張「黄金と絹の探検」）</h3><ul>
+  <li>呪いにかかわる札はこの地図でだけ山札に入る（ほかの地図でこの拡張を入れたときは19枚）。</li></ul></div>
+  <div class="rsec" data-pk="goldsilk"><h3>地図「ドワーフの鉱山」「蜘蛛の巣」（拡張「黄金と絹の探検」）</h3><ul>
   <li>どちらかの地図を選ぶと拡張が必ず入り、拡張の札が基本の山札に加わる（鉱山23枚・巣22枚）。</li>
   <li><b>⛏ 鉱脈</b>（鉱山・8つ）: その部屋にいるとき、市場の欄の「鉱脈を掘る」で技を払って金貨をもらう（上層 技3→金貨4、深層 技4→6、深い所 技5→8）。早い者勝ち。<b>掘った手番はもう歩けない</b>（瞬間移動はできる）。</li>
   <li><b>採掘の順位</b>（鉱山）: ゲームの終わりに、掘った鉱脈の数が多い順に<b>15／8／4点</b>（1つ以上掘った人だけ。同じ数なら深い鉱脈を掘った人が上）。</li>
   <li><b>昇降機</b>（鉱山・左右に1本ずつ）: 上層と深層を結ぶ通路。通るとき金貨1。</li>
   <li><b>蜘蛛の巣</b>（巣・10本）: 最初に通る人が剣1（剣がなければ足+1）で払う。払った人は<b>巣の点</b>（1〜4・自分にだけ見える）をもらう。払われた巣はだれでもふつうに通れる。</li>
   <li><b>🕸 絹の繭</b>（巣・6部屋）: 剣1で切り開くまで中身（秘密か金貨5）が取れない。開いた繭は、まだ取っていない人ならだれでも取れる。</li>
-  <li><b>女王蜘蛛の蓄え</b>（巣・常設に4枚）: 技8で使う。それぞれ1回だけ（金貨7／回復2と黄金の聖典／足2剣2金貨2／物音−4と黄金の聖典）。</li></ul>
-  <h3>地図「古猿の密林」「古猿の神殿」（拡張「古猿の神殿」）</h3><ul>
+  <li><b>女王蜘蛛の蓄え</b>（巣・常設に4枚）: 技8で使う。それぞれ1回だけ（金貨7／回復2と黄金の聖典／足2剣2金貨2／物音−4と黄金の聖典）。</li></ul></div>
+  <div class="rsec" data-pk="ape"><h3>地図「古猿の密林」「古猿の神殿」（拡張「古猿の神殿」）</h3><ul>
   <li>どちらかの地図を選ぶと拡張が必ず入り、拡張の札が基本の山札に加わる（密林22枚・神殿25枚）。どちらの地図でも、市場に<b>時戻しの砂時計</b>（買ったとき竜の袋から自分の玉を3つ取り除く・5点）が2つ加わる。</li>
   <li><b>からくり部品</b>: 歯車⚙・ばね🌀・油壺🏺の3種類。</li>
   <li><b>密林</b>: 部品は通路に置かれていて、歩いて通ると拾う（瞬間移動では拾えない）。常設の<b>石の番兵</b>（剣3・全部で3回）を倒すと、番兵の部品を1つ選んでもらう。ゲームの終わりに部品は<b>種類ごとに 数×数 点</b>（1つ1点・2つ4点・3つ9点・4つ16点…）。つたの通路（物音+1）がある。</li>
-  <li><b>神殿</b>: 最初に部品を3つ配る（中身は本人にだけ見える・点にならない）。<b>歯車の部屋</b>（印つき）は向きによって通れる通路が変わる（暗い通路は閉じている）。同じ印の部品を1つ使うと、自分がいる歯車の部屋か隣の歯車の部屋を好きな向きに回せる（市場の欄のボタン）。<b>竜の襲撃のたびに</b>くじで、ある印の部屋・全部の部屋が1つ回る（回らないこともある）。どの向きでも、入口から戻れなくなることはない。</li></ul>
-  <h3>拡張「旅の仲間たち」（35枚・山札に足す・どの地図でも）</h3><ul>
+  <li><b>神殿</b>: 最初に部品を3つ配る（中身は本人にだけ見える・点にならない）。<b>歯車の部屋</b>（印つき）は向きによって通れる通路が変わる（暗い通路は閉じている）。同じ印の部品を1つ使うと、自分がいる歯車の部屋か隣の歯車の部屋を好きな向きに回せる（市場の欄のボタン）。<b>竜の襲撃のたびに</b>くじで、ある印の部屋・全部の部屋が1つ回る（回らないこともある）。どの向きでも、入口から戻れなくなることはない。</li></ul></div>
+  <div class="rsec" data-pk="party"><h3>拡張「旅の仲間たち」（35枚・山札に足す・どの地図でも）</h3><ul>
   <li><b>分かれ道</b>: この印の札が列に現れると、ダンジョンにいる全員が（次の手番の人から順に）選択肢を1つずつ選ぶ。選んだ効果はその人だけに効く。</li>
-  <li><b>かけつけ</b>: ほかの人の手番に竜の襲撃が起きたとき（物音が袋に入った後・玉を引く前）、またはほかの人が秘宝を取ったとき、この札が手札にあれば自動で出て効果が起きる。出た札は捨て札になる（次の手番の手札が1枚減る）。竜の袋に自分の玉がないときは「玉を戻す」だけの札は出ない。</li></ul>
-  <h3>拡張「歴戦の冒険者」（20枚・山札に混ぜる）</h3><ul>
+  <li><b>かけつけ</b>: ほかの人の手番に竜の襲撃が起きたとき（物音が袋に入った後・玉を引く前）、またはほかの人が秘宝を取ったとき、この札が手札にあれば自動で出て効果が起きる。出た札は捨て札になる（次の手番の手札が1枚減る）。竜の袋に自分の玉がないときは「玉を戻す」だけの札は出ない。</li></ul></div>
+  <div class="rsec" data-pk="veteran"><h3>拡張「歴戦の冒険者」（20枚・山札に混ぜる）</h3><ul>
   <li>この拡張の札は最初の列には並ばない。その分効果は強力なものが多い。</li>
   <li><b>追加の手番</b>: 手番の終わりに、もう一度自分の手番を行う（列の補充・竜の襲撃はふつうどおり）。追加の手番の中では、追加の手番は取れない。</li>
   <li><b>デッキ内にあればいつでも使える札</b>（履き慣れた長靴・古びた砥石）: シャッフルすると必ず山札の底に入り、山札にある間は手番中にいつでも「山札から出す」で使える。</li>
-  <li><b>亡霊</b>: 倒すと、ダンジョンにいるほかの全員に1ダメージ。</li></ul>
-  <h3>小拡張（どれも20枚・山札に混ぜる・最初の列には並ばない・テスト中）</h3><ul>
-  <li><b>竜狩りの誓い</b>: <b>竜に傷</b>を付けると、全員の傷の合計3つごとに竜の襲撃で引く玉が1つ減る（1つより少なくはならない）。終わりに傷のいちばん多い人に6点、次に多い人に3点。<b>竜鱗</b>は手番中いつでも1枚を技・剣・足のどれか1に替えられ（市場の欄のボタン）、残せば終わりに1枚1点。<b>地上に出たとき</b>の効果は、デッキ（山札・手札・捨て札・場）にあるその札の数だけ起きる。</li>
-  <li><b>影の盗賊ギルド</b>: <b>盗む</b>は同じ部屋か隣の部屋にいる人を選んで金貨を奪う（だれもいなければ、金貨のいちばん多い人から1つ少なく）。<b>予告状</b>は取られていない秘宝の部屋に置く（1人1枚・置き直せる）。自分でその秘宝を取ると+7点、ほかの人がその部屋に入るとその人の物音+2。<b>隠し金庫</b>の札は、出す代わりに「金庫へ」で伏せると、終わりに書かれた点になる（気絶しても深層でなければ点になる）。</li>
-  <li><b>星詠みの塔</b>: <b>星読み</b>はダンジョンの山札の上を見て、好きな札を山札の底へ送る（中身は本人にだけ見える）。<b>遅れて効く札</b>は出した手番には何も起きず、次の自分の手番の始めに効く（脱出・気絶したら消える）。<b>取り置き</b>は列の札1枚に印を置き、次の自分の手番の終わりまで、ほかの人はその札を買えず（怪物は倒せず）、自分は費用1安く買える。</li>
-  <li><b>傭兵団の契約</b>: <b>雇える怪物</b>は、剣で倒す代わりに金貨を払うと（市場の欄のボタン）「雇われ面」の仲間が捨て札に入る（報酬はなし）。<b>給金</b>のある札は、自分の山札をシャッフルするたびに金貨を払い、払えなければ除外される。<b>号令</b>は、この手番で次に出す仲間の効果をもう一度起こす。</li>
-  <li><b>崩れゆく竜窟</b>: <b>崩落</b>はいる部屋の通路を1本ふさぎ、ふさいだ人に2点（どの部屋も入口と行き来できるままの通路だけ選べる）。<b>抜け穴</b>はいる部屋から2部屋先の部屋へ新しい通路を掘る（以後みんなが足1で通れる）。<b>秘宝が転がる</b>は2部屋以内の取られていない秘宝を、隣の秘宝のない部屋へ動かす（予告状もついていく）。</li></ul>
-  </div><div class="pbtns"><button class="btn" data-close>閉じる</button></div>`, { cls: 'wide' });
+  <li><b>亡霊</b>: 倒すと、ダンジョンにいるほかの全員に1ダメージ。</li></ul></div>
+  <div class="rsec" data-pk="ryugari tozoku hoshiyomi yohei hokai"><h3>小拡張（どれも20枚・山札に混ぜる・最初の列には並ばない・テスト中）</h3><ul>
+  <li data-pk="ryugari"><b>竜狩りの誓い</b>: <b>竜に傷</b>を付けると、全員の傷の合計3つごとに竜の襲撃で引く玉が1つ減る（1つより少なくはならない）。終わりに傷のいちばん多い人に6点、次に多い人に3点。<b>竜鱗</b>は手番中いつでも1枚を技・剣・足のどれか1に替えられ（市場の欄のボタン）、残せば終わりに1枚1点。<b>地上に出たとき</b>の効果は、デッキ（山札・手札・捨て札・場）にあるその札の数だけ起きる。</li>
+  <li data-pk="tozoku"><b>影の盗賊ギルド</b>: <b>盗む</b>は同じ部屋か隣の部屋にいる人を選んで金貨を奪う（だれもいなければ、金貨のいちばん多い人から1つ少なく）。<b>予告状</b>は取られていない秘宝の部屋に置く（1人1枚・置き直せる）。自分でその秘宝を取ると+7点、ほかの人がその部屋に入るとその人の物音+2。<b>隠し金庫</b>の札は、出す代わりに「金庫へ」で伏せると、終わりに書かれた点になる（気絶しても深層でなければ点になる）。</li>
+  <li data-pk="hoshiyomi"><b>星詠みの塔</b>: <b>星読み</b>はダンジョンの山札の上を見て、好きな札を山札の底へ送る（中身は本人にだけ見える）。<b>遅れて効く札</b>は出した手番には何も起きず、次の自分の手番の始めに効く（脱出・気絶したら消える）。<b>取り置き</b>は列の札1枚に印を置き、次の自分の手番の終わりまで、ほかの人はその札を買えず（怪物は倒せず）、自分は費用1安く買える。</li>
+  <li data-pk="yohei"><b>傭兵団の契約</b>: <b>雇える怪物</b>は、剣で倒す代わりに金貨を払うと（市場の欄のボタン）「雇われ面」の仲間が捨て札に入る（報酬はなし）。<b>給金</b>のある札は、自分の山札をシャッフルするたびに金貨を払い、払えなければ除外される。<b>号令</b>は、この手番で次に出す仲間の効果をもう一度起こす。</li>
+  <li data-pk="hokai"><b>崩れゆく竜窟</b>: <b>崩落</b>はいる部屋の通路を1本ふさぎ、ふさいだ人に2点（どの部屋も入口と行き来できるままの通路だけ選べる）。<b>抜け穴</b>はいる部屋から「壁ひとつ向こう」（通路で囲まれたすき間の向こう側）の部屋へ、ほかの通路と交差しない新しい通路を掘る（以後みんなが足1で通れる）。<b>秘宝が転がる</b>は2部屋以内の取られていない秘宝を、隣の秘宝のない部屋へ動かす（予告状もついていく）。</li></ul>
+</div>
+    </div><div class="pbtns"><button class="btn" id="btn-rall">すべての拡張の説明</button><button class="btn" data-close>閉じる</button></div>`, { cls: 'wide' });
+  const act = new Set(activePacks()), only = act.size ? '今入っている拡張の説明だけ出しています。' : '拡張の説明は、ロビーで拡張か地図を選ぶと出ます。';
+  const filt = all => {
+    $$('#modal .rsec').forEach(el => { const pks = el.dataset.pk.split(' '); el.hidden = !all && !pks.some(k => act.has(k)); });
+    $$('#modal .rsec li[data-pk]').forEach(el => { el.hidden = !all && !act.has(el.dataset.pk); });
+    $('#rnote').textContent = all ? 'すべての拡張の説明を出しています。' : only; $('#btn-rall').textContent = all ? '入っている拡張だけ' : 'すべての拡張の説明';
+  };
+  let showAll = false; $('#modal .rules').insertAdjacentHTML('afterbegin', '<p class="small" id="rnote"></p>'); filt(false);
+  $('#btn-rall').onclick = () => { showAll = !showAll; filt(showAll); };
 }
 
 // ---------------- チャット ----------------

@@ -338,8 +338,8 @@ CARDS = {
     'shichu': 'miners reinforcing a mine tunnel with thick wooden support beams',
     'kinko': 'a hidden iron safe in a mine wall behind a loose rock, full of gold',
     # 呪われた王墓
-    'boshu': 'an undead mummy king in golden burial mask and crown, wrapped in ancient bandages, rising from a sarcophagus in a torchlit tomb, holding a gold scepter',
-    'boshu2': 'an undead mummy king in golden burial mask kneeling as glowing holy light breaks the purple curse around him in an ancient tomb',
+    'boshu': 'an undead royal guard knight in tarnished golden armor and burial mask standing before a treasure vault door piled with gold, spear raised, torchlit tomb',
+    'boshu2': 'an undead royal guard knight in dark armor whose open chest absorbs swirling purple curse smoke, glowing eyes, ancient tomb corridor',
     'seiyu': 'a small glass vial of golden holy oil with a winged sun symbol, glowing softly',
     'hakaarashi': 'a grave robber pickaxe with a worn wooden handle stuck in a cracked tomb wall',
     'makinuno': 'rolls of old linen bandages and a clay jar of balm on a stone table',
@@ -518,6 +518,8 @@ TOK = {
     't_glory': 'a golden laurel wreath with a small dragon trophy',
     't_yokoku': 'a black calling card with a silver feather and a gold coin',
     't_rubble': 'a pile of broken rocks with a small flag planted on top',
+    # 竜の紋章（札の右上）: 襲撃の絵と同じ赤い竜の、怒った顔を正面から
+    'dmark': 'the head of an enraged crimson red dragon seen from the front, snarling wide open jaws with sharp white fangs, glowing fierce yellow eyes, two curved horns and spiky frills, same red scales as a classic red fantasy dragon, bold readable silhouette, head only',
     'art_5': 'a small golden idol statue of a cat',
     'art_10': 'an ancient jeweled dagger in a golden sheath',
     'art_15': 'a crystal skull with glowing blue eyes',
@@ -537,6 +539,9 @@ for k, d in TOK.items():
 add('title', 'Wide key visual for a fantasy deck-building board game: a group of four small hooded thieves sneaking through a vast cave '
     'full of glittering treasure piles and ancient artifacts, a giant red dragon sleeping curled on a mountain of gold in the background, '
     'one eye slightly open, torchlight and crystal glow, dramatic and fun. ' + STYLE, '16:9')
+add('z_hakaou', 'A towering ghostly undead tomb king made of pale blue spectral mist, wearing a cracked golden crown and tattered royal robes, '
+    'hollow glowing eyes, holding a long scepter, seen from the front, upper body filling the frame, on a pure black background, '
+    'ethereal and translucent, soft glow, no text. Painterly dark fantasy.', '1:1')
 add('board', 'Top-down view of a huge underground dungeon cave system seen from above like an old adventure map: rough dark stone, '
     'glowing crystal clusters, underground streams, scattered bones and coins, deeper areas toward the bottom becoming darker red with lava glow, '
     'the top edge shows grass and daylight of the surface. Low contrast and soft so game pieces can be placed on top, no rooms drawn, no paths, '

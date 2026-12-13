@@ -6,11 +6,11 @@
 export default {
   id: 'tide',
   name: '拡張「潮騒の洞窟」',
-  desc: '【テスト中】洞窟の半分が水に沈んでいる。水路と物音の通路、金貨の部屋、潜水具。',
+  desc: '洞窟の半分が水に沈んでいる。水路と物音の通路、金貨の部屋、潜水具。',
   addDeck: true, // 基本の山札はそのままで、この拡張の札を足す
 
   reserveAdd: [{ card: 'namazu', count: 99, mapOnly: 'tide' }],
-  marketAdd: [{ id: 'diving', name: '潜水具', count: 2, vp: 5, desc: '水路を足1で通れる。水没した部屋で手番を始めてもダメージを受けない。持っていると5点' }],
+  marketAdd: [{ id: 'diving', name: '潜水具', count: 2, perPlayer: true, onePer: true, vp: 5, desc: '水路を足1で通れる。水没した部屋で手番を始めてもダメージを受けない。持っていると5点。人数分あり、1人1つまで' }],
   secrets: {
     small: [
       { id: 'goriki', name: '剛力の薬', count: 2, use: [{ sw: 2 }], keep: true },

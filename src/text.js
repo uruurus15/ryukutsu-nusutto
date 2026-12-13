@@ -72,8 +72,8 @@ export function opsText(ops, nm = x => x) {
     if (o.othersDraw) out.push(`<span class="bad">ほかの全員が${o.othersDraw}枚引く</span>`);
     if (o.endFire) out.push(`<b class="bad">手番の終わりに竜が火を吐く</b>`);
     if (o.medal) out.push('「剣聖の勲章」');
-    if (o.wound) out.push(`竜に傷を${o.wound}つ付ける`);
-    if (o.scale) out.push(`竜鱗+${o.scale}`);
+    if (o.wound) out.push(`<span class="kw" title="竜に傷: 全員の傷の合計3つごとに、竜の襲撃で引く玉が1つ減る。終わりに傷のいちばん多い人に6点、次に多い人に3点">竜に傷</span>を${o.wound}つ付ける`);
+    if (o.scale) out.push(`<span class="kw" title="竜鱗: 持ち越せる資源。自分の手番中いつでも1枚を技・剣・足のどれか1に替えられる（市場の欄のボタン）。残せば終わりに1枚1点">竜鱗</span>+${o.scale}<small>（技・剣・足に替えられる／残せば1点）</small>`);
     if (o.glory) out.push('「英雄の凱旋」（5点）');
     if (o.steal) out.push(`近くの人から金貨を最大${o.steal}盗む`);
     if (o.mark) out.push('秘宝の部屋に予告状を置く');
@@ -82,7 +82,7 @@ export function opsText(ops, nm = x => x) {
     if (o.echo) out.push('<b>号令</b>: 次に出す仲間の効果をもう一度');
     if (o.payday) out.push('次のシャッフルの給金を払わない');
     if (o.collapse) out.push('いる部屋の通路を1本ふさぐ（2点）');
-    if (o.dig) out.push('2部屋先へ抜け穴を掘る');
+    if (o.dig) out.push('壁ひとつ向こうの部屋へ抜け穴を掘る');
     if (o.shift) out.push('近くの秘宝を隣の部屋へ転がす');
     if (o.choose) out.push('どれか1つ: ' + o.choose.map(x => opsText(x, nm)).join(' ／ '));
     if (o.if) out.push(`<span class="cond">${condText(o.if, nm)}: ${opsText(o.then, nm)}${o.else ? `／でなければ ${opsText(o.else, nm)}` : ''}</span>`);

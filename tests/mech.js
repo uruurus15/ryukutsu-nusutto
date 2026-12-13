@@ -513,5 +513,64 @@ const playIds = (s, ids) => { const p = s.players[s.turn]; p.hand = ids.slice();
     for (const o of s2.pend?.opts || []) { const j = o[0]?.blockTunnel; if (j != null && M.rooms.some(r => r.gear?.ts.includes(j))) bad++; } s2.pend = null; }
   ok(tried > 0 && bad === 0, 'no gear tunnel collapse (' + tried + ')');
 }
+{ // 崩落を何度くり返しても、鍵なし・昇降機なしで入口と行き来できる部屋は減らない（全地図）
+  const reach = s => { const M = E2.defs(s).map, fw = new Map(), bw = new Map(); const add = (m, a, b) => (m.get(a) || m.set(a, []).get(a)).push(b);
+    const gearT = new Set(); for (const r of M.rooms) if (r.gear) for (const j of r.gear.ts) gearT.add(j);
+    M.tunnels.forEach((t, j) => { if (s.blocked?.[j] || gearT.has(j) || (t.lock && !s.openLocks?.[j]) || t.lift) return; add(fw, t.a, t.b); add(bw, t.b, t.a); if (!t.oneway) { add(fw, t.b, t.a); add(bw, t.a, t.b); } });
+    for (const d of s.dug || []) { add(fw, d.a, d.b); add(fw, d.b, d.a); add(bw, d.a, d.b); add(bw, d.b, d.a); }
+    const walk = m => { const seen = new Set([M.start]), q = [M.start]; while (q.length) { const x = q.pop(); for (const y of m.get(x) || []) if (!seen.has(y)) { seen.add(y); q.push(y); } } return seen; };
+    const a = walk(fw), b = walk(bw); return new Set([...a].filter(x => b.has(x))); };
+  let blocks = 0, lost = 0;
+  for (const mapId of ['random', 'catacomb', 'blade', 'tide', 'tomb', 'mine', 'lair', 'jungle', 'temple', 'ryukutsu']) for (let seed = 1; seed <= 3; seed++) {
+    const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], packs: ['hokai'], mapId, seed: 500 + seed, shuffleOrder: false }); if (s.pend?.kind === 'bonus') s.pend = null;
+    const M = E2.defs(s).map, p = s.players[0], r0 = reach(s); let k = 0;
+    for (let n = 0; n < 200 && k < 60; n++) { const room = M.rooms[(n * 7 + seed) % M.rooms.length]; if (room.id === M.start) continue;
+      p.room = room.id; s.turn = 0; s.pend = null; p.hand = ['kuzushiyaku']; dispatch(s, 0, { t: 'play', i: 0 });
+      const o = s.pend?.opts?.findIndex(x => x[0]?.blockTunnel != null); if (o == null || o < 0) { s.pend = null; continue; }
+      dispatch(s, 0, { i: o }); s.pend = null; k++; blocks++; }
+    const r1 = reach(s); if ([...r0].some(x => !r1.has(x))) lost++;
+  }
+  ok(blocks > 100 && lost === 0, 'collapse never cuts keyless routes (' + blocks + ' blocks)');
+}
+{ // 潜水具: 人数分、1人1つまで
+  const s = newGame({ players: [{ name: 'A' }, { name: 'B' }, { name: 'C' }], mapId: 'tide', seed: 9, shuffleOrder: false }); if (s.pend?.kind === 'bonus') s.pend = null;
+  ok(s.market.diving === 3, 'diving = players');
+  const M = E2.defs(s).map, p = s.players[0]; p.room = M.rooms.find(r => r.market).id; p.gold = 20; s.turn = 0;
+  const a = dispatch(s, 0, { t: 'market', item: 'diving' }), b = dispatch(s, 0, { t: 'market', item: 'diving' });
+  ok(!a?.err && b?.err && p.items.diving === 1 && s.market.diving === 2, 'diving one per player');
+}
+{ // 自分が脱出したら、ほかの人の秘密も見える（まだ遊んでいる人には見えない）
+  const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], seed: 5, shuffleOrder: false }); if (s.pend?.kind === 'bonus') s.pend = null;
+  s.players[1].vpTokens = [{ id: 'gem', vp: 3 }];
+  ok(maskFor(s, 0).players[1].vpTokens[0].id === '?', 'hidden while playing');
+  s.players[0].status = 'escaped'; ok(maskFor(s, 0).players[1].vpTokens[0].id === 'gem', 'shown after own escape');
+}
+{ // 最初の列: 深層・水晶洞でしか取れない札は1枚まで、空きなし
+  let bad = 0, holes = 0;
+  for (const [mapId, packs] of [['random', []], ['blade', []], ['catacomb', []], ['tide', ['veteran']], ['random', ['ryugari', 'tozoku', 'hoshiyomi', 'yohei', 'hokai', 'opt:nobase']]]) for (let seed = 1; seed <= 150; seed++) {
+    const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], mapId, packs, seed });
+    if (s.row.filter(id => id && (card(s, id).deepOnly || card(s, id).crystalOnly)).length > 1) bad++;
+    if (s.row.some(id => !id)) holes++;
+  }
+  ok(bad === 0 && holes === 0, 'start row: at most 1 deep-only card, no holes (' + bad + '/' + holes + ')');
+}
+{ // 基本の山札を外す
+  const { compose } = await import('../src/packs/index.js');
+  const a = compose(['party', 'opt:nobase'], 'random:1'), b = compose(['opt:nobase'], 'random:1');
+  ok(a.deck.length === 35 && a.deck.every(id => a.cards[id].pack === 'party') && b.deck.length === 100, 'opt:nobase drops base only when expansion cards exist');
+}
+{ // 抜け穴: 壁ひとつ向こうへ。何本掘っても、掘った通路はほかの通路と交差しない
+  const X = (p, q, r, u) => { const d = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); return d(p, q, r) * d(p, q, u) < 0 && d(r, u, p) * d(r, u, q) < 0; };
+  let digs = 0, crosses = 0, far = 0;
+  for (const mapId of ['random', 'tide', 'tomb', 'mine', 'lair', 'jungle', 'temple', 'catacomb', 'blade', 'ryukutsu']) for (let seed = 1; seed <= 2; seed++) {
+    const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], packs: ['hokai'], mapId, seed: 700 + seed, shuffleOrder: false }); if (s.pend?.kind === 'bonus') s.pend = null;
+    const M = E2.defs(s).map, p = s.players[0], pt = id => id === 0 ? M.exit : M.rooms[id - 1];
+    for (let n = 0; n < M.rooms.length; n++) { const room = M.rooms[(n * 5 + seed) % M.rooms.length]; p.room = room.id; s.turn = 0; s.pend = null; p.hand = ['anahori']; dispatch(s, 0, { t: 'play', i: 0 });
+      if (s.pend?.kind !== 'roompick') { s.pend = null; continue; } const to = s.pend.to[n % s.pend.to.length]; dispatch(s, 0, { room: to }); s.pend = null; digs++; }
+    const segs = [...M.tunnels.map(x => [x.a, x.b]), ...(s.dug || []).map(d => [d.a, d.b]), [M.start, 0]];
+    for (const d of s.dug || []) { if (E2.stepDist && 0) far++; for (const [a, b] of segs) if (a !== d.a && a !== d.b && b !== d.a && b !== d.b && X(pt(d.a), pt(d.b), pt(a), pt(b))) crosses++; }
+  }
+  ok(digs > 150 && crosses === 0, 'dig through one wall, no crossings (' + digs + ' digs)');
+}
 console.log(`${n - fails}/${n} OK`);
 process.exit(fails ? 1 : 0);

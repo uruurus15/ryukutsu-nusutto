@@ -130,7 +130,9 @@ input, select { background: #0e0a12; color: var(--text); border: 1px solid var(-
 .card .art { height: 42%; background: center/cover; flex: none; }
 .card .cost { position: absolute; top: 3cqw; left: 3cqw; width: 18cqw; height: 18cqw; border-radius: 50%; background: radial-gradient(#7ac8ff, #1a6ab0); border: 2px solid #fff; color: #fff; font-weight: 900; font-size: 11cqw; display: grid; place-items: center; text-shadow: 0 1px 2px #000; }
 .card .cost.sw { background: radial-gradient(#ff8a7a, #a0201a); border-radius: 6px; }
-.card .dmark { position: absolute; top: 2cqw; right: 3cqw; font-size: 13cqw; filter: drop-shadow(0 0 4px #f40); }
+.card .dmark { position: absolute; top: 2cqw; right: 2cqw; width: 21cqw; height: 21cqw; border-radius: 50%; background: radial-gradient(circle at 50% 40%, #ffe9a8 0%, #f0b040 55%, #9a5a10 100%); border: 2px solid #2a0a04; box-shadow: 0 0 0 1.5px #ffcf6a, 0 0 8px #ff4a1a; display: grid; place-items: center; overflow: hidden; }
+.card .dmark img { width: 92%; height: 92%; object-fit: contain; filter: drop-shadow(0 1px 1px #000); }
+.dmarki { height: 1.3em; vertical-align: -.3em; margin-right: 2px; }
 .card .vp { position: absolute; top: calc(42% - 13cqw); right: 3cqw; background: linear-gradient(#d8a0ff, #7a3ac0); color: #fff; font-weight: 900; border-radius: 6px; padding: 0 4cqw; border: 1px solid #fff; font-size: 10cqw; }
 .card .cbody { padding: 2cqw 4cqw; display: flex; flex-direction: column; gap: 0; flex: 1; min-height: 0; }
 .card .cname { font-weight: 900; font-size: 9.5cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -420,3 +422,6 @@ footer.me { --meh: clamp(210px, 27vh, 300px); display: flex; gap: 10px; padding:
 
 
 .dtabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 8px; } .dtabs .btn { border-left: 5px solid; }
+.kw { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
+.zoneking { opacity: 0; mix-blend-mode: screen; pointer-events: none; transition: opacity 1s; } .zoneking.here { opacity: .5; }
+.lwarn:empty { display: none; } .lwarn { margin-top: 8px; padding: 8px 10px; border: 1px solid #ffb84a; background: #3a2a10; border-radius: 8px; font-size: 13px; color: #ffe0a0; } .lwarn ul { margin: 4px 0 0; padding-left: 18px; }

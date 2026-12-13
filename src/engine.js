@@ -72,7 +72,7 @@ export function newGame({ players, packs = [], mapId = 'random', seed = Date.now
   s.ddiscard = [];
   s.row = Array(R.rowSize).fill(null);
   s.reserve = Object.fromEntries(D.reserve.map(r => [r.card, r.count]));
-  s.market = Object.fromEntries(D.market.map(m => [m.id, m.count]));
+  s.market = Object.fromEntries(D.market.map(m => [m.id, m.perPlayer ? s.players.length : m.count])); // perPlayer: 人数分
   s.dragon = R.dragonCubes;            // 袋の中の竜の黒玉
   s.dragonOut = 0;
   s.rage = R.rageStart[players.length] ?? 0;
@@ -93,7 +93,12 @@ export function newGame({ players, packs = [], mapId = 'random', seed = Date.now
   revealAround(s, M.start, 1);
   // 最初の列（初回は竜の紋章があっても襲わない・登場効果なし）
   const aside = [];
-  for (let i = 0; i < R.rowSize; i++) { let c = drawDungeon(s); while (c && card(s, c).noStart) { aside.push(c); c = drawDungeon(s); } s.row[i] = c; }
+  // 最初の列に並べない札（noStart）は脇へ。深層でしか戦えない・買えない札（水晶洞でのみ含む）は1枚まで
+  const deepLim = id => { const c = card(s, id); return !!(c.deepOnly || c.crystalOnly); };
+  let nDeep = 0;
+  for (let i = 0; i < R.rowSize; i++) { let c = drawDungeon(s); while (c && (card(s, c).noStart || (deepLim(c) && nDeep >= 1))) { aside.push(c); c = drawDungeon(s); } if (c && deepLim(c)) nDeep++; s.row[i] = c; }
+  // 山札が脇へよけた札しか残っていなければ、空いた所はそれで埋める（列を空けたままにしない）
+  for (let i = 0; i < R.rowSize; i++) if (!s.row[i] && aside.length) s.row[i] = aside.shift();
   if (aside.length) { s.deck.push(...aside); shuffle(s, s.deck); }
   s.players.forEach(p => drawCards(s, p, R.handSize));
   s.turn = s.order[0];
@@ -210,7 +215,7 @@ export function moveCost(t, s, pid) { return 1 + (t.foot || 0) + (t.water && !(s
 export const webKey = t => t.a + '-' + t.b;
 export function webBlocks(s, t) { return !!(t.web && s.webs && s.webs[webKey(t)] == null); }
 export function canSwim(s, pid) { return !!(s.players[pid]?.items?.diving || (s.turn === pid && s.ts?.swim)); }
-export const ROOM_ONLY = { flooded: '水没した部屋', wander: '墓守の王と同じ区画' };
+export const ROOM_ONLY = { flooded: '水没した部屋', wander: '墓守の王と同じ区画（王の区画）' };
 export function roomHas(s, id, key) { const r = room(s, id); if (!r) return false; return key === 'wander' ? s.wander != null && r.zone === s.wander : !!r[key]; }
 export function canMove(s, pid, e) {
   const p = s.players[pid], ts = s.ts;
@@ -545,8 +550,8 @@ function run(s, pid, ops, src) {
       log(s, 'ふさげる通路がない');
     }
     if (o.dig) {
-      const d = stepDist(s, p.room), to = [...d].filter(([r, k]) => k === 2 && r !== 0).map(([r]) => r);
-      if (to.length) { s.pend = { pid, kind: 'roompick', op: 'digTo', title: '抜け穴を掘る先の部屋（2部屋先）をクリック', to, rest, src }; return; }
+      const to = wallDests(s, p.room);
+      if (to.length) { s.pend = { pid, kind: 'roompick', op: 'digTo', title: '抜け穴を掘る先の部屋（壁ひとつ向こう）をクリック', to, rest, src }; return; }
     }
     if (o.shift) {
       const d = stepDist(s, p.room), to = [...d].filter(([r, k]) => k <= 2 && r !== 0 && s.rooms[r]?.artifact && shiftDests(s, r).length).map(([r]) => r);
@@ -972,6 +977,7 @@ function act(s, pid, a) {
       if (!room(s, p.room)?.market) return { err: 'ここに市場はない' };
       const m = D.market.find(x => x.id === a.item);
       if (!m || !(s.market[m.id] > 0)) return { err: '売り切れ' };
+      if (m.onePer && p.items[m.id]) return { err: `「${m.name}」は1人1つまで` };
       if (p.gold < R.marketPrice) return { err: `金貨が${R.marketPrice}必要` };
       p.gold -= R.marketPrice; s.market[m.id]--;
       if (m.id === 'crown') { const k = m.count - s.market[m.id] - 1; p.crowns.push(m.vp[k] ?? m.vp[m.vp.length - 1]); }
@@ -1116,11 +1122,13 @@ function endGame(s, timeUp) {
 // ---------------- 送信用に伏せる ----------------
 export function maskFor(s, pid) {
   const o = JSON.parse(JSON.stringify(s));
+  // 自分が脱出・気絶して手番がもう来ない人には、ほかの人の点（秘密・隠し金庫の中身）も見せる
+  const doneFor = s.players[pid] && s.players[pid].status !== 'in';
   o.players.forEach((p, i) => {
     // ゲームが終わったら全員の札を見せる（山札は順番を伏せて並べ替え）
     p.deckN = p.deck.length; p.deck = i === pid || s.over ? p.deck.slice().sort() : [];
     if (i !== pid && !s.over) { p.handN = p.hand.length; p.hand = []; }
-    if (i !== pid && !s.over) { p.secrets = p.secrets.map(() => '?'); p.vpTokens = p.vpTokens.map(t => PUBLIC_TOKENS.includes(t.id) ? t : { id: '?', vp: 0 }); p.stashed = (p.stashed || []).map(() => '?'); }
+    if (i !== pid && !s.over && !doneFor) { p.secrets = p.secrets.map(() => '?'); p.vpTokens = p.vpTokens.map(t => PUBLIC_TOKENS.includes(t.id) ? t : { id: '?', vp: 0 }); p.stashed = (p.stashed || []).map(() => '?'); }
   });
   o.deckN = o.deck.length; o.deck = [];
   if (o.pend?.kind === 'foresee' && o.pend.pid !== pid) o.pend.cards = o.pend.cards.map(() => '?');
@@ -1137,6 +1145,40 @@ export function maskFor(s, pid) {
 // みんなの前で手に入れる点（伏せない）
 export const PUBLIC_TOKENS = ['idol', 'medal', 'mask', 'glory', 'yokoku', 'rubble'];
 // 部屋からの歩数（向き・錠は無視。掘った通路は含む）
+// 壁ひとつ向こうの部屋: いる部屋に接する「壁」（通路で囲まれた面）のふちにある部屋のうち、まだつながっていない部屋。
+// 掘る抜け穴はまっすぐで、ほかの通路と交差せず、ほかの部屋の上も通らない（＝その壁の中だけを通る）
+export function wallDests(s, from) {
+  const M = defs(s).map, pt = new Map(M.rooms.map(r => [r.id, r])); pt.set(0, M.exit);
+  const edges = M.tunnels.map(t => [t.a, t.b]); for (const d of s.dug || []) edges.push([d.a, d.b]); edges.push([M.start, 0]);
+  const nb = new Map(); const add = (a, b) => { if (!nb.has(a)) nb.set(a, []); if (!nb.get(a).includes(b)) nb.get(a).push(b); };
+  for (const [a, b] of edges) { add(a, b); add(b, a); }
+  const ang = (a, b) => Math.atan2(pt.get(b).y - pt.get(a).y, pt.get(b).x - pt.get(a).x);
+  for (const [v, l] of nb) l.sort((x, y) => ang(v, x) - ang(v, y));
+  // 面をたどる（u→v の次は、v のまわりで u のひとつ手前の隣へ）
+  const seen = new Set(), faces = [];
+  for (const [u, l] of nb) for (const v of l) {
+    if (seen.has(u + '>' + v)) continue;
+    const f = []; let a = u, b = v, g = 0;
+    while (!seen.has(a + '>' + b) && g++ < 10000) { seen.add(a + '>' + b); f.push(a); const L = nb.get(b), c = L[(L.indexOf(a) - 1 + L.length) % L.length]; a = b; b = c; }
+    faces.push(f);
+  }
+  const area = f => Math.abs(f.reduce((acc, id, i) => { const p = pt.get(id), q = pt.get(f[(i + 1) % f.length]); return acc + p.x * q.y - q.x * p.y; }, 0));
+  const outer = faces.reduce((m, f) => (area(f) > area(m) ? f : m), faces[0]); // 地図の外側の面は壁ではない
+  const cross = (p, q, r, t) => { const d = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); return d(p, q, r) * d(p, q, t) < 0 && d(r, t, p) * d(r, t, q) < 0; };
+  const near = (p, q, r) => { const dx = q.x - p.x, dy = q.y - p.y, L = dx * dx + dy * dy, k = Math.max(0, Math.min(1, ((r.x - p.x) * dx + (r.y - p.y) * dy) / L)); return Math.hypot(p.x + k * dx - r.x, p.y + k * dy - r.y) < 40; };
+  const A = pt.get(from), out = new Set();
+  for (const f of faces) {
+    if (f === outer || !f.includes(from)) continue;
+    for (const b of f) {
+      if (b === from || b === 0 || out.has(b) || nb.get(from)?.includes(b)) continue;
+      const B = pt.get(b);
+      if (edges.some(([c, d]) => c !== from && d !== from && c !== b && d !== b && cross(A, B, pt.get(c), pt.get(d)))) continue;
+      if (M.rooms.some(r => r.id !== from && r.id !== b && near(A, B, r))) continue;
+      out.add(b);
+    }
+  }
+  return [...out];
+}
 function stepDist(s, from) {
   const d = new Map([[from, 0]]); let edge = [from];
   while (edge.length) { const nx = []; for (const x of edge) for (const y of adjacent(s, x)) if (!d.has(y)) { d.set(y, d.get(x) + 1); nx.push(y); } edge = nx; }
@@ -1145,15 +1187,20 @@ function stepDist(s, from) {
 // 秘宝を転がせる先: 隣の、秘宝のない部屋（地上・入口は除く）
 function shiftDests(s, from) { return adjacent(s, from).filter(r => r !== 0 && !s.rooms[r]?.artifact && !room(s, r)?.entrance); }
 // 通路 j をふさいでも、入口から行ける部屋・入口へ戻れる部屋が減らないか（一方通行を守る。歯車の部屋の通路は閉じているものとして調べる）
-function reachSet(s, extra) {
+// strict: 鍵の要る通路（開いていない錠）・昇降機は通れないものとして調べる
+function reachSet(s, extra, strict) {
   const M = defs(s).map, gt = s.gears ? gearOfTunnel(M) : {}, fw = new Map(), bw = new Map();
   const add = (m, a, b) => (m.get(a) || m.set(a, []).get(a)).push(b);
-  M.tunnels.forEach((t, j) => { if (j === extra || s.blocked?.[j] || gt[j] != null) return; add(fw, t.a, t.b); add(bw, t.b, t.a); if (!t.oneway) { add(fw, t.b, t.a); add(bw, t.a, t.b); } });
+  M.tunnels.forEach((t, j) => { if (j === extra || s.blocked?.[j] || gt[j] != null) return; if (strict && ((t.lock && !s.openLocks?.[j]) || t.lift)) return; add(fw, t.a, t.b); add(bw, t.b, t.a); if (!t.oneway) { add(fw, t.b, t.a); add(bw, t.a, t.b); } });
   for (const d of s.dug || []) { add(fw, d.a, d.b); add(fw, d.b, d.a); add(bw, d.a, d.b); add(bw, d.b, d.a); }
   const walk = m => { const seen = new Set([M.start]), q = [M.start]; while (q.length) { const x = q.pop(); for (const y of m.get(x) || []) if (!seen.has(y)) { seen.add(y); q.push(y); } } return seen; };
   const f = walk(fw), b = walk(bw); return [...f].filter(x => b.has(x));
 }
-function safeToBlock(s, j) { const before = reachSet(s, -1), after = new Set(reachSet(s, j)); return before.every(x => after.has(x)) && s.players.every(q => q.status !== 'in' || !before.includes(q.room) || after.has(q.room)); }
+// 通路をふさいでも、入口と行き来できる部屋が減らない（鍵なし・昇降機なしの道でも減らない）ときだけふさげる
+function safeToBlock(s, j) {
+  for (const strict of [false, true]) { const before = reachSet(s, -1, strict), after = new Set(reachSet(s, j, strict)); if (!before.every(x => after.has(x))) return false; }
+  return true;
+}
 // 札を出す（遅れて効く札は次の手番へ、号令が残っていれば仲間の効果を2回）
 function playCard(s, pid, c) {
   const p = s.players[pid], d = card(s, c);

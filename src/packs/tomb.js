@@ -20,8 +20,9 @@ export default {
   },
 
   cards: {
-    boshu: { name: '墓守の王（宝を奪う）', type: 'monster', sw: 2, reserve: true, roomOnly: 'wander', reward: [{ gd: 4 }, { curse: 1 }, { wander: 1 }] },
-    boshu2: { name: '墓守の王（呪いを解く）', type: 'monster', sw: 3, reserve: true, roomOnly: 'wander', reward: [{ uncurseHalf: 1 }, { wander: 1 }] },
+    // 墓守の王の近衛兵（王がいる区画でだけ戦える。倒すと王が動く）
+    boshu: { name: '宝物庫の近衛兵', type: 'monster', sw: 2, reserve: true, roomOnly: 'wander', reward: [{ gd: 4 }, { curse: 1 }, { wander: 1 }] },
+    boshu2: { name: '呪い喰いの近衛兵', type: 'monster', sw: 3, reserve: true, roomOnly: 'wander', reward: [{ uncurseHalf: 1 }, { wander: 1 }] },
 
     // 普通の札（18枚）
     seiyu: { name: '聖油の小瓶', type: 'card', cost: 2, count: 2, mapOnly: 'tomb', play: [{ sk: 1 }, { uncurse: 1 }] },

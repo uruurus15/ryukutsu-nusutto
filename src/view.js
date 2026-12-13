@@ -27,7 +27,7 @@ export function cardHTML(s, id, opts = {}) {
   const tags = [TYPE_NAME[c.type], ...(c.tags || []).map(t => TAG_NAME[t])].filter(Boolean).join('・');
   return `<div class="${cls}" ${opts.attrs || ''}>
     <div class="art" style="background-image:url(${cardArt(c)})"></div>
-    ${corner}${c.fire ? '<div class="dmark" title="竜の紋章: 列に出ると竜が襲ってくる">🐉</div>' : ''}
+    ${corner}${c.fire ? `<div class="dmark" title="竜の紋章: 列に出ると竜が襲ってくる"><img src="${img('dmark')}" alt="竜の紋章"></div>` : ''}
     ${c.vp ? `<div class="vp">${c.vp}</div>` : ''}
     <div class="cbody"><div class="cname">${esc(c.name)}</div>${tags ? `<div class="ctag">${tags}</div>` : ''}<div class="ctext">${cardText(c, nameOf(s))}</div></div>
   </div>`;
@@ -99,6 +99,10 @@ export class Board {
     t += `<rect x="0" y="${M.depthY}" width="${M.w}" height="${M.h - M.depthY}" fill="url(#deepg)"/>`;
     t += `<line x1="0" y1="${M.depthY}" x2="${M.w}" y2="${M.depthY}" class="depthline"/>`;
     if (M.zones) {
+      // 墓守の王がいる区画の背景に、王の姿をうっすら映す（区画の外にはみ出さないよう切り抜く）
+      const zr = [[0, 0, M.w, M.depthY], [0, M.depthY, M.zoneX[0], M.h - M.depthY], [M.zoneX[0], M.depthY, M.zoneX[1] - M.zoneX[0], M.h - M.depthY], [M.zoneX[1], M.depthY, M.w - M.zoneX[1], M.h - M.depthY]];
+      zr.forEach(([x, y, w, h], i) => { const sz = Math.min(w, h) * 1.05;
+        t += `<clipPath id="zclip${i}"><rect x="${x}" y="${y}" width="${w}" height="${h}"/></clipPath><image class="zoneking" data-zone="${i}" href="${img('z_hakaou')}" x="${x + (w - sz) / 2}" y="${y + (h - sz) / 2}" width="${sz}" height="${sz}" clip-path="url(#zclip${i})" preserveAspectRatio="xMidYMid slice"/>`; });
       for (const x of M.zoneX) t += `<line x1="${x}" y1="${M.depthY}" x2="${x}" y2="${M.h}" class="zoneline"/>`;
       M.zones.forEach((z, i) => { t += `<g class="zonetag" data-zone="${i}" transform="translate(${z.x},${z.y})"><title>区画「${ZONE_NAME[i]}」: 墓守の王がここに移ると、この区画の部屋にいる全員が呪い1</title><rect x="-110" y="-26" width="220" height="44" rx="12"/><text class="zn" y="6">${ZONE_NAME[i]}</text><text class="zk" x="82" y="9">💀</text></g>`; });
     }
@@ -207,7 +211,7 @@ export class Board {
     }
     // 墓守の王の区画（名札を光らせ、その区画の部屋に印）
     if (M.zones) {
-      this.svg.querySelectorAll('.zonetag').forEach(el => el.classList.toggle('here', +el.dataset.zone === s.wander));
+      this.svg.querySelectorAll('.zonetag, .zoneking').forEach(el => el.classList.toggle('here', +el.dataset.zone === s.wander));
       for (const r of M.rooms) this.svg.querySelector(`.room[data-room="${r.id}"]`)?.classList.toggle('wander', r.zone === s.wander);
       for (const r of M.rooms) if (r.mask) this.svg.querySelector(`.room[data-room="${r.id}"] .f-mask`)?.classList.toggle('opened', !!s.maskTaken);
     }

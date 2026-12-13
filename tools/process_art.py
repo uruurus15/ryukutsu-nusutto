@@ -41,6 +41,8 @@ def main():
             im.convert('RGB').resize((360, 360), Image.LANCZOS).save(OUT / f'{n}.webp', quality=80)
         elif n == 'title':
             im.convert('RGB').resize((1600, 900), Image.LANCZOS).save(OUT / 'title.webp', quality=80)
+        elif n.startswith('z_'):  # 盤面の背景に薄く重ねる絵（黒地のまま、画面で screen 合成）
+            im.convert('RGB').resize((640, 640), Image.LANCZOS).save(OUT / f'{n}.webp', quality=80)
         elif n == 'board':
             im.convert('RGB').resize((1000, 1400), Image.LANCZOS).save(OUT / 'board.webp', quality=78)
         else:
