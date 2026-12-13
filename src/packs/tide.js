@@ -34,14 +34,14 @@ export default {
     awa: { name: '波間の泡', type: 'card', cost: 2, count: 1, mapOnly: 'tide', play: [{ draw: 1 }, { swim: 1 }] },
     kirehashi: { name: '宝の地図の切れ端', type: 'card', cost: 4, count: 1, play: [{ sk: 1 }, { takeAdjacentSecret: 1 }] },
     rashinban: { name: '難破船の羅針盤', type: 'card', cost: 6, count: 1, fire: true, mapOnly: 'tide', play: [{ bt: 3 }, { sk: 1 }, { swim: 1 }] },
-    shiomizu: { name: '潮水の気付け薬', type: 'card', cost: 4, count: 2, play: [{ heal: 1 }, { sk: 2 }, { if: 'flooded', then: [{ heal: 1 }] }] },
+    shiomizu: { name: '潮水の気付け薬', type: 'card', cost: 4, count: 2, mapOnly: 'tide', play: [{ heal: 1 }, { sk: 2 }, { if: 'flooded', then: [{ heal: 1 }] }] },
     // 仲間（7枚）
     todai: { name: '灯台守', type: 'card', cost: 4, count: 2, tags: ['companion'], play: [{ bt: 1 }, { sk: 2 }, { if: 'companion', then: [{ draw: 1 }] }] },
     shinjutori: { name: '真珠採り', type: 'card', cost: 3, count: 2, mapOnly: 'tide', tags: ['companion'], play: [{ sk: 1 }, { gd: 1 }, { if: 'flooded', then: [{ gd: 2 }] }] },
     suifu: { name: '陽気な水夫', type: 'card', cost: 2, count: 2, tags: ['companion'], play: [{ sw: 1 }, { sk: 1 }, { cl: 1 }, { if: 'companion', then: [{ cl: -2 }] }] },
     sensuifu: { name: '潜水夫', type: 'card', cost: 5, count: 1, mapOnly: 'tide', tags: ['companion'], play: [{ bt: 2 }, { sk: 1 }, { swim: 1 }, { if: 'flooded', then: [{ draw: 1 }] }] },
     // 宝石（4枚）
-    uminonamida: { name: '海の涙', type: 'card', cost: 5, count: 1, fire: true, tags: ['gem'], vp: 3, play: [{ cl: -1 }, { if: 'flooded', then: [{ gd: 2 }] }] },
+    uminonamida: { name: '海の涙', type: 'card', cost: 5, count: 1, mapOnly: 'tide', fire: true, tags: ['gem'], vp: 3, play: [{ cl: -1 }, { if: 'flooded', then: [{ gd: 2 }] }] },
     sango: { name: '珊瑚の冠', type: 'card', cost: 6, count: 1, fire: true, tags: ['gem'], vp: 4, play: [{ sk: 2 }] },
     yakogai: { name: '夜光貝', type: 'card', cost: 3, count: 2, tags: ['gem'], vp: 2, play: [{ bt: 1 }, { cl: 1 }] },
 

@@ -50,7 +50,7 @@ export default {
     houtaimojya: { name: '包帯の亡者', type: 'monster', sw: 2, count: 2, reward: [{ gd: 2 }, { cl: -1 }] },
     kochugun: { name: '人喰い甲虫の群れ', type: 'monster', sw: 2, count: 1, danger: 1, reward: [{ gd: 2 }, { heal: 1 }] },
     yamainu: { name: '墓所の山犬', type: 'monster', sw: 3, count: 1, reward: [{ gd: 3 }, { cl: -1 }] },
-    konoe: { name: '呪われた近衛兵', type: 'monster', sw: 4, count: 1, fire: true, reward: [{ gd: 4 }, { uncurse: 1 }] },
+    konoe: { name: '呪われた近衛兵', type: 'monster', sw: 4, count: 1, mapOnly: 'tomb', fire: true, reward: [{ gd: 4 }, { uncurse: 1 }] },
     shishizo: { name: '謎かけの獅子像', type: 'monster', sw: 5, count: 1, fire: true, deepOnly: true, reward: [{ gd: 5 }, { draw: 1 }] },
     mezame: { name: '目覚めた墓守', type: 'monster', sw: 3, count: 1, fire: true, mapOnly: 'tomb', arrive: [{ wander: 1 }], reward: [{ gd: 3 }, { uncurse: 1 }] },
 

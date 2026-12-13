@@ -107,7 +107,7 @@ for (const pk of PACKS) {
     if (D.deck.filter(id => card(s3, id).pack === 'tomb').length !== 37 || D.deck.length !== 137) bad('呪われた王墓の山札: ' + D.deck.length);
     if (!(s3.wander >= 1 && s3.wander <= 3) || !D.reserve.some(r => r.card === 'boshu') || !D.market.some(m => m.id === 'gofu')) bad('呪われた王墓の準備'); }
   { const s4 = newGame({ players: [{ name: 'a' }, { name: 'b' }], packs: ['tomb'], mapId: 'random', seed: 3 }); const D = defs(s4);
-    if (D.deck.length !== 119 || D.reserve.some(r => r.card === 'boshu') || D.market.some(m => m.id === 'gofu') || s4.wander != null) bad('ふつうの地図に王墓専用のものが混ざる: ' + D.deck.length); }
+    if (D.deck.length !== 118 || D.reserve.some(r => r.card === 'boshu') || D.market.some(m => m.id === 'gofu') || s4.wander != null) bad('ふつうの地図に王墓専用のものが混ざる: ' + D.deck.length); }
   for (let k = 1; k <= 20; k++) { // 鉱山: 鉱脈8・昇降機2 / 巣: 巣10・繭6（繭に秘宝なし）
     const m = GX.generateMine(k * 7919), l = GX.generateLair(k * 7919);
     if (m.rooms.filter(r => r.vein).length !== 8 || m.tunnels.filter(t => t.lift).length !== 2) bad(`鉱山 seed${k}: 仕掛けの数`);
@@ -145,7 +145,9 @@ for (const pk of PACKS) {
     if (!D.market.some(m => m.id === 'diving') || !D.market.some(m => m.id === 'crown')) bad('潮騒の洞窟の市場');
     if (!D.reserve.some(r => r.card === 'namazu')) bad('潮騒の洞窟の常設に大ナマズがない'); }
   { const s2 = newGame({ players: [{ name: 'a' }, { name: 'b' }], packs: ['tide'], mapId: 'random', seed: 3 }); const D = defs(s2);
-    if (D.deck.some(id => card(s2, id).mapOnly === 'tide') || D.reserve.some(r => r.card === 'namazu') || D.deck.length !== 123) bad('ふつうの地図に潮騒の洞窟専用の札が混ざる: ' + D.deck.length); }
+    if (D.deck.some(id => card(s2, id).mapOnly === 'tide') || D.reserve.some(r => r.card === 'namazu') || D.deck.length !== 120) bad('ふつうの地図に潮騒の洞窟専用の札が混ざる: ' + D.deck.length); }
+  { const s5 = newGame({ players: [{ name: 'a' }, { name: 'b' }], packs: ['ape'], mapId: 'random', seed: 3 }); const D = defs(s5);
+    if (D.deck.some(id => card(s5, id).mapOnly)) bad('ふつうの地図に古猿専用の札が混ざる'); }
   const cs = newGame({ players: [{ name: 'a' }, { name: 'b' }], mapId: 'catacomb', seed: 3 });
   if (!cs.packs.includes('catacomb')) bad('地下墓地で拡張が入らない');
   const dk = defs(cs).deck; if (dk.length !== 100 || dk.some(id => card(cs, id).pack !== 'catacomb')) bad('地下墓地の山札が拡張の100枚でない');

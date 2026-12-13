@@ -37,7 +37,7 @@ export default {
     taiyoseki: { name: '太陽石', type: 'card', cost: 5, count: 1, fire: true, tags: ['gem'], vp: 3, play: [{ bt: 1 }] },
 
     // 怪物（5枚）
-    oozaru: { name: '暴れ大猿', type: 'monster', sw: 3, count: 1, reward: [{ gd: 2 }, { gainPart: 1 }] },
+    oozaru: { name: '暴れ大猿', type: 'monster', sw: 3, count: 1, mapOnly: ['jungle', 'temple'], reward: [{ gd: 2 }, { gainPart: 1 }] },
     mitsurinhebi: { name: '密林の大蛇', type: 'monster', sw: 4, count: 1, fire: true, reward: [{ gd: 4 }, { heal: 1 }] },
     guntaiari: { name: '軍隊蟻', type: 'monster', sw: 2, count: 1, danger: 1, reward: [{ gd: 2 }] },
     ugokusekizo: { name: '動く石像', type: 'monster', sw: 5, count: 1, fire: true, deepOnly: true, reward: [{ gd: 6 }, { draw: 1 }] },
@@ -45,6 +45,6 @@ export default {
 
     // 仕掛け（2枚）
     otoshiana: { name: '落とし穴の見張り', type: 'device', cost: 3, count: 1, reward: [{ cl: -2 }, { gd: 1 }] },
-    takarakago: { name: '猿の宝の籠', type: 'device', cost: 5, count: 1, fire: true, reward: [{ gd: 4 }, { gainPart: 1 }] },
+    takarakago: { name: '猿の宝の籠', type: 'device', cost: 5, count: 1, mapOnly: ['jungle', 'temple'], fire: true, reward: [{ gd: 4 }, { gainPart: 1 }] },
   },
 };
