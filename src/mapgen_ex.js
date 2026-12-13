@@ -43,11 +43,11 @@ export function generateTide(seed) {
 }
 
 // ---------------- 呪われた王墓（拡張「呪われた王墓」） ----------------
-// 区画: 上層＝0、深層は横に3つ（西1・中央2・東3）。墓守の王はこの区画のどれかにいて、くじで動く。
+// 区画: 上層＝0、深層は横に2つ（西1・東2）。墓守の王はこの区画のどれかにいて、くじで動く。
 // 呪いの通路 5（通ると呪い1。深層に多め、足+の印は外す）。黄金の王の仮面の間 1（深層の下のほう。最初に入った人が10点）。
 export function generateTomb(seed) {
   const { base, R, rooms, tunnels, level, rowOf } = copyBase(seed, 0x70B3C0D);
-  for (const r of rooms) r.zone = r.deep ? (r.x < W / 3 ? 1 : r.x < (2 * W) / 3 ? 2 : 3) : 0;
+  for (const r of rooms) r.zone = r.deep ? (r.x < W / 2 ? 1 : 2) : 0;
   const plain = t => t.a !== 1 && t.b !== 1 && !t.lock && !t.special && !t.oneway;
   const deepT = R.shuffle(tunnels.filter(t => plain(t) && level(t) > DEPTH_Y)), upT = R.shuffle(tunnels.filter(t => plain(t) && level(t) <= DEPTH_Y && level(t) > 300));
   [...deepT.slice(0, 4), ...upT.slice(0, 1)].forEach(t => { t.curse = 1; delete t.foot; });
@@ -56,9 +56,9 @@ export function generateTomb(seed) {
   mk.mask = true; delete mk.secret;
   // 区画の名札の位置
   const zx = z => { const xs = rooms.filter(r => r.zone === z).map(r => r.x); return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : W / 2; };
-  const zones = [{ x: 120, y: DEPTH_Y - 24 }, { x: W / 6, y: H - 36 }, { x: W / 2, y: H - 36 }, { x: (5 * W) / 6, y: H - 36 }];
+  const zones = [{ x: 120, y: DEPTH_Y - 24 }, { x: W / 4, y: H - 36 }, { x: (3 * W) / 4, y: H - 36 }];
   void zx;
-  return { ...base, id: 'tomb:' + (seed >>> 0), name: '呪われた王墓', tomb: true, zones, zoneX: [W / 3, (2 * W) / 3], rooms, tunnels };
+  return { ...base, id: 'tomb:' + (seed >>> 0), name: '呪われた王墓', tomb: true, zones, zoneX: [W / 2], rooms, tunnels };
 }
 
 // ---------------- 黄金と絹の探検（拡張「黄金と絹の探検」）: ドワーフの鉱山 ----------------

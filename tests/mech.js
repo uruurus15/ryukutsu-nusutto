@@ -321,7 +321,7 @@ function tb() {
 { // 移った区画にいる人だけ呪い。動かなければ呪いなし
   const { s, p, q, M } = tb(); let seen = 0;
   for (let k = 0; k < 40; k++) {
-    const w = s.wander; const other = (w + 1) % 4;
+    const w = s.wander; const other = (w + 1) % 3;
     p.room = M.rooms.find(r => r.zone === other).id; q.room = M.rooms.find(r => r.zone === w).id;
     const pc = p.curses, qc = q.curses; play(s, 'ouke');
     if (s.wander === other) { seen++; ok(p.curses === pc + 1 && q.curses === qc, 'curse in new zone only'); }

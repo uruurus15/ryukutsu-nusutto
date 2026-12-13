@@ -100,7 +100,7 @@ export class Board {
     t += `<line x1="0" y1="${M.depthY}" x2="${M.w}" y2="${M.depthY}" class="depthline"/>`;
     if (M.zones) {
       // 墓守の王がいる区画の背景に、王の姿をうっすら映す（区画の外にはみ出さないよう切り抜く）
-      const zr = [[0, 0, M.w, M.depthY], [0, M.depthY, M.zoneX[0], M.h - M.depthY], [M.zoneX[0], M.depthY, M.zoneX[1] - M.zoneX[0], M.h - M.depthY], [M.zoneX[1], M.depthY, M.w - M.zoneX[1], M.h - M.depthY]];
+      const xs = [0, ...M.zoneX, M.w], zr = [[0, 0, M.w, M.depthY], ...xs.slice(0, -1).map((x, i) => [x, M.depthY, xs[i + 1] - x, M.h - M.depthY])];
       zr.forEach(([x, y, w, h], i) => { const sz = Math.min(w, h) * 1.05;
         t += `<clipPath id="zclip${i}"><rect x="${x}" y="${y}" width="${w}" height="${h}"/></clipPath><image class="zoneking" data-zone="${i}" href="${img('z_hakaou')}" x="${x + (w - sz) / 2}" y="${y + (h - sz) / 2}" width="${sz}" height="${sz}" clip-path="url(#zclip${i})" preserveAspectRatio="xMidYMid slice"/>`; });
       for (const x of M.zoneX) t += `<line x1="${x}" y1="${M.depthY}" x2="${x}" y2="${M.h}" class="zoneline"/>`;

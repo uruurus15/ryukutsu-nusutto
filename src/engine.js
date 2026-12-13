@@ -57,7 +57,7 @@ export function newGame({ players, packs = [], mapId = 'random', seed = Date.now
   s.ghosts = 0; s.openLocks = {};
   if (M.catacomb) { s.idols = R.idols || 0; s.tomes = R.tomes || 0; s.prisoners = []; s.revealed = {}; }
   // 呪われた王墓: 墓守の王がいる区画（0 = 上層、1〜3 = 深層の左・中・右）。最初は深層のどこか
-  if (M.tomb) { s.wander = 1 + Math.floor(rnd(s) * 3); s.maskTaken = false; }
+  if (M.tomb) { s.wander = 1 + Math.floor(rnd(s) * (ZONE_NAME.length - 1)); s.maskTaken = false; }
   // 黄金と絹: 鉱脈（部屋 id → 掘った人）、巣（通路 → 払った人）と巣の点（隠れている）、繭（部屋 → 開いた）
   if (M.mine) s.veins = {};
   // 古猿の神殿: 密林は通路の部品（通路番号 → 種類）と番兵の部品。神殿は歯車の部屋の向きと、最初に配る部品3つ
@@ -331,17 +331,17 @@ export function mineBonus(s, i) {
 // 呪い（1つにつき−2点）。地図「呪われた王墓」
 function addCurse(s, pid, n) { const p = s.players[pid]; if (p.status !== 'in' || n <= 0) return; p.curses = (p.curses || 0) + n; fx(s, { k: 'curse', pid, n }); log(s, `${p.name} は呪われた（呪い ${p.curses}）`); }
 function removeCurse(s, pid, n) { const p = s.players[pid]; const k = Math.min(n, p.curses || 0); if (!k) return; p.curses -= k; fx(s, { k: 'uncurse', pid, n: k }); log(s, `${p.name} の呪いが${k}つ解けた（呪い ${p.curses}）`); }
-// 墓守の王が動く: 4つの区画からくじで選ぶ。ほかの区画へ移ったら、その区画の部屋にいる全員に呪い1
+// 墓守の王が動く: 3つの区画からくじで選ぶ。ほかの区画へ移ったら、その区画の部屋にいる全員に呪い1
 function moveWander(s) {
   if (s.wander == null) return;
-  const to = Math.floor(rnd(s) * 4);
+  const to = Math.floor(rnd(s) * ZONE_NAME.length);
   if (to === s.wander) { fx(s, { k: 'wander', from: to, to }); log(s, '墓守の王は動かなかった'); return; }
   const from = s.wander; s.wander = to;
   fx(s, { k: 'wander', from, to });
   log(s, `墓守の王が${ZONE_NAME[to]}へ移った`);
   s.players.forEach((q, j) => { if (q.status === 'in' && room(s, q.room)?.zone === to) addCurse(s, j, 1); });
 }
-export const ZONE_NAME = ['上層', '深層の西', '深層の中央', '深層の東'];
+export const ZONE_NAME = ['上層', '深層の西', '深層の東'];
 function heal(s, pid, n) { const p = s.players[pid]; const h = Math.min(n, p.dmg); p.dmg -= h; if (h) fx(s, { k: 'heal', pid, n: h }); }
 function rage(s, n) {
   const R = defs(s).rules;

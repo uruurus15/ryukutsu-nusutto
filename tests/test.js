@@ -102,13 +102,13 @@ for (const pk of PACKS) {
   }
   for (let k = 1; k <= 20; k++) { // 呪われた王墓: 区画・呪いの通路5・仮面1
     const m = GX.generateTomb(k * 7919);
-    if (m.tunnels.filter(t => t.curse).length !== 5 || m.rooms.filter(r => r.mask).length !== 1 || [0, 1, 2, 3].some(z => !m.rooms.some(r => r.zone === z))) bad(`呪われた王墓 seed${k}: 仕掛けの数`);
+    if (m.tunnels.filter(t => t.curse).length !== 5 || m.rooms.filter(r => r.mask).length !== 1 || [0, 1, 2].some(z => !m.rooms.some(r => r.zone === z)) || m.rooms.some(r => r.zone > 2)) bad(`呪われた王墓 seed${k}: 仕掛けの数`);
     if (m.rooms.some(r => (r.zone === 0) !== !r.deep)) bad(`呪われた王墓 seed${k}: 区画と深層`);
     if (JSON.stringify(GX.generateTomb(k * 7919)) !== JSON.stringify(m)) bad('呪われた王墓が同じ種で変わる');
   }
   { const s3 = newGame({ players: [{ name: 'a' }, { name: 'b' }], mapId: 'tomb', seed: 3 }); const D = defs(s3);
     if (D.deck.filter(id => card(s3, id).pack === 'tomb').length !== 40 || D.deck.length !== 140) bad('呪われた王墓の山札: ' + D.deck.length);
-    if (!(s3.wander >= 1 && s3.wander <= 3) || !D.reserve.some(r => r.card === 'boshu') || !D.market.some(m => m.id === 'gofu')) bad('呪われた王墓の準備'); }
+    if (!(s3.wander >= 1 && s3.wander <= 2) || !D.reserve.some(r => r.card === 'boshu') || !D.market.some(m => m.id === 'gofu')) bad('呪われた王墓の準備'); }
   { const s4 = newGame({ players: [{ name: 'a' }, { name: 'b' }], packs: ['tomb'], mapId: 'random', seed: 3 }); const D = defs(s4);
     if (D.deck.length !== 118 || D.reserve.some(r => r.card === 'boshu') || D.market.some(m => m.id === 'gofu') || s4.wander != null) bad('ふつうの地図に王墓専用のものが混ざる: ' + D.deck.length); }
   for (let k = 1; k <= 20; k++) { // 鉱山: 鉱脈8・昇降機2 / 巣: 巣10・繭6（繭に秘宝なし）
