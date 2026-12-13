@@ -8,6 +8,11 @@ import tomb from './tomb.js';
 import goldsilk from './goldsilk.js';
 import ape from './ape.js';
 import party from './party.js';
+import ryugari from './ryugari.js';
+import tozoku from './tozoku.js';
+import hoshiyomi from './hoshiyomi.js';
+import yohei from './yohei.js';
+import hokai from './hokai.js';
 import { generateMap, generateCatacomb, generateBlade } from '../mapgen.js';
 import { generateTide, generateTomb, generateMine, generateLair, generateJungle, generateTemple } from '../mapgen_ex.js';
 // 設定（パックの一覧に 'opt:…' として混ぜて運ぶ。compose が読む）
@@ -19,7 +24,7 @@ export const OPTIONS = [
 ];
 export const isOpt = id => String(id).startsWith('opt:');
 
-export const PACKS = [base, catacomb, blade, tide, tomb, goldsilk, ape, party, veteran];
+export const PACKS = [base, catacomb, blade, tide, tomb, goldsilk, ape, party, veteran, ryugari, tozoku, hoshiyomi, yohei, hokai];
 // 種から作る地図（'名前:種'）。pack はその地図を選ぶと必ず入る拡張
 export const GEN_MAPS = [
   { id: 'random', name: '基本マップ（ランダム・毎回変わる）', gen: generateMap },
@@ -74,7 +79,7 @@ export function compose(packIds, mapId) {
   // 山札: 拡張の地図では基本の山札を使わず拡張の100枚に入れ替える（設定「基本の山札も混ぜる」なら残す）。
   // 地図専用の札（cata = 地下墓地、mapOnly = その地図）は、その地図でだけ入れる
   for (const c of Object.values(out.cards)) {
-    if (c.starter || c.reserve || c.tome) continue;
+    if (c.starter || c.reserve || c.tome || c.hired) continue;
     if (owner && c.pack === 'base' && !opts.has('opt:basepool')) continue;
     const only = c.cata ? 'catacomb' : c.mapOnly; if (!mapOk(only, kind)) continue;
     for (let i = 0; i < (c.count || 1); i++) out.deck.push(c.id);

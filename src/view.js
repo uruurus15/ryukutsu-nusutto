@@ -1,5 +1,5 @@
 // 盤面（SVG）とカードの描画
-import { defs, card, exits, canMove, moveCost, secretDef, ZONE_NAME, tunnelOpen, PART_KINDS, PART_NAME } from './engine.js';
+import { defs, card, exits, canMove, moveCost, secretDef, ZONE_NAME, tunnelOpen, PART_KINDS, PART_NAME, PUBLIC_TOKENS } from './engine.js';
 export const PART_ICON = { gear: '⚙', spring: '🌀', oil: '🏺' };
 import { cardText, opsText, TYPE_NAME, TAG_NAME, IC } from './text.js';
 
@@ -91,7 +91,7 @@ export class Board {
   }
   build(s) {
     const M = defs(s).map;
-    this.built = M.id;
+    this.built = M.id + '|' + (s.dug?.length || 0);
     const R = new Map(M.rooms.map(r => [r.id, r]));
     const ex = M.exit;
     let t = '';
@@ -105,9 +105,10 @@ export class Board {
     // 通路
     const tunnels = M.tunnels.map((tn, i) => ({ ...tn, i, A: R.get(tn.a), B: R.get(tn.b) }));
     tunnels.push({ a: M.start, b: 0, i: -1, A: R.get(M.start), B: { x: ex.x, y: ex.y } });
+    (s.dug || []).forEach((d, k) => tunnels.push({ a: d.a, b: d.b, i: 1000 + k, A: R.get(d.a), B: R.get(d.b), dug: true }));
     const tpath = tn => { if (!tn.portal && !tn.lift) return `M${tn.A.x},${tn.A.y} L${tn.B.x},${tn.B.y}`; const mx = (tn.A.x + tn.B.x) / 2, my = (tn.A.y + tn.B.y) / 2, dx = tn.B.x - tn.A.x, dy = tn.B.y - tn.A.y; return `M${tn.A.x},${tn.A.y} Q${mx - dy * 0.25},${my + dx * 0.25} ${tn.B.x},${tn.B.y}`; };
     for (const tn of tunnels) t += `<path d="${tpath(tn)}" class="tun-under ${tn.portal ? 'portal' : ''}" data-tun="${tn.i}" data-ta="${tn.a}" data-tb="${tn.b}"/>`;
-    for (const tn of tunnels) t += `<path d="${tpath(tn)}" class="tun ${tn.lift ? 'lift' : ''} ${tn.water ? 'water' : ''} ${tn.lock ? 'lock' : ''} ${tn.portal ? 'portal' : ''}" data-tun="${tn.i}" data-ta="${tn.a}" data-tb="${tn.b}">${tn.portal ? '<title>転移門: 離れた部屋どうしを足1で行き来できる</title>' : ''}</path>`;
+    for (const tn of tunnels) t += `<path d="${tpath(tn)}" class="tun ${tn.dug ? 'dug' : ''} ${tn.lift ? 'lift' : ''} ${tn.water ? 'water' : ''} ${tn.lock ? 'lock' : ''} ${tn.portal ? 'portal' : ''}" data-tun="${tn.i}" data-ta="${tn.a}" data-tb="${tn.b}">${tn.portal ? '<title>転移門: 離れた部屋どうしを足1で行き来できる</title>' : tn.dug ? '<title>抜け穴: だれでも足1で通れる</title>' : ''}</path>`;
     let marks = '';
     // 通路に置かれたからくり部品（古猿の密林）
     for (const tn of tunnels) if (tn.part) { const x = tn.A.x + (tn.B.x - tn.A.x) * 0.3, y = tn.A.y + (tn.B.y - tn.A.y) * 0.3; t += `<g class="tpart" data-tp="${tn.i}" transform="translate(${x},${y})"><circle r="19"/><text y="7"></text></g>`; }
@@ -169,7 +170,7 @@ export class Board {
     return M.rooms.find(r => r.id === roomId);
   }
   render(s, me, hl = {}) {
-    if (this.built !== s.mapId) this.build(s);
+    if (this.built !== s.mapId + '|' + (s.dug?.length || 0)) this.build(s);
     const M = defs(s).map;
     for (const r of M.rooms) {
       const g = this.svg.querySelector(`.room[data-room="${r.id}"]`);
@@ -185,6 +186,7 @@ export class Board {
       }
       if (r.market) inner += `<text class="mk" y="9">市</text>`;
       if (r.entrance) inner += `<text class="mk" y="9">入</text>`;
+      if (s.marks) Object.entries(s.marks).filter(([, rm]) => rm === r.id).forEach(([j], k) => { inner += `<g class="markf" transform="translate(${30 + k * 22},-30)"><title>${esc(s.players[j].name)} の予告状（本人が取れば+7点・ほかの人が入ると物音+2）</title><circle r="13" fill="${COLORS[j]}"/><text y="6">✉</text></g>`; });
       g.querySelector('.rc').innerHTML = inner;
       g.classList.toggle('fog', !!s.revealed && !s.revealed[r.id]);
       if (r.vault) g.querySelector('.f-' + r.vault)?.classList.toggle('opened', !!st.opened);
@@ -215,7 +217,16 @@ export class Board {
     // 掘られた鉱脈・払われた巣・開いた繭
     if (s.veins) for (const r of M.rooms) if (r.vein) { const el = this.svg.querySelector(`.room[data-room="${r.id}"] .f-vein`); if (el) { el.classList.toggle('opened', s.veins[r.id] != null); const c = s.veins[r.id] != null ? COLORS[s.veins[r.id]] : ''; el.querySelector('circle').style.stroke = c; } }
     if (s.webs) M.tunnels.forEach((t, i) => { if (t.web) this.svg.querySelectorAll(`.ti.web[data-ti="${i}"]`).forEach(el => el.classList.toggle('opened', s.webs[t.a + '-' + t.b] != null)); });
+    // 金貨の部屋: 自分が取った部屋は暗く✓、取った人の色の点を並べる
+    for (const r of M.rooms) if (r.coin) { const el = this.svg.querySelector(`.room[data-room="${r.id}"] .f-coin`); if (!el) continue;
+      const who = s.players.map((q, j) => q.coinTook?.[r.id] ? j : -1).filter(j => j >= 0); el.classList.toggle('used', who.includes(me));
+      el.querySelector('.cdots')?.remove(); el.querySelector('.cchk')?.remove();
+      el.insertAdjacentHTML('beforeend', (who.includes(me) ? '<g class="cchk" transform="translate(20,-20)"><circle r="13" style="fill:#1f8a3a;stroke:#fff;stroke-width:2.5"/><text y="6" style="fill:#fff;font-size:18px">✓</text></g>' : '') + `<g class="cdots">${who.map((j, k) => `<circle r="8" cx="${-(who.length - 1) * 9 + k * 18}" cy="34" style="fill:${COLORS[j]};stroke:#fff;stroke-width:2"/>`).join('')}</g>`);
+      el.querySelector('title').textContent = `金貨の部屋: 初めて入ったとき金貨${r.coin}枚（1人1回）${who.length ? '。取った人: ' + who.map(j => s.players[j].name).join('・') : ''}${who.includes(me) ? '（あなたは取得済み）' : ''}`; }
     if (s.cocoonOpen) for (const r of M.rooms) if (r.cocoon) this.svg.querySelector(`.room[data-room="${r.id}"] .f-cocoon`)?.classList.toggle('opened', !!s.cocoonOpen[r.id]);
+    // 崩落でふさがれた通路
+    this.svg.querySelectorAll('.blocked').forEach(el => el.classList.remove('blocked'));
+    for (const k of Object.keys(s.blocked || {})) this.svg.querySelectorAll(`[data-tun="${k}"]`).forEach(el => el.classList.add('blocked'));
     // 解錠針で開いた錠
     for (const k of Object.keys(s.openLocks || {})) this.svg.querySelectorAll(`.ti.lock[data-ti="${k}"]`).forEach(el => el.classList.add('opened'));
     // コマ
@@ -252,7 +263,7 @@ export class Board {
     return { x: q.x, y: q.y };
   }
   tunnelPos(s, ti) {
-    const M = defs(s).map; const tn = ti < 0 ? { a: M.start, b: 0 } : M.tunnels[ti];
+    const M = defs(s).map; const tn = ti < 0 ? { a: M.start, b: 0 } : ti >= 1000 ? s.dug[ti - 1000] : M.tunnels[ti];
     const A = this.pos(s, tn.a), B = this.pos(s, tn.b);
     const pt = this.svg.createSVGPoint(); pt.x = (A.x + B.x) / 2; pt.y = (A.y + B.y) / 2;
     const q = pt.matrixTransform(this.svg.getScreenCTM()); return { x: q.x, y: q.y };
@@ -300,15 +311,20 @@ export function invHTML(s, q, hide = false) {
   for (const v of q.crowns) chip('t_crown', `冠 <b>${v}</b>点`, `竜王の冠 ${v}点`);
   if (q.parts) { const hn = q.parts.hidden ?? (hide && s.gears && !s.over ? PART_KINDS.reduce((a, k) => a + (q.parts[k] || 0), 0) : null); if (hn != null) { if (hn) chips.push(`<span class="inv part" title="からくり部品（中身は本人にだけ見える）">⚙ 部品 ×${hn}</span>`); } else for (const k of PART_KINDS) if (q.parts[k]) chips.push(`<span class="inv part" title="からくり部品「${PART_NAME[k]}」${D.map.jungle ? `（種類ごとに 数×数 点）` : '（同じ印の歯車の部屋を回すのに使う）'}">${PART_ICON[k]} ${PART_NAME[k]} <b>${q.parts[k]}</b></span>`); }
   if (q.veins) chips.push(`<span class="inv vein" title="掘った鉱脈の数（多い順に15／8／4点）">⛏ 鉱脈 <b>${q.veins}</b></span>`);
+  if (q.wounds) chips.push(`<span class="inv wound" title="竜に付けた傷（全員の合計3つごとに襲撃の玉−1。終わりに多い順に6／3点）">🗡 竜の傷 <b>${q.wounds}</b></span>`);
+  if (q.scales) chips.push(`<span class="inv scale" title="竜鱗: 手番中いつでも1枚を技・剣・足のどれか1に替えられる。終わりに1枚1点">🐲 竜鱗 <b>${q.scales}</b></span>`);
+  if (q.stashed?.length) chips.push(`<span class="inv stash" title="隠し金庫に伏せた札（終わりに点）">🗝 金庫 ×${q.stashed.length}${hide ? '' : `（<b>${q.stashed.reduce((a, id) => a + (card(s, id)?.stash || 0), 0)}</b>点）`}</span>`);
+  if (q.delayed?.length) chips.push(`<span class="inv delay" title="次の手番の始めに効く札">⏳ 次の手番に ×${q.delayed.length}</span>`);
   if (q.curses) chips.push(`<span class="inv curse" title="呪い: 1つにつき−${D.rules.curseVp || 2}点">💀 呪い <b>${q.curses}</b></span>`);
   const group = ids => ids.reduce((m, id) => m.set(id, (m.get(id) || 0) + 1), new Map());
   if (hide) { // ほかの人の秘密は数だけ（中身も得点も伏せる）。蛙はみんなの前で取るので見せる
-    const pub = t => t.id === 'idol' || t.id === 'medal' || t.id === 'mask';
+    const pub = t => PUBLIC_TOKENS.includes(t.id);
     if (q.vpTokens.some(t => t.id === 'mask')) chip('t_mask', '黄金の王の仮面', '黄金の王の仮面（10点）');
     const nh = q.vpTokens.filter(t => !pub(t)).length + q.secrets.length, ni = q.vpTokens.filter(t => t.id === 'idol').length;
     if (ni) chip('t_idol', `黄金の蛙${ni > 1 ? ' ×' + ni : ''}`, '黄金の蛙');
     const nm = q.vpTokens.filter(t => t.id === 'medal').length;
     if (nm) chip('t_medal', `剣聖の勲章${nm > 1 ? ' ×' + nm : ''}`, '剣聖の勲章（剣の祭壇で手に入れた点）');
+    for (const id of ['glory', 'yokoku', 'rubble']) { const n = q.vpTokens.filter(t => t.id === id).length; if (n) { const d = secretDef(s, id); chip('t_' + id, `${esc(d?.name || id)}${n > 1 ? ' ×' + n : ''}`, `${d?.name || id}（${d?.vp || 0}点）`); } }
     if (nh) chips.push(`<span class="inv keep" title="ほかの人の秘密は中身が見えない">🔒 秘密 ×${nh}</span>`);
     return chips.join('');
   }

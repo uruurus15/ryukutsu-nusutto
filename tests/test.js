@@ -14,9 +14,9 @@ const bad = (m) => { fails++; if (fails < 15) console.log('NG', m); };
 // ---- データの検査 ----
 const ops = ['sk', 'sw', 'bt', 'cl', 'gd', 'draw', 'heal', 'tele', 'trash', 'choose', 'if', 'then', 'else', 'allCl', 'rage', 'dmg',
   'othersCl', 'dragonAttack', 'dragonCubesBack', 'trashCard', 'trashBurgle', 'discardDraw', 'replaceRow', 'takeAdjacentSecret', 'buyCard', 'buyTomes',
-  'ignoreCrystal', 'ignoreTunnelMonsters', 'gemDiscount', 'goldBonus', 'skPerClank', 'skPerClank2', 'pick', 'reveal', 'ghostOut', 'addGhost', 'per', 'othersDraw', 'endFire', 'medal', 'altarUse', 'extraTurn', 'cycle', 'takeRow', 'othersDmg', 'topDeck', 'swim', 'curse', 'othersCurse', 'uncurse', 'uncurseHalf', 'wander', 'ignoreWeb', 'gainCard', 'cocoonCut', 'gainPart', 'freeRotate', 'guardPart', 'takeGuard', 'usePart', 'setGear', 'bagBack'];
+  'ignoreCrystal', 'ignoreTunnelMonsters', 'gemDiscount', 'goldBonus', 'skPerClank', 'skPerClank2', 'pick', 'reveal', 'ghostOut', 'addGhost', 'per', 'othersDraw', 'endFire', 'medal', 'altarUse', 'extraTurn', 'cycle', 'takeRow', 'othersDmg', 'topDeck', 'swim', 'curse', 'othersCurse', 'uncurse', 'uncurseHalf', 'wander', 'ignoreWeb', 'gainCard', 'cocoonCut', 'gainPart', 'freeRotate', 'guardPart', 'takeGuard', 'usePart', 'setGear', 'bagBack', 'wound', 'scale', 'glory', 'steal', 'stealFrom', 'mark', 'setMark', 'hold', 'holdRow', 'foresee', 'echo', 'payday', 'collapse', 'blockTunnel', 'dig', 'digTo', 'shift', 'shiftTo'];
 const conds = ['companion', 'artifact', 'deep', 'gem', 'key', 'crown', 'escaped', 'shrines', 'ghost', 'weapon', 'flooded', 'cursed', 'nocurse', 'vein', 'parts3'];
-const fields = ['name', 'type', 'cost', 'sw', 'count', 'fire', 'tags', 'vp', 'vote', 'react', 'vpRule', 'play', 'reward', 'arrive', 'acquire', 'onBuy', 'starter', 'reserve', 'art', 'deepOnly', 'crystalOnly', 'danger', 'desc', 'cata', 'tome', 'mapOnly', 'noStart', 'roomOnly', 'guard', 'bottom'];
+const fields = ['name', 'type', 'cost', 'sw', 'count', 'fire', 'tags', 'vp', 'vote', 'react', 'vpRule', 'play', 'reward', 'arrive', 'acquire', 'onBuy', 'starter', 'reserve', 'art', 'deepOnly', 'crystalOnly', 'danger', 'desc', 'cata', 'tome', 'mapOnly', 'noStart', 'roomOnly', 'guard', 'bottom', 'onEscape', 'stash', 'delay', 'upkeep', 'hire', 'hired'];
 const isCond = c => conds.includes(c) || /^(item|secret):\w+$/.test(c);
 function checkOps(where, list) {
   for (const o of list || []) {
@@ -89,11 +89,14 @@ for (const pk of PACKS) {
     if (JSON.stringify(G.generateBlade(k * 7919)) !== JSON.stringify(m)) bad('牙の坑道が同じ種で変わる');
     const f = G._dij(m, 1), b = G._dij(m, 1, { reverse: true }); if (m.rooms.some(r => f.has(r.id) && !b.has(r.id))) bad(`牙の坑道 seed${k}: 閉じ込め`);
   }
-  for (let k = 1; k <= 20; k++) { // 潮騒の洞窟: 水没12・物音の通路5・金貨の部屋、入口と市場は乾いている、水路は水没どうし
+  for (let k = 1; k <= 20; k++) { // 潮騒の洞窟: 水没10・物音の通路5・金貨の部屋、入口と市場は乾いている、水路は水没どうし
     const m = GX.generateTide(k * 7919);
     const fl = m.rooms.filter(r => r.flooded);
-    if (fl.length !== 12 || m.tunnels.filter(t => t.noise).length !== 5 || m.rooms.filter(r => r.coin).length < 2) bad(`潮騒の洞窟 seed${k}: 仕掛けの数`);
+    if (fl.length !== 10 || m.tunnels.filter(t => t.noise).length !== 5 || m.rooms.filter(r => r.coin).length < 2) bad(`潮騒の洞窟 seed${k}: 仕掛けの数`);
     if (fl.some(r => r.entrance || r.market)) bad(`潮騒の洞窟 seed${k}: 入口か市場が水没`);
+    { // 深層へは水没した部屋か市場を通らないと入れない
+      const seen = new Set([1]), q = [1]; while (q.length) { const u = q.shift(); for (const t of m.tunnels) { const v = t.a === u ? t.b : t.b === u ? t.a : 0; const r = m.rooms[v - 1]; if (v && !seen.has(v) && !r.flooded && !r.market) { seen.add(v); q.push(v); } } }
+      if (m.rooms.some(r => r.deep && seen.has(r.id))) bad(`潮騒の洞窟 seed${k}: 乾いた道で深層へ入れる`); }
     if (m.tunnels.some(t => t.water && !(m.rooms[t.a - 1].flooded && m.rooms[t.b - 1].flooded))) bad(`潮騒の洞窟 seed${k}: 水路の両端`);
     if (JSON.stringify(GX.generateTide(k * 7919)) !== JSON.stringify(m)) bad('潮騒の洞窟が同じ種で変わる');
   }

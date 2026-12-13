@@ -72,6 +72,18 @@ export function opsText(ops, nm = x => x) {
     if (o.othersDraw) out.push(`<span class="bad">ほかの全員が${o.othersDraw}枚引く</span>`);
     if (o.endFire) out.push(`<b class="bad">手番の終わりに竜が火を吐く</b>`);
     if (o.medal) out.push('「剣聖の勲章」');
+    if (o.wound) out.push(`竜に傷を${o.wound}つ付ける`);
+    if (o.scale) out.push(`竜鱗+${o.scale}`);
+    if (o.glory) out.push('「英雄の凱旋」（5点）');
+    if (o.steal) out.push(`近くの人から金貨を最大${o.steal}盗む`);
+    if (o.mark) out.push('秘宝の部屋に予告状を置く');
+    if (o.hold) out.push('列の札を1枚取り置く');
+    if (o.foresee) out.push(`ダンジョンの山札の上${o.foresee}枚を見て、好きな札を底へ送る`);
+    if (o.echo) out.push('<b>号令</b>: 次に出す仲間の効果をもう一度');
+    if (o.payday) out.push('次のシャッフルの給金を払わない');
+    if (o.collapse) out.push('いる部屋の通路を1本ふさぐ（2点）');
+    if (o.dig) out.push('2部屋先へ抜け穴を掘る');
+    if (o.shift) out.push('近くの秘宝を隣の部屋へ転がす');
     if (o.choose) out.push('どれか1つ: ' + o.choose.map(x => opsText(x, nm)).join(' ／ '));
     if (o.if) out.push(`<span class="cond">${condText(o.if, nm)}: ${opsText(o.then, nm)}${o.else ? `／でなければ ${opsText(o.else, nm)}` : ''}</span>`);
   }
@@ -98,6 +110,9 @@ export function cardText(c, nm = x => x) {
   if (c.bottom) parts.push('<div class="limit">シャッフルすると必ず山札の底へ。山札にある間、手番中にいつでも山札から出せる</div>');
   if (c.danger) parts.push(`<div class="danger">危険${c.danger}: 列にある間、襲撃の玉+${c.danger}</div>`);
   if (c.arrive) parts.push(`<div class="arrive">登場時: ${opsText(c.arrive, nm)}</div>`);
+  if (c.hire) parts.push(`<div class="limit">雇える: 金貨${c.hire.gold}を払うと「${nm(c.hire.as)}」が仲間になる（剣は要らない・報酬はなし）</div>`);
+  if (c.hired) parts.push('<div class="limit">雇われ面（怪物を雇ったときだけ手に入る）</div>');
+  if (c.upkeep) parts.push(`<div class="danger">給金${c.upkeep}: 山札をシャッフルするたび${IC.gd}${c.upkeep}を払う（払えなければ手放す）</div>`);
   if (c.vote) parts.push(`<div class="arrive vote">分かれ道（現れたとき全員が選ぶ）: ${c.vote.map(o => o.length ? opsText(o, nm) : 'なにもしない').join(' ／ ')}</div>`);
   if (c.react) parts.push(`<div class="react">かけつけ（${c.react.on === 'attack' ? 'ほかの人の手番の竜の襲撃' : 'ほかの人が秘宝を取ったとき'}、手札にあれば自動で出る）: ${opsText(c.react.ops, nm)}</div>`);
   const acq = c.acquire || c.onBuy;
@@ -105,6 +120,9 @@ export function cardText(c, nm = x => x) {
   if (c.type === 'monster') parts.push(`<div>倒すと: ${opsText(c.reward, nm)}</div>`);
   else if (c.type === 'device') parts.push(`<div>使うと: ${opsText(c.reward, nm)}</div>`);
   else if (c.play?.length) parts.push(`<div>${opsText(c.play, nm)}</div>`);
+  if (c.delay) parts.push(`<div class="arrive">遅れて効く（出した手番は何も起きず、次の自分の手番の始めに）: ${opsText(c.delay, nm)}</div>`);
+  if (c.onEscape) parts.push(`<div class="acq">地上に出たとき（デッキにあれば）: ${opsText(c.onEscape, nm)}</div>`);
+  if (c.stash) parts.push(`<div class="vprule">隠し金庫: 出す代わりに伏せて残すと終わりに${c.stash}点</div>`);
   if (c.vpRule) parts.push(`<div class="vprule">${IC.vp} ${vpRuleText(c.vpRule, nm)}</div>`);
   return parts.join('');
 }

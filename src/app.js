@@ -252,9 +252,9 @@ async function resumeHost() {
 // ---------------- 一手戻す（ホスト／ソロが管理） ----------------
 // 戻せるのは手番の人の「カードを出す」「秘密を使う」と、その後の選択（選ぶ・除外）だけ。
 // 乱数を使った・山札を引いた・霧が晴れた・歩いた・買った・戦った・手番を終えた、のどれかが起きたら戻せない（履歴を消す）
-const UNDO_ACTS = new Set(['play', 'playAll', 'secret']);
+const UNDO_ACTS = new Set(['play', 'playAll', 'secret', 'spendScale', 'stash', 'hire']);
 const UNDO_PEND = new Set(['choose', 'trash']);
-function undoMark(s) { return JSON.stringify([s.rng, s.turn, s.round, s.deck.length, s.ddiscard.length, s.dragon, Object.keys(s.revealed || {}).length, s.players.map(p => [p.deck.length, p.room, p.status])]); }
+function undoMark(s) { return JSON.stringify([s.peek || 0, s.rng, s.turn, s.round, s.deck.length, s.ddiscard.length, s.dragon, Object.keys(s.revealed || {}).length, s.players.map(p => [p.deck.length, p.room, p.status])]); }
 function markUndo() { if (app.s) app.s.undoBy = app.undo.length ? app.undo[app.undo.length - 1].pid : -1; }
 function doUndo(pid) {
   const top = app.undo[app.undo.length - 1];
@@ -387,7 +387,7 @@ async function playFx(s, fx) {
         else FX.popText(to.x, to.y, `物音${e.n}`, 'good');
         break;
       }
-      case 'gold': { const p = playerPos(e.pid); sfx.coin(); p && FX.popText(p.x, p.y, `+${e.n} 金貨`, 'gold'); break; }
+      case 'gold': { const p = playerPos(e.pid); sfx.coin(); p && FX.popText(p.x, p.y, `${e.n > 0 ? '+' : ''}${e.n} 金貨`, e.n > 0 ? 'gold' : 'bad'); break; }
       case 'move': sfx.step(); break;
       case 'artifact': {
         sfx.treasure(); const p = board.screenPos(s, e.room); FX.sparkle(p.x, p.y, 60); FX.flameBurst(p.x, p.y, 20, 48);
@@ -437,6 +437,19 @@ async function playFx(s, fx) {
       case 'end': app.view = s; render(); showResult(s); break;
       case 'trash': FX.popText(innerWidth / 2, innerHeight - 200, `「${esc(E.card(s, e.card).name)}」を除外`); break;
       case 'market': sfx.buy(); break;
+      case 'wound': { const pp = board.screenPos(s, s.players[e.pid].room); FX.popText(pp.x, pp.y - 60, `🗡 竜に傷+${e.n}`, 'secret'); break; }
+      case 'scale': { if (e.n > 0) { const pp = board.screenPos(s, s.players[e.pid].room); FX.popText(pp.x, pp.y - 60, `🐲 竜鱗+${e.n}`, 'gold'); } break; }
+      case 'glory': { sfx.secret(); toast(`🏆 ${esc(s.players[e.pid].name)} は「英雄の凱旋」（5点）を手に入れた`, 2500); break; }
+      case 'onEscape': { toast(`🎺 ${esc(s.players[e.pid].name)} の帰還の札が効いた`, 2200); break; }
+      case 'steal': { sfx.coin(); toast(`💰 ${esc(s.players[e.pid].name)} が ${esc(s.players[e.from].name)} から金貨${e.n}を盗んだ`, 2500); break; }
+      case 'mark': { const pp = board.screenPos(s, e.room); FX.popText(pp.x, pp.y - 60, '✉ 予告状', 'secret'); break; }
+      case 'yokoku': { sfx.secret(); toast(`✉ ${esc(s.players[e.pid].name)} は予告どおりに秘宝を盗んだ（+7点）`, 2800); break; }
+      case 'stash': { toast(`🗝 ${esc(s.players[e.pid].name)} は札を隠し金庫に伏せた`, 1800); break; }
+      case 'hold': { const p = slotPos(e.row); p && FX.popText(p.x, p.y, '取り置き', 'secret'); break; }
+      case 'delayed': { if (e.pid === app.me) toast('⏳ 遅れて効く札が効いた', 1800); break; }
+      case 'collapse': { sfx.bad(); toast(`🪨 ${esc(s.players[e.pid].name)} が通路を崩してふさいだ`, 2500); break; }
+      case 'dig': { sfx.step(); toast(`⛏ ${esc(s.players[e.pid].name)} が新しい抜け穴を掘った`, 2500); break; }
+      case 'shift': { const pp = board.screenPos(s, e.to); FX.popText(pp.x, pp.y - 60, `秘宝（${e.v}点）が転がった`, 'secret'); break; }
       case 'replace': { sfx.card(); const p = slotPos(e.row); p && FX.popText(p.x, p.y, '入れ替え', 'secret'); break; }
     }
   }
@@ -465,11 +478,11 @@ function render() {
   $('#countdown').innerHTML = s.countdown ? `<span class="lbl">崩落まで</span>` + R.countdown.map((v, i) => `<span class="cd ${i < s.countdown.step ? 'done' : ''}">${v == null ? '☠' : '+' + v}</span>`).join('') : '';
   // 盤面
   const reach = reachable(s, me);
-  const hl = { rooms: reach.rooms, tele: ['tele', 'adjSecret'].includes(s.pend?.kind) && s.pend.pid === me ? new Set(s.pend.to) : null };
+  const hl = { rooms: reach.rooms, tele: ['tele', 'adjSecret', 'roompick'].includes(s.pend?.kind) && s.pend.pid === me ? new Set(s.pend.to) : null };
   board.render(s, me, hl);
   app.reach = reach;
   // 列
-  $('#row').innerHTML = s.row.map((id, i) => `<div class="slot" data-row="${i}">${id ? cardHTML(s, id, { cls: affordCls(s, id, ts, myTurn) }) : '<div class="empty">補充待ち</div>'}</div>`).join('');
+  $('#row').innerHTML = s.row.map((id, i) => { const h = E.holdOf(s, i); return `<div class="slot ${h ? 'held' : ''}" data-row="${i}" ${h ? `style="--c:${COLORS[h.pid]}"` : ''}>${id ? cardHTML(s, id, { cls: affordCls(s, id, ts, myTurn, i) }) : '<div class="empty">補充待ち</div>'}${h ? `<small class="holdtag">${esc(s.players[h.pid].name)} の取り置き${h.pid === me ? '（1安い）' : ''}</small>` : ''}</div>`; }).join('');
   if (s.pend?.kind === 'replaceRow' && s.pend.pid === me) $$('#row .slot').forEach(el => el.classList.add('replacing'));
   $$('#row .slot').forEach(el => el.onclick = () => { const i = +el.dataset.row; if (!s.row[i]) return; if (s.pend?.kind === 'replaceRow' && s.pend.pid === app.me) return act({ row: i }); tryBuy({ t: 'buy', row: i }, s.row[i]); });
   $('#deckn').textContent = `山札 ${s.deckN ?? s.deck.length}`;
@@ -480,9 +493,14 @@ function render() {
   $('#market').innerHTML = `<div class="mh">市場 <small>${inMarket ? '金貨' + R.marketPrice + 'で購入' : '（市の部屋にいるときだけ買える）'}</small></div>` + D.market.map(m => `<button class="mitem ${inMarket && myTurn && p.gold >= R.marketPrice && s.market[m.id] > 0 ? 'ok' : ''}" data-m="${m.id}" title="${esc(m.desc)}"><img src="${img('t_' + m.id)}"><span>${esc(m.name)}<em>${esc(m.desc)}</em></span><small>${m.id === 'crown' && s.market.crown > 0 ? (m.vp[m.count - s.market.crown] ?? '') + '点・' : ''}残${s.market[m.id]}</small></button>`).join('');
   // 歯車の部屋（地図「古猿の神殿」）: 近くに回せる部屋があれば
   if (s.gears && p.status === 'in' && E.rotateChoices(s, me, true).opts.length) { $('#market').insertAdjacentHTML('beforeend', `<button class="mitem gearbtn ${myTurn ? 'ok' : ''}" id="btn-rotate"><span>⚙ 部品を使って歯車の部屋を回す<em>同じ印の部品を1つ使い、いる部屋か隣の歯車の部屋を好きな向きに</em></span></button>`); $('#btn-rotate').onclick = () => { if (myTurn) act({ t: 'rotate' }); }; }
+  // 竜鱗（小拡張「竜狩りの誓い」）: 技・剣・足のどれかに替える
+  if (p.scales > 0 && p.status === 'in') { $('#market').insertAdjacentHTML('beforeend', `<div class="mitem scalebtn ${myTurn ? 'ok' : ''}"><span>🐲 竜鱗 ${p.scales}枚を替える<em>1枚を技・剣・足のどれか1に（残せば終わりに1枚1点）</em></span><span class="sbtns">${[['sk', '技'], ['sw', '剣'], ['bt', '足']].map(([k, n]) => `<button class="btn small" data-scale="${k}" ${myTurn && !s.pend ? '' : 'disabled'}>${n}+1</button>`).join('')}</span></div>`); $$('[data-scale]').forEach(b => b.onclick = () => act({ t: 'spendScale', as: b.dataset.scale })); }
+  // 雇う（小拡張「傭兵団の契約」）: 列の雇える怪物
+  s.row.forEach((id, i) => { const c = id && E.card(s, id); if (!c?.hire || p.status !== 'in') return; const ok = myTurn && !s.pend && p.gold >= c.hire.gold; $('#market').insertAdjacentHTML('beforeend', `<button class="mitem hirebtn ${ok ? 'ok' : ''}" data-hire="${i}" title="金貨${c.hire.gold}を払って「${esc(E.card(s, c.hire.as).name)}」を仲間に（剣は要らない・報酬なし）"><span>🤝 「${esc(c.name)}」を雇う（金貨${c.hire.gold}）<em>「${esc(E.card(s, c.hire.as).name)}」が捨て札に入る</em></span></button>`); });
+  $$('[data-hire]').forEach(b => b.onclick = () => { if (myTurn && !s.pend) act({ t: 'hire', row: +b.dataset.hire }); });
   // 鉱脈（地図「ドワーフの鉱山」）: 鉱脈の部屋にいれば掘るボタン
   { const rv = E.room(s, p.room)?.vein; if (rv && s.veins && p.status === 'in') { const done = s.veins[p.room] != null; $('#market').insertAdjacentHTML('beforeend', `<button class="mitem mine ${!done && myTurn && ts.sk >= rv.cost ? 'ok' : ''}" id="btn-mine" title="技${rv.cost}を払って金貨${rv.gold}。掘った手番はもう歩けない"><span>⛏ ${done ? 'この鉱脈は掘られている' : `鉱脈を掘る（技${rv.cost} → 金貨${rv.gold}）`}<em>掘った手番はもう歩けない（瞬間移動はできる）</em></span></button>`); $('#btn-mine').onclick = () => { if (myTurn && !done) act({ t: 'mine' }); }; } }
-  $$('#market .mitem').forEach(b => b.onclick = () => { if (!myTurn) return; act({ t: 'market', item: b.dataset.m }); });
+  $$('#market .mitem[data-m]').forEach(b => b.onclick = () => { if (!myTurn) return; act({ t: 'market', item: b.dataset.m }); });
   // プレイヤー
   const order = s.order || s.players.map((_, i) => i);
   $('#players').innerHTML = order.map(i => {
@@ -500,6 +518,8 @@ function render() {
   $('#res').innerHTML = `<div class="rs sk">${IC.sk}<b>${ts.sk}</b></div><div class="rs sw">${IC.sw}<b>${ts.sw}</b></div><div class="rs bt">${IC.bt}<b>${ts.bt}</b></div>${ts.neg ? `<div class="rs neg">${IC.cl}<b>−${ts.neg}</b></div>` : ''}`;
   $('#hand').innerHTML = (p.hand || []).map((id, i) => `<div class="slot h" data-h="${i}">${cardHTML(s, id, { cls: myTurn && !s.pend ? 'playable' : '' })}</div>`).join('') || `<div class="emptyhand">${p.status !== 'in' ? (p.status === 'escaped' ? '脱出済み' : '気絶中') : myTurn ? '手札なし' : ''}</div>`;
   $$('#hand .slot').forEach(el => el.onclick = () => { if (!myTurn || s.pend) return; act({ t: 'play', i: +el.dataset.h }); });
+  // 隠し金庫に入れられる札
+  if (myTurn && !s.pend) $$('#hand .slot[data-h]').forEach(el => { const id = p.hand[+el.dataset.h]; if (!E.card(s, id)?.stash) return; el.insertAdjacentHTML('beforeend', `<button class="btn small stashbtn" title="出す代わりに隠し金庫へ伏せる（終わりに${E.card(s, id).stash}点）">🗝 金庫へ</button>`); el.querySelector('.stashbtn').onclick = e => { e.stopPropagation(); act({ t: 'stash', i: +el.dataset.h }); }; });
   // 山札から出せる札（シャッフルで底に行く札）
   if (myTurn && !s.pend && p.status === 'in') {
     const bot = [...new Set((p.deck || []).filter(id => E.card(s, id)?.bottom))];
@@ -556,9 +576,9 @@ function fitCardText() {
   }
 }
 addEventListener('resize', () => fitLayout());
-function affordCls(s, id, ts, myTurn) {
+function affordCls(s, id, ts, myTurn, row) {
   if (!myTurn) return '';
-  return E.canBuy(s, app.me, id).ok ? 'afford' : '';
+  return E.canBuy(s, app.me, id, row).ok ? 'afford' : '';
 }
 function hint(s, me, myTurn) {
   const p = s.players[me];
@@ -589,7 +609,7 @@ function tryBuy(a, id) {
 }
 function onRoomClick(rid) {
   const s = app.view; if (!s) return;
-  if (['tele', 'adjSecret'].includes(s.pend?.kind) && s.pend.pid === app.me) { if (s.pend.to.includes(rid)) act({ room: rid }); return; }
+  if (['tele', 'adjSecret', 'roompick'].includes(s.pend?.kind) && s.pend.pid === app.me) { if (s.pend.to.includes(rid)) act({ room: rid }); return; }
   const r = app.reach?.byRoom.get(rid);
   if (r) {
     const p = s.players[app.me], R = E.defs(s).rules;
@@ -666,6 +686,16 @@ function renderPend(s) {
   } else if (pd.kind === 'adjSecret') {
     el.innerHTML = `${src}<div class="pq">秘密を取る部屋: 盤面の紫に光る部屋をクリック</div><div class="pbtns"><button class="btn" id="pskip">取らない</button></div>`;
     $('#pskip').onclick = () => act({ skip: true });
+  } else if (pd.kind === 'foresee') {
+    const sel = new Set();
+    el.innerHTML = `${src}<div class="pq">ダンジョンの山札の上${pd.cards.length}枚（左が一番上）。底へ送る札を選ぶ（何枚でも）</div>
+      <div class="tr">${pd.cards.map((id, i) => `<div class="pickc" data-i="${i}">${cardHTML(s, id)}<small>${i + 1}枚目</small></div>`).join('')}</div>
+      <div class="pbtns"><button class="btn big" id="pok">決める（底へ0枚）</button></div>`;
+    $$('.pickc', el).forEach(b => b.onclick = () => { const i = +b.dataset.i; sel.has(i) ? sel.delete(i) : sel.add(i); b.classList.toggle('sel', sel.has(i)); $('#pok').textContent = `決める（底へ${sel.size}枚）`; });
+    $('#pok').onclick = () => act({ is: [...sel] });
+  } else if (pd.kind === 'roompick') {
+    el.innerHTML = `${src}<div class="pq">${esc(pd.title)}: 盤面の紫に光る部屋をクリック</div><div class="pbtns"><button class="btn" id="pskip">やめる</button></div>`;
+    $('#pskip').onclick = () => act({ skip: true });
   } else if (pd.kind === 'artifact') {
     el.innerHTML = `<div class="pq"><img class="bigart" src="${img('art_' + pd.v)}">秘宝（${pd.v}点）を持ち帰る？<small>取ると竜の怒りが1段上がる。持てるのは${E.capacity(s.players[app.me])}個まで</small></div><div class="pbtns"><button class="btn big primary" id="ptake">手に入れる</button><button class="btn" id="pskip">置いていく</button></div>`;
     $('#ptake').onclick = () => act({ take: true });
@@ -673,28 +703,38 @@ function renderPend(s) {
   }
 }
 
-function showDeck() {
+function showDeck(who) {
   const s = app.view; if (!s) return;
-  const p = s.players[app.me];
-  const zone = (title, list) => {
+  const pid = s.over && who != null ? who : app.me, p = s.players[pid];
+  const zone = (title, list, unit = '枚') => {
     const cnt = {}; for (const id of list) cnt[id] = (cnt[id] || 0) + 1;
     const items = Object.entries(cnt).map(([id, n]) => `<div class="slot">${cardHTML(s, id)}<span class="left">×${n}</span></div>`).join('');
-    return `<h3>${title}（${list.length}枚）</h3><div class="deckgrid">${items || '<small>なし</small>'}</div>`;
+    return `<h3>${title}（${list.length}${unit}）</h3><div class="deckgrid">${items || '<small>なし</small>'}</div>`;
   };
+  if (s.over) { // 終了後: だれのデッキでも見られる（全部の札をまとめて表示）
+    const all = [...p.deck, ...p.hand, ...p.discard, ...(p.play || [])].sort();
+    const tabs = s.players.map((q, i) => `<button class="btn small dtab ${i === pid ? 'primary' : ''}" data-dp="${i}" style="border-color:${COLORS[i]}">${esc(q.name)}${i === app.me ? '（あなた）' : ''}</button>`).join('');
+    const stash = (p.stashed || []).filter(x => x !== '?');
+    modal(`<h2>${esc(p.name)} のデッキ</h2><div class="dtabs">${tabs}</div>${zone('デッキ', all)}${stash.length ? zone('隠し金庫', stash) : ''}${zone('倒した怪物', Object.entries(p.kills || {}).flatMap(([id, n]) => Array(n).fill(id)), '体')}${zone('除外', p.trashed)}<div class="pbtns">${s.result ? '<button class="btn" id="btn-backres">結果へ戻る</button>' : ''}<button class="btn" data-close>閉じる</button></div>`, { cls: 'wide' });
+    $$('#modal [data-dp]').forEach(b => b.onclick = () => showDeck(+b.dataset.dp));
+    const br = $('#btn-backres'); if (br) br.onclick = () => showResult(s);
+    return;
+  }
   modal(`<h2>自分のカード</h2><p class="small">山札は順番を伏せて種類だけ表示</p>${zone('山札', p.deck.slice().sort())}${zone('捨て札', p.discard)}${zone('除外', p.trashed)}<div class="pbtns"><button class="btn" data-close>閉じる</button></div>`, { cls: 'wide' });
 }
 
 // ---------------- 結果 ----------------
 function showResult(s) {
-  const L = ['秘宝', 'カード', '金貨', '秘密', '冠', '脱出'];
+  const L = ['秘宝', 'カード', '金貨', '秘密', '冠', '脱出', 'その他'];
   const rows = s.result.rank.map((i, k) => {
     const sc = s.result.scores.find(x => x.i === i), p = s.players[i];
     return `<tr style="--c:${COLORS[i]}"><td class="rk">${k + 1}</td><td><img src="${img('p' + i)}" class="rav">${esc(p.name)}<br><small>${p.status === 'escaped' ? '脱出' : p.deep ? '深層で気絶（0点）' : '救出'}</small></td>
-      ${[sc.artifacts, sc.cards, sc.gold, sc.tokens, sc.crowns, sc.escape].map(v => `<td>${v}</td>`).join('')}<td class="tot">${sc.total}</td></tr>`;
+      ${[sc.artifacts, sc.cards, sc.gold, sc.tokens, sc.crowns, sc.escape, sc.total - (sc.zero ? 0 : sc.artifacts + sc.cards + sc.gold + sc.tokens + sc.crowns + sc.escape)].map(v => `<td>${v}</td>`).join('')}<td class="tot">${sc.total}</td><td><button class="btn small" data-rdeck="${i}">デッキ</button></td></tr>`;
   }).join('');
-  modal(`<h2>結果発表</h2><table class="restab"><tr><th></th><th></th>${L.map(l => `<th>${l}</th>`).join('')}<th>合計</th></tr>${rows}</table>
+  modal(`<h2>結果発表</h2><table class="restab"><tr><th></th><th></th>${L.map(l => `<th>${l}</th>`).join('')}<th>合計</th><th></th></tr>${rows}</table>
     <div class="pbtns"><button class="btn primary" id="btn-again">${app.mode === 'guest' ? 'タイトルへ' : 'もう一度（同じメンバー）'}</button><button class="btn" data-close>盤面を見る</button></div>`, { cls: 'wide' });
   $('#btn-again').onclick = () => { $('#modal').hidden = true; if (app.mode === 'guest') toTitle(); else nextGame(); };
+  $$('#modal [data-rdeck]').forEach(b => b.onclick = () => showDeck(+b.dataset.rdeck));
 }
 // 同じメンバーで次のゲームへ（ホスト／ソロ）。ゲストもロビーへ連れていく
 function nextGame() {
@@ -779,10 +819,10 @@ function showRules() {
   <li>「ほかの武器が場にあれば」「場のほかの仲間1枚につき」など、武器と仲間を並べるほど強くなる札が多い。<b>手番の終わりに竜が火を吐く</b>札・<b>ほかの全員が1枚引く</b>札は、代償のぶん強い。</li></ul>
   <h3>地図「潮騒の洞窟」（拡張「潮騒の洞窟」）</h3><ul>
   <li>この地図を選ぶと拡張が必ず入り、拡張の札（38枚）が基本の山札に加わる。</li>
-  <li><b>🌊 水没した部屋</b>（青い部屋）: ここで手番を始めたら、その手番のうちに水没していない部屋へ出ないと、手番の終わりに1ダメージ。</li>
+  <li><b>🌊 水没した部屋</b>（青い部屋）: 深層へ降りる通路の先は、市場でなければ必ず水没している（深層へは水の中か市場を通って入る）。ここで手番を始めたら、その手番のうちに水没していない部屋へ出ないと、手番の終わりに1ダメージ。</li>
   <li><b>水路</b>（波の印）: 水没した部屋どうしの通路。足が1つ余分に要る。</li>
   <li><b>物音の通路</b>（音の印）: 歩いて通ると物音+1（数字があればその数）。瞬間移動なら鳴らない。</li>
-  <li><b>金貨の部屋</b>（金の数字）: 初めて入ったとき、その数の金貨をもらう（1人1部屋1回）。</li>
+  <li><b>金貨の部屋</b>（金の数字）: 初めて入ったとき、その数の金貨をもらう（1人1部屋1回）。自分が取った部屋は暗くなって✓が付き、取った人の色の点が下に並ぶ。</li>
   <li>市場に<b>潜水具</b>（水路を足1で通れ、水没した部屋でもダメージなし・5点）が2つ加わる。常設に<b>金鱗の大ナマズ</b>（水没した部屋にいるときだけ戦える・剣2で金貨2・何度でも）が加わる。</li>
   <li>「泳ぐ」札はその手番だけ潜水具と同じように水路を通れる。水にかかわる札はこの地図でだけ山札に入る（ほかの地図でこの拡張を入れたときは23枚）。</li></ul>
   <h3>地図「呪われた王墓」（拡張「呪われた王墓」）</h3><ul>
@@ -816,6 +856,12 @@ function showRules() {
   <li><b>追加の手番</b>: 手番の終わりに、もう一度自分の手番を行う（列の補充・竜の襲撃はふつうどおり）。追加の手番の中では、追加の手番は取れない。</li>
   <li><b>デッキ内にあればいつでも使える札</b>（履き慣れた長靴・古びた砥石）: シャッフルすると必ず山札の底に入り、山札にある間は手番中にいつでも「山札から出す」で使える。</li>
   <li><b>亡霊</b>: 倒すと、ダンジョンにいるほかの全員に1ダメージ。</li></ul>
+  <h3>小拡張（どれも20枚・山札に混ぜる・最初の列には並ばない・テスト中）</h3><ul>
+  <li><b>竜狩りの誓い</b>: <b>竜に傷</b>を付けると、全員の傷の合計3つごとに竜の襲撃で引く玉が1つ減る（1つより少なくはならない）。終わりに傷のいちばん多い人に6点、次に多い人に3点。<b>竜鱗</b>は手番中いつでも1枚を技・剣・足のどれか1に替えられ（市場の欄のボタン）、残せば終わりに1枚1点。<b>地上に出たとき</b>の効果は、デッキ（山札・手札・捨て札・場）にあるその札の数だけ起きる。</li>
+  <li><b>影の盗賊ギルド</b>: <b>盗む</b>は同じ部屋か隣の部屋にいる人を選んで金貨を奪う（だれもいなければ、金貨のいちばん多い人から1つ少なく）。<b>予告状</b>は取られていない秘宝の部屋に置く（1人1枚・置き直せる）。自分でその秘宝を取ると+7点、ほかの人がその部屋に入るとその人の物音+2。<b>隠し金庫</b>の札は、出す代わりに「金庫へ」で伏せると、終わりに書かれた点になる（気絶しても深層でなければ点になる）。</li>
+  <li><b>星詠みの塔</b>: <b>星読み</b>はダンジョンの山札の上を見て、好きな札を山札の底へ送る（中身は本人にだけ見える）。<b>遅れて効く札</b>は出した手番には何も起きず、次の自分の手番の始めに効く（脱出・気絶したら消える）。<b>取り置き</b>は列の札1枚に印を置き、次の自分の手番の終わりまで、ほかの人はその札を買えず（怪物は倒せず）、自分は費用1安く買える。</li>
+  <li><b>傭兵団の契約</b>: <b>雇える怪物</b>は、剣で倒す代わりに金貨を払うと（市場の欄のボタン）「雇われ面」の仲間が捨て札に入る（報酬はなし）。<b>給金</b>のある札は、自分の山札をシャッフルするたびに金貨を払い、払えなければ除外される。<b>号令</b>は、この手番で次に出す仲間の効果をもう一度起こす。</li>
+  <li><b>崩れゆく竜窟</b>: <b>崩落</b>はいる部屋の通路を1本ふさぎ、ふさいだ人に2点（どの部屋も入口と行き来できるままの通路だけ選べる）。<b>抜け穴</b>はいる部屋から2部屋先の部屋へ新しい通路を掘る（以後みんなが足1で通れる）。<b>秘宝が転がる</b>は2部屋以内の取られていない秘宝を、隣の秘宝のない部屋へ動かす（予告状もついていく）。</li></ul>
   </div><div class="pbtns"><button class="btn" data-close>閉じる</button></div>`, { cls: 'wide' });
 }
 
@@ -852,7 +898,7 @@ function init() {
   $('#btn-fast').onclick = () => { FX.setSpeed(FX.speed === 1 ? 2 : 1); $('#btn-fast').classList.toggle('on', FX.speed > 1); };
   $('#btn-log').onclick = () => $('#logwrap').classList.toggle('open');
   $('#btn-help').onclick = showRules;
-  $("#btn-deck").onclick = showDeck;
+  $("#btn-deck").onclick = () => showDeck();
   $('#chatin').addEventListener('keydown', e => { if (e.key === 'Enter') { sendChat(e.target.value); e.target.value = ''; } });
   window.__ryu = { app, E, setAuto(v) { app.auto = v; kickBot(); }, render, enqueue, testDragon() { const s = app.s; s.fx = []; s.players.forEach(p => p.clank += 2); E.dragonAttack(s, 2); enqueue(s, s.fx.slice()); } };
 }

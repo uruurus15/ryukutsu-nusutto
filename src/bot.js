@@ -30,12 +30,18 @@ export function cardValue(s, id, p) {
         + (o.gainPart || 0) * (defs(s).map.jungle ? 1.3 : defs(s).map.temple ? 0.7 : 0) + (o.freeRotate && s.gears ? 0.8 : 0)
         + (o.ignoreWeb ? (defs(s).map.lair ? 0.6 : 0) : 0) + (o.gainCard ? 4 : 0) + (o.bagBack || 0) * 0.45 - (o.dmg || 0) * 1.2
         + (o.swim ? (defs(s).map.tide && !p?.items?.diving ? 0.8 : 0) : 0)
+        + (o.wound || 0) * 1.6 + (o.scale || 0) * 1.1 + (o.glory || 0) * 3 + (o.steal || 0) * 0.8 + (o.mark ? 1.5 : 0) + (o.hold ? 0.7 : 0) + (o.foresee || 0) * 0.15
+        + (o.echo ? 0.4 + 1.2 * Math.min(1, mine.filter(x => card(s, x)?.tags?.includes('companion')).length / Math.max(1, mine.length) * 4) : 0) + (o.payday ? 0.4 : 0) + (o.collapse ? 0.7 : 0) + (o.dig ? 1 : 0) + (o.shift ? 0.8 : 0)
         + (o.pick || 0) * (s.revealed ? 0.9 : 0.2) + (o.ghostOut || 0) * ((s.ghosts || 0) > 0 ? 1.3 : 0.3) + (o.reveal ? 0.2 : 0) - (o.addGhost || 0) * 0.3;
       if (o.then) { const b = v; walk(o.then); v = b + (v - b) * (o.if === 'weapon' ? weaponOdds : o.if === 'flooded' ? 0.35 : o.if === 'cursed' ? ((p?.curses || 0) > 0 ? 0.8 : 0.3) : o.if === 'nocurse' ? ((p?.curses || 0) > 0 ? 0.2 : 0.7) : o.if === 'vein' ? ((p?.veins || 0) > 0 ? 0.95 : 0.4) : o.if === 'parts3' ? (PART_KINDS.reduce((a, k) => a + (p?.parts?.[k] || 0), 0) >= 3 ? 0.95 : 0.4) : 0.55); }
       if (o.per) { const b = v; walk(o.per.ops); v = b + (v - b) * (o.per.tag === 'weapon' ? weaponOdds * 1.5 : 0.8); }
     }
   };
   walk(c.play);
+  if (c.delay) { const b = v; walk(c.delay); v = b + (v - b) * 0.85; }
+  if (c.onEscape) { const b = v; walk(c.onEscape); v = b + (v - b) * 0.55; }
+  if (c.stash) v += c.stash * 0.45;
+  if (c.upkeep) v -= c.upkeep * (p && p.gold < 3 ? 1.4 : 0.8);
   const acq = c.acquire || c.onBuy; if (acq) { const b = v; walk(acq); v = b + (v - b) * 0.4; }
   if (c.react) { const b = v; walk(c.react.ops); v = b + (v - b) * (c.react.on === 'attack' ? 0.45 : 0.25) - 0.3; } // かけつけ: 出たら次の手札が1枚減る
   v += (c.vp || 0) * 0.55 + (c.vpRule ? 1.5 : 0);
@@ -127,6 +133,7 @@ export function botAction(s, pid) {
       }
       case 'choose': {
         if (pd.opts.some(o => o.some(x => x.setGear))) { const k = bestGear(s, pid, pd.opts); return { i: k >= 0 ? k : pd.opts.length - 1 }; }
+        if (pd.opts.some(o => o.some(x => x.holdRow != null))) { let bi = pd.opts.length - 1, bv = 2; pd.opts.forEach((o, i) => { const r = o[0]?.holdRow; if (r == null) return; const v = cardValue(s, s.row[r], p) + (card(s, s.row[r]).cost || 0) * 0.3 - (card(s, s.row[r]).type === 'monster' ? 1 : 0); if (v > bv) { bv = v; bi = i; } }); return { i: bi }; }
         if (pd.opts.some(o => o.some(x => x.takeGuard))) { let bi = 0; pd.opts.forEach((o, i) => { if ((p.parts[o[0].takeGuard] || 0) > (p.parts[pd.opts[bi][0].takeGuard] || 0)) bi = i; }); return { i: bi }; }
         { const k = pd.opts.findIndex(o => o.some(x => x.cocoonCut)); if (k >= 0) return { i: k }; }
         let bi = 0, bv = -1;
@@ -168,6 +175,16 @@ export function botAction(s, pid) {
         return i >= 0 ? { row: i } : { skip: true };
       }
       case 'adjSecret': return { room: pd.to[0] };
+      case 'foresee': { // 竜の紋章・危険・手の届かない怪物を底へ
+        const is = []; pd.cards.forEach((id, i) => { const c = card(s, id); if (c && (c.fire || c.danger || (c.type === 'monster' && c.sw >= 5))) is.push(i); });
+        return { is };
+      }
+      case 'roompick': {
+        if (pd.op === 'shiftFrom') return { room: pd.to[0] };
+        if (pd.op === 'shiftTo') { const pl = plan(s, pid); let b = pd.to[0], bd = 1e9; for (const r of pd.to) { const d = pl.dist.get(r) ?? 1e9; if (d < bd) { bd = d; b = r; } } return { room: b }; }
+        const { target } = chooseTarget(s, pid); if (target == null) return { room: pd.to[0] };
+        let b = pd.to[0], bd = 1e9; for (const r of pd.to) { const d = distFrom(s, pid, r, target); if (d < bd) { bd = d; b = r; } } return { room: b };
+      }
       case 'artifact': {
         const hp = R.health - p.dmg;
         return { take: pd.v >= 10 || hp >= 4 || s.round > 6 || true };
@@ -175,6 +192,8 @@ export function botAction(s, pid) {
     }
   }
   if (s.turn !== pid) return null;
+  // 隠し金庫: 終盤（カウントダウン中・秘宝を持っている・12ラウンド目以降）なら伏せる
+  { const k = p.hand.findIndex(id => card(s, id)?.stash); if (k >= 0 && (s.countdown || p.artifacts.length || s.round >= 12)) return { t: 'stash', i: k }; }
   if (p.hand.length) return { t: 'play', i: 0 };
   { const id = p.deck.find(x => card(s, x).bottom); if (id) return { t: 'playDeck', id }; }
   // 取っておいた秘密を使う
@@ -207,15 +226,23 @@ export function botAction(s, pid) {
   }
   // 鉱脈を掘る（掘るとその手番は歩けないので、動き終わってから）
   { const rr = room(s, p.room); if (rr?.vein && s.veins?.[p.room] == null && ts.sk >= rr.vein.cost) return { t: 'mine' }; }
+  // 雇う: 剣が足りないが金貨があるなら
+  for (let i = 0; i < s.row.length; i++) { const id = s.row[i]; if (!id) continue; const c = card(s, id); if (c.hire && ts.sw < c.sw && p.gold >= c.hire.gold && !s.countdown) { const can = canBuy(s, pid, id, i); if (can.ok || /^剣が/.test(can.why)) return { t: 'hire', row: i }; } }
+  // 竜鱗: あと1つで倒せる怪物・買える札があれば替える
+  if (p.scales > 0) {
+    for (let i = 0; i < s.row.length; i++) { const id = s.row[i]; if (!id) continue; const c = card(s, id);
+      if (c.type === 'monster' && c.sw === ts.sw + 1) { ts.sw++; const ok = canBuy(s, pid, id, i).ok; ts.sw--; if (ok) return { t: 'spendScale', as: 'sw' }; }
+      if (c.type === 'card' && cardValue(s, id, p) >= 2.2) { ts.sk++; const ok = canBuy(s, pid, id, i).ok; ts.sk--; if (ok && !canBuy(s, pid, id, i).ok) return { t: 'spendScale', as: 'sk' }; } }
+  }
   // 怪物退治
   let bm = null, bmv = 0;
-  s.row.forEach((id, i) => { if (!id) return; const c = card(s, id); if (c.type === 'monster' && canBuy(s, pid, id).ok) { const v = c.sw + 1 + (c.danger || 0) * 2; if (v > bmv) { bmv = v; bm = { t: 'buy', row: i }; } } });
+  s.row.forEach((id, i) => { if (!id) return; const c = card(s, id); if (c.type === 'monster' && canBuy(s, pid, id, i).ok) { const v = c.sw + 1 + (c.danger || 0) * 2; if (v > bmv) { bmv = v; bm = { t: 'buy', row: i }; } } });
   if (bm) return bm;
   // 購入
   let best = null, bv = 0.8;
   s.row.forEach((id, i) => {
     if (!id) return; const c = card(s, id);
-    if (c.type === 'monster' || !canBuy(s, pid, id).ok) return;
+    if (c.type === 'monster' || !canBuy(s, pid, id, i).ok) return;
     let v = c.type === 'device' ? deviceValue(s, pid, c) : cardValue(s, id, p) + c.cost * 0.25;
     if (v > bv) { bv = v; best = { t: 'buy', row: i }; }
   });

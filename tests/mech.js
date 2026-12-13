@@ -430,5 +430,88 @@ function ap(mp) {
   const q2 = s.players[1]; q2.hand = ['migawari']; q2.bag = 0; q2.clank = 0; dragonAttack(s, 0); ok(q2.hand.includes('migawari'), 'no react when bag empty');
   const p0 = s.players[0]; p0.hand = ['migawari']; p0.bag = 3; dragonAttack(s, 0); ok(p0.hand.includes('migawari'), 'no react on own turn');
 }
+// ---- 小拡張 ----
+function sm(packs, seed = 81) {
+  const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], packs, seed, shuffleOrder: false });
+  if (s.pend?.kind === 'bonus') s.pend = null;
+  s.players.forEach(p => { p.hand = []; p.deck = []; p.discard = []; p.gold = 0; });
+  return s;
+}
+const playIds = (s, ids) => { const p = s.players[s.turn]; p.hand = ids.slice(); for (const _ of ids) dispatch(s, s.turn, { t: 'play', i: 0 }); };
+{ // 竜狩り: 傷で襲撃の玉が減る・順位点・竜鱗・帰還の時
+  const s = sm(['ryugari']), p = s.players[0];
+  playIds(s, ['ryusou']); ok(p.wounds === 1 && s.ts.sw === 2, 'wound+sword');
+  p.wounds = 3; s.rage = 3; s.dragon = 30; const base = E2.defs(s).rules.rageTrack[3];
+  dragonAttack(s, 0); ok(/引く玉が1つ減った/.test(s.log.join('\n')), 'wound cuts draws (' + base + ')');
+  s.players[1].wounds = 1; ok(E2.woundBonus(s, 0) === 6 && E2.woundBonus(s, 1) === 3, 'wound rank 6/3');
+  p.scales = 1; const sk = s.ts.sk; dispatch(s, 0, { t: 'spendScale', as: 'sk' }); ok(s.ts.sk === sk + 1 && p.scales === 0, 'spend scale');
+  ok(dispatch(s, 1, { t: 'spendScale', as: 'sk' }).err, 'no scale off-turn');
+  p.discard = ['tsunobue', 'tsunobue', 'kikan']; p.artifacts = [10]; const g = p.gold;
+  const M = E2.defs(s).map; p.room = M.start; s.ts.bt = 5; dispatch(s, 0, { t: 'move', tunnel: -1 });
+  ok(p.status === 'escaped' && p.gold === g + 10 && p.vpTokens.some(t => t.id === 'glory'), 'onEscape x2 + glory');
+}
+{ // 盗賊: 盗む・予告状・隠し金庫
+  const s = sm(['tozoku']), p = s.players[0], q = s.players[1];
+  q.room = p.room; q.gold = 5; playIds(s, ['surinoyubi']);
+  ok(s.pend?.kind === 'choose', 'steal choose'); dispatch(s, 0, { i: 0 }); ok(p.gold === 2 && q.gold === 3, 'stole 2');
+  q.room = 0; q.status = 'escaped'; q.gold = 4; playIds(s, ['surinoyubi']); ok(p.gold === 3 && q.gold === 3, 'steal fallback n-1 from richest');
+  q.status = 'in'; q.room = p.room;
+  playIds(s, ['yokokujo']); ok(s.pend?.kind === 'choose', 'mark choose'); const r = s.pend.opts[0][0].setMark; dispatch(s, 0, { i: 0 }); ok(s.marks[0] === r, 'mark set');
+  { // 警報: ほかの人が予告状の部屋に入ると物音+2
+    const M = E2.defs(s).map, t = M.tunnels.findIndex(x => (x.a === r || x.b === r) && !x.oneway && !x.lock && !x.mon && !x.foot && !x.water); const tt = M.tunnels[t]; const from = tt.a === r ? tt.b : tt.a;
+    s.turn = 1; s.ts.bt = 5; s.ts.sw = 5; q.room = from; q.clank = 0; dispatch(s, 1, { t: 'move', tunnel: t }); ok(q.room === r && q.clank === 2, 'mark alarm +2');
+    if (s.pend?.kind === 'artifact') dispatch(s, 1, { take: false });
+    s.turn = 0; s.ts.bt = 5; p.room = from; dispatch(s, 0, { t: 'move', tunnel: t }); if (s.pend?.kind === 'artifact') dispatch(s, 0, { take: true });
+    ok(p.vpTokens.some(x => x.id === 'yokoku') && !(0 in (s.marks || {})), 'own marked artifact +7'); }
+  p.hand = ['tohinhai']; s.turn = 0; dispatch(s, 0, { t: 'stash', i: 0 }); ok(p.stashed.length === 1 && !p.hand.length && score(s, 0).stash === 4, 'stash 4 pts');
+  ok(E2.maskFor(s, 1).players[0].stashed[0] === '?', 'stash hidden');
+}
+{ // 星詠み: 星読み・遅れて効く札・取り置き
+  const s = sm(['hoshiyomi']), p = s.players[0];
+  const top = s.deck.slice(-3).reverse(); playIds(s, ['seizu']);
+  ok(s.pend?.kind === 'foresee' && s.pend.cards.join() === top.join(), 'foresee shows top');
+  ok(E2.maskFor(s, 1).pend.cards.every(x => x === '?'), 'foresee hidden from others');
+  dispatch(s, 0, { is: [0] }); ok(s.deck[0] === top[0] && s.deck[s.deck.length - 1] === top[1], 'sent top to bottom');
+  const sk0 = s.ts.sk; playIds(s, ['osozaki']); ok(s.ts.sk === sk0 && p.delayed.length === 1, 'delay nothing now');
+  dispatch(s, 0, { t: 'end' }); dispatch(s, 1, { t: 'end' }); ok(s.turn === 0 && s.ts.sk >= 3 && !p.delayed.length, 'delay fires next turn');
+  s.row[0] = 'nagareboshi'; playIds(s, ['torioki']); const k = s.pend.opts.findIndex(o => o[0]?.holdRow === 0); dispatch(s, 0, { i: k });
+  ok(E2.holdOf(s, 0)?.pid === 0 && E2.costOf(s, 0, 'nagareboshi', 0) === 4, 'hold & discount');
+  s.turn = 1; ok(!canBuy(s, 1, 'nagareboshi', 0).ok, 'others cannot buy held'); s.turn = 0;
+  const E = i => { s.players[i].hand = []; dispatch(s, i, { t: 'end' }); }; E(0); ok(E2.holdOf(s, 0), 'hold survives first end'); E(1); E(0); ok(!E2.holdOf(s, 0), 'hold expires');
+}
+{ // 傭兵: 雇う・給金・号令
+  const s = sm(['yohei']), p = s.players[0];
+  s.row[0] = 'sanzoku'; p.gold = 5; s.ts.sw = 0; dispatch(s, 0, { t: 'hire', row: 0 });
+  ok(p.gold === 1 && p.discard.includes('sanzokuagari') && !s.row[0], 'hire');
+  ok(!E2.defs(s).deck.includes('sanzokuagari'), 'hired face not in deck');
+  playIds(s, ['shingundaiko', 'yoheikenshi']); ok(s.ts.sw >= 4, 'echo doubles companion');
+}
+{ // 給金: シャッフルで払う・払えなければ除外
+  const s = sm(['yohei']), p = s.players[0];
+  p.discard = ['yoheikenshi', 'yoheikenshi', 'maekin']; p.gold = 1; p.hand = []; p.play = [];
+  dispatch(s, 0, { t: 'end' });
+  ok(p.gold === 0 && p.trashed.includes('yoheikenshi'), 'upkeep paid 1, one trashed');
+}
+{ // 崩落: ふさぐ・掘る・転がる
+  const s = sm(['hokai']), p = s.players[0], M = E2.defs(s).map;
+  const r = M.rooms.find(x => exits(s, x.id).length >= 3 && x.id !== M.start); p.room = r.id;
+  playIds(s, ['kuzushiyaku']); ok(s.pend?.kind === 'choose', 'collapse choose');
+  const j = s.pend.opts[0][0].blockTunnel; dispatch(s, 0, { i: 0 });
+  ok(s.blocked[j] && !exits(s, p.room).some(e => e.i === j) && p.vpTokens.some(t => t.id === 'rubble'), 'blocked + 2pts');
+  playIds(s, ['anahori']); ok(s.pend?.kind === 'roompick', 'dig pick'); const to = s.pend.to[0]; dispatch(s, 0, { room: to });
+  ok(exits(s, p.room).some(e => e.i >= 1000 && e.to === to), 'dug tunnel usable');
+  const ar = M.rooms.find(x => s.rooms[x.id].artifact); p.room = ar.id; playIds(s, ['korogaru']);
+  if (s.pend?.kind === 'roompick') { dispatch(s, 0, { room: s.pend.to[0] }); const dest = s.pend.to[0]; dispatch(s, 0, { room: dest }); ok(s.rooms[dest].artifact && !s.rooms[ar.id].artifact, 'artifact shifted'); } else ok(false, 'shift pend');
+  // 閉じ込めの通路は選べない: 行き止まりの部屋の唯一の通路
+  const dead = M.rooms.find(x => M.tunnels.filter(t => t.a === x.id || t.b === x.id).length === 1);
+  if (dead) { p.room = dead.id; s.pend = null; playIds(s, ['kuzushiyaku']); ok(!(s.pend?.opts || []).some(o => o[0]?.blockTunnel != null), 'no trapping collapse'); }
+}
+{ // 神殿: 歯車の部屋の通路は崩せない
+  const s = sm(['hokai'], 83); const s2 = newGame({ players: [{ name: 'A' }, { name: 'B' }], packs: ['hokai'], mapId: 'temple', seed: 83, shuffleOrder: false }); if (s2.pend?.kind === 'bonus') s2.pend = null;
+  const M = E2.defs(s2).map, p = s2.players[0]; p.hand = []; let bad = 0, tried = 0;
+  for (const g of M.rooms.filter(r => r.gear)) for (const at of [g.id, ...E2.adjacent(s2, g.id)]) { if (at === 0) continue; p.room = at; s2.pend = null; s2.turn = 0; p.hand = ['kuzushiyaku']; dispatch(s2, 0, { t: 'play', i: 0 }); tried++;
+    for (const o of s2.pend?.opts || []) { const j = o[0]?.blockTunnel; if (j != null && M.rooms.some(r => r.gear?.ts.includes(j))) bad++; } s2.pend = null; }
+  ok(tried > 0 && bad === 0, 'no gear tunnel collapse (' + tried + ')');
+}
 console.log(`${n - fails}/${n} OK`);
 process.exit(fails ? 1 : 0);

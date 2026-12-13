@@ -154,7 +154,9 @@ input, select { background: #0e0a12; color: var(--text); border: 1px solid var(-
 #row .empty { aspect-ratio: 5/7; border: 2px dashed #ffffff22; border-radius: 9px; display: grid; place-items: center; color: #776; font-size: 12px; }
 .resmk { display: flex; gap: 8px; }
 #reserve { display: grid; grid-auto-flow: column; grid-auto-columns: var(--cw); gap: 6px; }
-#reserve .left { position: absolute; bottom: 3px; right: 5px; font-size: 13px; font-weight: 700; background: #000c; border-radius: 4px; padding: 0 5px; }
+#reserve .slot { position: relative; }
+#reserve .left { position: absolute; top: 3px; right: 3px; z-index: 3; font-size: 15px; font-weight: 900; color: #ffe27a; background: #000d; border: 1px solid #ffe27a88; border-radius: 6px; padding: 0 6px; line-height: 1.4; pointer-events: none; }
+#reserve .slot:hover .left { z-index: 21; }
 #market { width: calc(var(--cw) * 1.5 - 6px); background: #ffffff08; border-radius: 10px; padding: 6px; display: flex; flex-direction: column; gap: 5px; }
 #market .mh { font-weight: 700; font-size: 15px; } #market .mh small { display: block; font-size: 12px; color: var(--dim); }
 .mitem { display: flex; align-items: center; gap: 6px; background: #2a2033; border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 4px 8px; font-size: 14px; cursor: default; opacity: .75; text-align: left; }
@@ -401,3 +403,20 @@ footer.me { --meh: clamp(210px, 27vh, 300px); display: flex; gap: 10px; padding:
 /* 旅の仲間たち */
 .react { color: #9fd8ff; font-size: .92em; }
 .arrive.vote { color: #ffd88a; }
+
+/* 小拡張（竜狩り・盗賊・星詠み・傭兵・崩落） */
+.tun.dug { stroke-dasharray: 14 10; stroke: #c8a070; }
+.tun.blocked, .tun-under.blocked { stroke: #7a3a2a !important; stroke-dasharray: 4 8; opacity: .55; }
+.markf circle { stroke: #fff; stroke-width: 2.5; } .markf text { font-size: 15px; text-anchor: middle; fill: #fff; }
+#row .slot.held { outline: 3px dashed var(--c); outline-offset: 2px; position: relative; }
+#row .slot .holdtag { position: absolute; left: 0; right: 0; bottom: -4px; text-align: center; font-size: 11px; background: var(--c); color: #fff; border-radius: 6px; padding: 0 4px; }
+#hand .slot { position: relative; }
+#hand .stashbtn { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); padding: 2px 8px; font-size: 12px; white-space: nowrap; }
+.mitem.scalebtn { display: flex; align-items: center; gap: 6px; border-color: #7ad0a0; cursor: default; }
+.mitem.scalebtn .sbtns { display: flex; gap: 4px; }
+.mitem.hirebtn { border-color: #d09060; }
+.inv.wound, .inv.scale, .inv.stash, .inv.delay { padding: 2px 8px; }
+.feat.f-coin.used > circle { fill: #3a3424; stroke: #8a7a50; } .feat.f-coin.used > text { fill: #8a7a50; }
+
+
+.dtabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 8px; } .dtabs .btn { border-left: 5px solid; }

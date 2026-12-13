@@ -13,19 +13,21 @@ function copyBase(seed, salt) {
 }
 
 // ---------------- 潮騒の洞窟（拡張「潮騒の洞窟」） ----------------
-// 水没した部屋 約12（上層の下のほうから深層にかけて、2〜3のかたまり。入口と市場は乾いたまま）。
+// 水没した部屋 約10（深層の入り口から広がる。入口と市場は乾いたまま）。
+// 上層から深層へ降りる通路の深層側は、市場でなければ必ず水没している（深層へは水の中か市場を通って入る）。
 // 水没した部屋どうしの通路は「水路」（足+1。潜水具か泳ぐ効果で打ち消す。足+の印は外す）。
 // 物音の通路 5（通ると物音+1、うち1本は+2）。金貨の部屋 4（上層2＝金貨2、深層2＝金貨3。人ごとに初めて入ったとき）。
 export function generateTide(seed) {
   const { base, R, rooms, tunnels, nbs, level, rowOf } = copyBase(seed, 0x71DE5EA);
   const dryOnly = r => r.entrance || r.market || rowOf(r) < 2;
   const flooded = new Set();
-  const seeds = R.shuffle(rooms.filter(r => !dryOnly(r) && rowOf(r) >= 3)).slice(0, 3);
+  // 深層へ降りる通路の深層側の部屋（市場を除く）を必ず水没させる
+  const seeds = [...new Set(tunnels.filter(t => rooms[t.a - 1].deep !== rooms[t.b - 1].deep).map(t => rooms[t.a - 1].deep ? rooms[t.a - 1] : rooms[t.b - 1]))].filter(r => !r.market);
   let frontier = seeds.slice(); seeds.forEach(r => flooded.add(r));
-  while (flooded.size < 12 && frontier.length) {
+  while (flooded.size < 10 && frontier.length) {
     const r = frontier.splice(Math.floor(R() * frontier.length), 1)[0];
-    for (const q of R.shuffle(nbs(r))) { if (flooded.size >= 12) break; if (!flooded.has(q) && !dryOnly(q) && R() < 0.75) { flooded.add(q); frontier.push(q); } }
-    if (frontier.length === 0 && flooded.size < 12) frontier = [...flooded];
+    for (const q of R.shuffle(nbs(r))) { if (flooded.size >= 10) break; if (!flooded.has(q) && !dryOnly(q) && R() < 0.75) { flooded.add(q); frontier.push(q); } }
+    if (frontier.length === 0 && flooded.size < 10) frontier = [...flooded];
   }
   for (const r of flooded) r.flooded = true;
   for (const t of tunnels) if (rooms[t.a - 1].flooded && rooms[t.b - 1].flooded && !t.lock && !t.blade) { t.water = true; delete t.foot; }
