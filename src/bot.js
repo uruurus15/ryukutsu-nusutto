@@ -146,6 +146,20 @@ export function botAction(s, pid) {
         for (const r of pd.to) { const d = target == null ? 0 : distFrom(s, pid, r, target); if (d < bd) { bd = d; best = r; } }
         return { room: best };
       }
+      case 'upkeep': { // 給金の高い札から、払える分だけ残す
+        const ord = pd.cards.map((id, i) => i).sort((x, y) => cardValue(s, pd.cards[y], p) - cardValue(s, pd.cards[x], p)); let g = p.gold; const keep = [];
+        for (const i of ord) { const n = card(s, pd.cards[i]).upkeep; if (n <= g) { g -= n; keep.push(i); } }
+        return { keep };
+      }
+      case 'give': { // ガチャン・マイナス点の札を押しつける
+        const i = p.discard.findIndex(id => { const c = card(s, id); return id === 'gachan' || (c.vp || 0) < 0; });
+        return i >= 0 ? { i } : { skip: true };
+      }
+      case 'aside': { // ガチャンをしまう（点はそのまま）
+        let i = p.hand.findIndex(c => c === 'gachan'); if (i >= 0) return { zone: 'hand', i };
+        i = p.discard.findIndex(c => c === 'gachan'); if (i >= 0) return { zone: 'discard', i };
+        return { skip: true };
+      }
       case 'trash': {
         let i = p.hand.findIndex(c => c === 'gachan');
         if (i >= 0) return { zone: 'hand', i };

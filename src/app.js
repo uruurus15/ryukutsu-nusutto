@@ -500,7 +500,7 @@ function render() {
   $('#reserve').innerHTML = Object.entries(s.reserve).map(([id, n]) => `<div class="slot res" data-res="${id}">${cardHTML(s, id, { cls: affordCls(s, id, ts, myTurn) + (n > 0 ? '' : ' soldout') })}<span class="left">${E.card(s, id).type === 'monster' ? '∞' : '残' + n}</span></div>`).join('');
   $$('#reserve .slot').forEach(el => el.onclick = () => tryBuy({ t: 'buy', res: el.dataset.res }, el.dataset.res));
   // 市場
-  const inMarket = !!E.room(s, p.room)?.market && p.status === 'in';
+  const inMarket = (!!E.room(s, p.room)?.market || (myTurn && s.ts?.anyMarket)) && p.status === 'in';
   $('#market').innerHTML = `<div class="mh">市場 <small>${inMarket ? '金貨' + R.marketPrice + 'で購入' : '（市の部屋にいるときだけ買える）'}</small></div>` + D.market.map(m => `<button class="mitem ${inMarket && myTurn && p.gold >= R.marketPrice && s.market[m.id] > 0 && !(m.onePer && p.items?.[m.id]) ? 'ok' : ''}" data-m="${m.id}" title="${esc(m.desc)}"><img src="${img('t_' + m.id)}"><span>${esc(m.name)}<em>${esc(m.desc)}</em></span><small>${m.id === 'crown' && s.market.crown > 0 ? (m.vp[m.count - s.market.crown] ?? '') + '点・' : ''}残${s.market[m.id]}</small></button>`).join('');
   // 歯車の部屋（地図「古猿の神殿」）: 近くに回せる部屋があれば
   if (s.gears && p.status === 'in' && E.rotateChoices(s, me, true).opts.length) { $('#market').insertAdjacentHTML('beforeend', `<button class="mitem gearbtn ${myTurn ? 'ok' : ''}" id="btn-rotate"><span>⚙ 部品を使って歯車の部屋を回す<em>同じ印の部品を1つ使い、いる部屋か隣の歯車の部屋を好きな向きに</em></span></button>`); $('#btn-rotate').onclick = () => { if (myTurn) act({ t: 'rotate' }); }; }
@@ -664,6 +664,30 @@ function renderPend(s) {
   } else if (pd.kind === 'tele') {
     el.innerHTML = `${src}<div class="pq">瞬間移動: 盤面の紫に光る部屋をクリック</div><div class="pbtns"><button class="btn" id="pskip">使わない</button></div>`;
     $('#pskip').onclick = () => act({ skip: true });
+  } else if (pd.kind === 'upkeep') {
+    const p = s.players[app.me], sel = new Set(); const up = i => E.card(s, pd.cards[i]).upkeep;
+    { let g = p.gold; pd.cards.forEach((id, i) => { if (up(i) <= g) { g -= up(i); sel.add(i); } }); }
+    const cost = () => [...sel].reduce((t, i) => t + up(i), 0);
+    el.innerHTML = `<div class="pq">給金が足りない（金貨${p.gold}）。給金を払って残す札を選ぶ<small>選ばなかった札は手放す（除外）</small></div>
+      <div class="tr">${pd.cards.map((id, i) => `<div class="pickc ${sel.has(i) ? 'sel' : ''}" data-i="${i}">${cardHTML(s, id)}<small>給金${up(i)}</small></div>`).join('')}</div>
+      <div class="pbtns"><button class="btn big" id="pok"></button></div>`;
+    const upd = () => { const c = cost(); $('#pok').textContent = `払う（金貨${c}・${sel.size}枚残す）`; $('#pok').disabled = c > p.gold; };
+    $$('.pickc', el).forEach(b => b.onclick = () => { const i = +b.dataset.i; sel.has(i) ? sel.delete(i) : sel.add(i); b.classList.toggle('sel', sel.has(i)); upd(); });
+    upd(); $('#pok').onclick = () => act({ keep: [...sel] });
+  } else if (pd.kind === 'give') {
+    const p = s.players[app.me];
+    el.innerHTML = `${src}<div class="pq">近くの人（${pd.js.map(j => esc(s.players[j].name)).join('・')}）の山札に混ぜる札を1枚選ぶ</div>
+      <div class="tr">${pickGroup(s, p.discard, 'discard', '捨て札')}</div>
+      <div class="pbtns"><button class="btn" id="pskip">混ぜない</button></div>`;
+    $$('.pickc', el).forEach(b => b.onclick = () => act({ i: +b.dataset.i }));
+    $('#pskip').onclick = () => act({ skip: true });
+  } else if (pd.kind === 'aside') {
+    const p = s.players[app.me];
+    el.innerHTML = `${src}<div class="pq">ゲームの終わりまで除外する札を1枚選ぶ（点数には数える）</div>
+      <div class="tr">${pickGroup(s, p.hand, 'hand', '手札')}${pickGroup(s, p.discard, 'discard', '捨て札')}</div>
+      <div class="pbtns"><button class="btn" id="pskip">除外しない</button></div>`;
+    $$('.pickc', el).forEach(b => b.onclick = () => act({ zone: b.dataset.z, i: +b.dataset.i }));
+    $('#pskip').onclick = () => act({ skip: true });
   } else if (pd.kind === 'trash') {
     const p = s.players[app.me];
     el.innerHTML = `${src}<div class="pq">除外するカードを1枚選ぶ（デッキから永久に取り除く）</div>
@@ -736,7 +760,7 @@ function showDeck(who) {
     return `<h3>${title}（${list.length}${unit}）</h3><div class="deckgrid">${items || '<small>なし</small>'}</div>`;
   };
   if (s.over) { // 終了後: だれのデッキでも見られる（全部の札をまとめて表示）
-    const all = [...p.deck, ...p.hand, ...p.discard, ...(p.play || [])].sort();
+    const all = [...p.deck, ...p.hand, ...p.discard, ...(p.play || []), ...(p.aside || [])].sort();
     const tabs = s.players.map((q, i) => `<button class="btn small dtab ${i === pid ? 'primary' : ''}" data-dp="${i}" style="border-color:${COLORS[i]}">${esc(q.name)}${i === app.me ? '（あなた）' : ''}</button>`).join('');
     const stash = (p.stashed || []).filter(x => x !== '?');
     modal(`<h2>${esc(p.name)} のデッキ</h2><div class="dtabs">${tabs}</div>${zone('デッキ', all)}${stash.length ? zone('隠し金庫', stash) : ''}${zone('倒した怪物', Object.entries(p.kills || {}).flatMap(([id, n]) => Array(n).fill(id)), '体')}${zone('除外', p.trashed)}<div class="pbtns">${s.result ? '<button class="btn" id="btn-backres">結果へ戻る</button>' : ''}<button class="btn" data-close>閉じる</button></div>`, { cls: 'wide' });
@@ -887,9 +911,9 @@ function showRules() {
   <li><b>亡霊</b>: 倒すと、ダンジョンにいるほかの全員に1ダメージ。</li></ul></div>
   <div class="rsec" data-pk="ryugari tozoku hoshiyomi yohei hokai"><h3>小拡張（どれも20枚・札のプールに加える・最初の列には並ばない。竜狩りの誓い・崩れゆく竜窟以外はテスト中）</h3><ul>
   <li data-pk="ryugari"><b>竜狩りの誓い</b>: <b>竜に傷</b>を付けると、全員の傷の合計3つごとに竜の襲撃で引く玉が1つ減る（1つより少なくはならない）。終わりに傷のいちばん多い人に6点、次に多い人に3点。<b>竜鱗</b>は手番中いつでも1枚を技・剣・足のどれか1に替えられ（市場の欄のボタン）、残せば終わりに1枚1点。<b>脱出に成功したら</b>の効果は、デッキ（山札・手札・捨て札・場）にあるその札の数だけ起きる（角笛の竜の襲撃は脱出したあと。本人は傷つかない）。</li>
-  <li data-pk="tozoku"><b>影の盗賊ギルド</b>: <b>盗む</b>は同じ部屋か隣の部屋にいる人を選んで金貨を奪う（だれもいなければ、金貨のいちばん多い人から1つ少なく）。<b>予告状</b>は取られていない秘宝の部屋に置く（1人1枚・置き直せる）。自分でその秘宝を取ると+7点、ほかの人がその部屋に入るとその人の物音+2。<b>隠し金庫</b>の札は、出す代わりに「金庫へ」で伏せると、終わりに書かれた点になる（気絶しても深層でなければ点になる）。</li>
+  <li data-pk="tozoku"><b>影の盗賊ギルド</b>: <b>近くの人</b>は同じ部屋か、通路1本で行ける隣の部屋。ただし、合鍵を持っていない（開いてもいない）鍵の先・潜水具を持っていないときの水路や水没した部屋・昇降機やワープの先・ふさがった通路の先・水晶洞の部屋は近くに入らない。自分が水晶洞にいるときは同じ部屋だけ。<b>盗む</b>は近くの人を選んで金貨を奪う（だれもいなければ、金貨のいちばん多い人から1つ少なく）。<b>予告状</b>は自分のいない部屋の、取られていない秘宝に置く（1人1枚・置き直せる・ほかの人が先に置いた部屋には置けない）。自分でその秘宝を取ると+7点、ほかの人がその部屋に入るとその人の物音+2。<b>盗品の金杯</b>は捨て札の札を近くの人の山札に混ぜる。<b>ギルドの隠し部屋</b>は手札か捨て札の札を終わりまで除外できる（点数には数える）。<b>闇市の帳簿</b>を出した手番は、どこからでも市場で買える。</li>
   <li data-pk="hoshiyomi"><b>星詠みの塔</b>: <b>星読み</b>は自分の山札の上を見て、好きな札を捨て札にする（中身は本人にだけ見える）。<b>塔の番人</b>はダンジョンの山札の上5枚からコスト5以下の札を1枚、<b>星喰らい</b>は列の札を条件を無視して1枚、タダで手に入れる。<b>遅れて効く札</b>は出した手番には何も起きず、次の自分の手番の始めに効く（脱出・気絶したら消える）。<b>取り置き</b>は列の札1枚に印を置き、次の自分の手番の終わりまで、ほかの人はその札を買えず（怪物は倒せず）、自分は費用1安く買える。</li>
-  <li data-pk="yohei"><b>傭兵団の契約</b>: <b>雇える怪物</b>は、剣で倒す代わりに金貨を払うと（市場の欄のボタン）「雇われ面」の仲間が捨て札に入る（報酬はなし）。<b>給金</b>のある札は、自分の山札をシャッフルするたびに金貨を払い、払えなければ除外される。<b>号令</b>は、この手番で次に出す仲間の効果をもう一度起こす。</li>
+  <li data-pk="yohei"><b>傭兵団の契約</b>: <b>雇える怪物</b>は、剣で倒す代わりに金貨を払うと（市場の欄のボタン）「雇われ面」の仲間が捨て札に入る（報酬はなし）。<b>給金</b>のある札は、自分の山札をシャッフルするたびに自動で金貨を払う。全部は払えないときは、払って残す札を自分で選び、残りは除外される。<b>号令</b>は、この手番で次に出す仲間の効果をもう一度起こす。</li>
   <li data-pk="hokai"><b>崩れゆく竜窟</b>: <b>崩落</b>はいる部屋の通路を1本ふさぎ、ふさいだ人に2点（どの部屋も入口と行き来できるままの通路だけ選べる）。仕掛けの崩落（崩落の知らせ・竜窟の地鳴り・大崩落）は、ダンジョンのどこかの通路がくじでふさがる。岩喰らいの虫を倒すと、どこかにくじで抜け穴が掘られる。<b>抜け穴</b>はいる部屋から「壁ひとつ向こう」（通路で囲まれたすき間の向こう側）の部屋へ、ほかの通路と交差しない新しい通路を掘る（以後みんなが足1で通れる）。<b>秘宝が転がる</b>は2歩以内の取られていない秘宝を選び、隣の秘宝のない部屋のうち選んだ部屋へ動かす（予告状もついていく）。</li></ul>
 </div>
     </div><div class="pbtns"><button class="btn" id="btn-rall">すべての拡張の説明</button><button class="btn" data-close>閉じる</button></div>`, { cls: 'wide' });

@@ -466,8 +466,12 @@ const playIds = (s, ids) => { const p = s.players[s.turn]; p.hand = ids.slice();
     if (s.pend?.kind === 'artifact') dispatch(s, 1, { take: false });
     s.turn = 0; s.ts.bt = 5; p.room = from; dispatch(s, 0, { t: 'move', tunnel: t }); if (s.pend?.kind === 'artifact') dispatch(s, 0, { take: true });
     ok(p.vpTokens.some(x => x.id === 'yokoku') && !(0 in (s.marks || {})), 'own marked artifact +7'); }
-  p.hand = ['tohinhai']; s.turn = 0; dispatch(s, 0, { t: 'stash', i: 0 }); ok(p.stashed.length === 1 && !p.hand.length && score(s, 0).stash === 4, 'stash 4 pts');
-  ok(E2.maskFor(s, 1).players[0].stashed[0] === '?', 'stash hidden');
+  s.turn = 0; s.pend = null; q.status = 'in'; q.room = p.room; p.discard = ['gachan', 'shinobi']; q.deck = ['shinobi', 'shinobi']; playIds(s, ['tohinhai']); ok(s.pend?.kind === 'give', 'give: pick from discard'); dispatch(s, 0, { i: 0 }); ok(!p.discard.includes('gachan') && q.deck.includes('gachan') && q.deck.length === 3, 'give: shuffled into near player deck');
+  s.pend = null; p.discard = ['kogyoku']; const sc0 = score(s, 0).total; playIds(s, ['girudobeya']); ok(s.pend?.kind === 'aside', 'aside pick'); dispatch(s, 0, { zone: 'discard', i: 0 }); ok(p.aside?.includes('kogyoku') && !p.discard.includes('kogyoku') && score(s, 0).total === sc0 - 1, 'aside kept for score (hidden room -1)');
+  { const M = E2.defs(s).map, mk = M.rooms.find(r => r.market), other = M.rooms.find(r => !r.market && r.id !== mk?.id); p.room = other.id; p.gold = 9; ok(dispatch(s, 0, { t: 'market', item: E2.defs(s).market[0].id }).err, 'no market away'); playIds(s, ['yamichobo']); const g = p.gold; ok(!dispatch(s, 0, { t: 'market', item: E2.defs(s).market[0].id })?.err && p.gold < g, 'black-market ledger: buy anywhere'); }
+  { s.pend = null; const M = E2.defs(s).map; const cr = M.rooms.find(r => r.crystal); const t = M.tunnels.find(x => (x.a === cr.id || x.b === cr.id) && !x.lock && !x.lift && !x.portal); const nb = t.a === cr.id ? t.b : t.a; p.room = nb; q.room = cr.id; ok(!E2.nearPlayers(s, 0).includes(1), 'near: not into crystal room'); p.room = cr.id; q.room = nb; ok(!E2.nearPlayers(s, 0).includes(1), 'near: not out of crystal room'); q.room = cr.id; ok(E2.nearPlayers(s, 0).includes(1), 'near: same crystal room ok');
+    const lk = M.tunnels.findIndex(x => x.lock); if (lk >= 0) { const L = M.tunnels[lk]; p.room = L.a; q.room = L.b; p.items.key = 0; ok(!E2.nearPlayers(s, 0).includes(1), 'near: lock needs key'); p.items.key = 1; ok(E2.nearPlayers(s, 0).includes(1) || !!M.rooms.find(r => r.id === L.b)?.crystal || L.lift || L.portal, 'near: key opens'); p.items.key = 0; } }
+  { s.pend = null; const art = Object.keys(s.rooms).map(Number).find(r => s.rooms[r].artifact); p.room = art; delete (s.marks || {})[0]; playIds(s, ['yokokujo']); ok(!s.pend || !s.pend.opts.some(o => o[0].setMark === art), 'mark: not own room'); s.pend = null; }
 }
 { // 星詠み: 星読み・遅れて効く札・取り置き
   const s = sm(['hoshiyomi']), p = s.players[0];
@@ -490,15 +494,17 @@ const playIds = (s, ids) => { const p = s.players[s.turn]; p.hand = ids.slice();
 { // 傭兵: 雇う・給金・号令
   const s = sm(['yohei']), p = s.players[0];
   s.row[0] = 'sanzoku'; p.gold = 5; s.ts.sw = 0; dispatch(s, 0, { t: 'hire', row: 0 });
-  ok(p.gold === 1 && p.discard.includes('sanzokuagari') && !s.row[0], 'hire');
+  ok(p.gold === 3 && p.discard.includes('sanzokuagari') && !s.row[0], 'hire (2 gold)');
   ok(!E2.defs(s).deck.includes('sanzokuagari'), 'hired face not in deck');
   playIds(s, ['shingundaiko', 'yoheikenshi']); ok(s.ts.sw >= 4, 'echo doubles companion');
 }
 { // 給金: シャッフルで払う・払えなければ除外
   const s = sm(['yohei']), p = s.players[0];
-  p.discard = ['yoheikenshi', 'yoheikenshi', 'maekin']; p.gold = 1; p.hand = []; p.play = [];
+  p.discard = ['yoheikenshi', 'yoheitaicho', 'maekin']; p.deck = []; p.gold = 2; p.hand = []; p.play = [];
   dispatch(s, 0, { t: 'end' });
-  ok(p.gold === 0 && p.trashed.includes('yoheikenshi'), 'upkeep paid 1, one trashed');
+  ok(s.pend?.kind === 'upkeep' && s.pend.pid === 0 && s.pend.cards.length === 2 && p.gold === 2, 'upkeep short: player chooses');
+  ok(dispatch(s, 0, { keep: [0, 1] }).err, 'cannot keep more than gold');
+  const ti = s.pend.cards.indexOf('yoheitaicho'); dispatch(s, 0, { keep: [ti] }); ok(!s.pend && p.gold === 0 && p.trashed.includes('yoheikenshi') && [...p.deck, ...p.hand].includes('yoheitaicho'), 'kept chosen, other released');
 }
 { // 崩落: ふさぐ・掘る・転がる
   const s = sm(['hokai']), p = s.players[0], M = E2.defs(s).map;

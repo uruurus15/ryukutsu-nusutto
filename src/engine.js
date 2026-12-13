@@ -146,13 +146,20 @@ function drawCards(s, p, n) {
 function payUpkeep(s, p) {
   const pid = s.players.indexOf(p);
   if (p.noUpkeep) { p.noUpkeep = 0; if (p.deck.some(id => card(s, id)?.upkeep)) log(s, `${p.name} は給料日なので、今回の給金を払わない`); return; }
-  let paid = 0;
-  for (let k = p.deck.length - 1; k >= 0; k--) {
-    const id = p.deck[k], n = card(s, id)?.upkeep; if (!n) continue;
-    if (p.gold >= n) { p.gold -= n; paid += n; }
-    else { p.deck.splice(k, 1); p.trashed.push(id); fx(s, { k: 'trash', pid, card: id }); log(s, `${p.name} は「${card(s, id).name}」に給金を払えず、手放した`); }
+  const due = p.deck.filter(id => card(s, id)?.upkeep), total = due.reduce((a, id) => a + card(s, id).upkeep, 0);
+  if (!total) return;
+  if (p.gold >= total) { p.gold -= total; fx(s, { k: 'gold', pid, n: -total }); log(s, `${p.name} は給金に金貨${total}を払った`); return; }
+  // 足りないときは、給金のある札をいったん山札から外し、どれに払うかを本人が選ぶ（dispatch の終わりで askUpkeep が聞く）
+  p.deck = p.deck.filter(id => !card(s, id)?.upkeep); (p.unpaid ||= []).push(...due);
+  log(s, `${p.name} は給金（金貨${total}）が足りない。払う札を選ぶ`);
+}
+// 給金の足りない人に、払う札を選ばせる（選ばなかった札は除外）
+function askUpkeep(s) {
+  for (let j = 0; j < s.players.length; j++) {
+    const q = s.players[j]; if (!q.unpaid?.length) continue;
+    if (q.status !== 'in') { q.deck.push(...q.unpaid); q.unpaid = []; continue; }
+    s.pend = { pid: j, kind: 'upkeep', cards: q.unpaid.slice(), rest: [], src: null }; return;
   }
-  if (paid) { fx(s, { k: 'gold', pid, n: -paid }); log(s, `${p.name} は給金に金貨${paid}を払った`); }
 }
 
 // ---------------- 便利関数 ----------------
@@ -219,6 +226,26 @@ function rotatePend(s, pid, usePart, rest = []) {
 }
 function gainPart(s, pid, kind) { const p = s.players[pid]; p.parts[kind] = (p.parts[kind] || 0) + 1; fx(s, { k: 'part', pid, kind }); plog(s, pid, `${p.name} はからくり部品「${PART_NAME[kind]}」を手に入れた`, s.gears ? `${p.name} はからくり部品を手に入れた` : `${p.name} はからくり部品「${PART_NAME[kind]}」を手に入れた`); }
 export function partsScore(s, p) { if (!defs(s).map.jungle) return 0; return PART_KINDS.reduce((a, k) => a + (p.parts?.[k] || 0) ** 2, 0); }
+// 近くの人のいる部屋（影の盗賊ギルド）: 同じ部屋と、通路1本で行ける隣の部屋。
+// ふさがった通路・鍵（合鍵がなく開いてもいない）・水路や水没した部屋（潜水具がない）・昇降機・ワープ・歯車の通路の先、水晶洞の部屋は除く。自分が水晶洞にいれば同じ部屋だけ
+export function nearRooms(s, pid) {
+  const p = s.players[pid], M = defs(s).map, out = new Set([p.room]);
+  if (room(s, p.room)?.crystal) return out;
+  const diving = !!p.items?.diving, gt = s.gears ? gearOfTunnel(M) : {};
+  const edges = [...M.tunnels.map((t, j) => ({ t, j })), ...(s.dug || []).map(d => ({ t: { a: d.a, b: d.b }, j: -1 }))];
+  for (const { t, j } of edges) {
+    if (t.a !== p.room && t.b !== p.room) continue;
+    const o = t.a === p.room ? t.b : t.a;
+    if (o === 0 || (j >= 0 && (s.blocked?.[j] || gt[j] != null))) continue;
+    if (t.lock && !p.items?.key && !s.openLocks?.[j]) continue;
+    if (t.lift || t.portal) continue;
+    if ((t.water || room(s, o)?.flooded) && !diving) continue;
+    if (room(s, o)?.crystal) continue;
+    out.add(o);
+  }
+  return out;
+}
+export function nearPlayers(s, pid) { const near = nearRooms(s, pid); return s.players.map((q, j) => j).filter(j => j !== pid && s.players[j].status === 'in' && near.has(s.players[j].room)); }
 export function adjacent(s, roomId) { // 瞬間移動の候補（向き・鍵は無視、地上は除く）
   const M = defs(s).map, set = new Set();
   for (const t of M.tunnels) { if (t.a === roomId) set.add(t.b); if (t.b === roomId) set.add(t.a); }
@@ -516,6 +543,8 @@ function run(s, pid, ops, src) {
     if (o.shiftTo) { const { from, to } = o.shiftTo, v = s.rooms[from].artifact; if (v && !s.rooms[to].artifact) { s.rooms[to].artifact = v; s.rooms[from].artifact = null; if (s.marks) for (const j of Object.keys(s.marks)) if (s.marks[j] === from) s.marks[j] = to; fx(s, { k: 'shift', pid, from, to, v }); log(s, `秘宝（${v}点）が隣の部屋へ転がった`); } }
     if (o.cl) addClank(s, pid, o.cl);
     if (o.allCl) s.players.forEach((q, j) => { if (q.status === 'in') addClank(s, j, o.allCl); });
+    if (o.anyMarket) { ts.anyMarket = 1; log(s, `${p.name} はこの手番、どこからでも市場で買える`); }
+    if (o.giveTo) { const { j, id } = o.giveTo, q = s.players[j], k = p.discard.lastIndexOf(id); if (k >= 0) { p.discard.splice(k, 1); q.deck.splice(Math.floor(rnd(s) * (q.deck.length + 1)), 0, id); fx(s, { k: 'give', pid, to: j, card: id }); log(s, `${p.name} は「${card(s, id).name}」を ${q.name} の山札に混ぜた`); } }
     if (o.othersCl) s.players.forEach((q, j) => { if (j !== pid && q.status === 'in') addClank(s, j, o.othersCl); });
     if (o.dragonCubesBack) { const k = Math.min(o.dragonCubesBack, s.dragonOut); s.dragon += k; s.dragonOut -= k; if (k) log(s, `竜の袋に黒玉が${k}個戻った`); }
     if (o.trashCard) {
@@ -555,15 +584,22 @@ function run(s, pid, ops, src) {
     const rest = ops.slice(i + 1);
     if (o.choose) { s.pend = { pid, kind: 'choose', opts: o.choose, rest, src }; return; }
     if (o.steal) {
-      const near = new Set([p.room, ...adjacent(s, p.room)]);
-      const js = s.players.map((q, j) => j).filter(j => j !== pid && s.players[j].status === 'in' && near.has(s.players[j].room) && s.players[j].gold > 0).sort((a, b) => s.players[b].gold - s.players[a].gold);
+      const js = nearPlayers(s, pid).filter(j => s.players[j].gold > 0).sort((a, b) => s.players[b].gold - s.players[a].gold);
       if (js.length) { s.pend = { pid, kind: 'choose', title: `金貨を最大${o.steal}盗む相手を選ぶ`, opts: js.map(j => [{ stealFrom: { j, n: o.steal } }]), labels: js.map(j => `${s.players[j].name}（金貨${s.players[j].gold}）`), rest, src }; return; }
       const rich = s.players.map((q, j) => j).filter(j => j !== pid && s.players[j].gold > 0).sort((a, b) => s.players[b].gold - s.players[a].gold)[0];
       if (rich != null && o.steal > 1) run(s, pid, [{ stealFrom: { j: rich, n: o.steal - 1 } }]); else log(s, '近くに盗める相手がいない');
     }
+    if (o.give) {
+      const js = nearPlayers(s, pid);
+      if (js.length && p.discard.length) { s.pend = { pid, kind: 'give', js, rest, src }; return; }
+      log(s, js.length ? '捨て札がない' : '近くに札を押しつける相手がいない');
+    }
+    if (o.aside) {
+      if (p.hand.length || p.discard.length) { s.pend = { pid, kind: 'aside', rest, src }; return; }
+    }
     if (o.mark) {
       const dist = stepDist(s, p.room), taken = new Set(Object.entries(s.marks || {}).filter(([j]) => +j !== pid).map(([, r]) => r));
-      const rs = Object.keys(s.rooms).map(Number).filter(r => s.rooms[r].artifact && !taken.has(r)).sort((a, b) => (dist.get(a) ?? 99) - (dist.get(b) ?? 99));
+      const rs = Object.keys(s.rooms).map(Number).filter(r => s.rooms[r].artifact && !taken.has(r) && r !== p.room).sort((a, b) => (dist.get(a) ?? 99) - (dist.get(b) ?? 99));
       if (rs.length) { s.pend = { pid, kind: 'choose', title: '予告状を置く秘宝の部屋を選ぶ（自分で取れば+7点。ほかの人が入ると物音+2）', opts: rs.map(r => [{ setMark: r }]), labels: rs.map(r => `${s.rooms[r].artifact}点の秘宝（${dist.get(r) ?? '?'}部屋先・${dirWord(s, p.room, r)}）${s.marks?.[pid] === r ? ' ※いまの予告状' : ''}`), rest, src }; return; }
       log(s, '予告状を置ける秘宝がない');
     }
@@ -781,6 +817,7 @@ export function dispatch(s, pid, a) {
   // 手番中に力尽きた／脱出したら、その場で手番を終える
   const cur = s.players[s.turn];
   if (!s.over && cur.status !== 'in' && (!s.pend || s.pend.pid !== s.turn)) { s.pend = null; endTurn(s); }
+  if (!s.over && !s.pend) askUpkeep(s);
   s.seq++;
   return { ok: true };
 }
@@ -829,6 +866,31 @@ function act(s, pid, a) {
         for (const i of is) { const [c] = p.hand.splice(i, 1); p.discard.push(c); }
         if (is.length) { const k = drawCards(s, p, is.length); log(s, `${p.name} は手札を${is.length}枚捨てて${k}枚引いた`); }
         s.pend = null; continueRest(s, pd); return;
+      }
+      case 'give': { // 捨て札の札を1枚選ぶ → 相手が1人ならその人、2人以上なら選ぶ
+        if (a.skip) { s.pend = null; continueRest(s, pd); return; }
+        if (a.i == null || p.discard[a.i] == null) return { err: 'カードがない' };
+        const id = p.discard[a.i];
+        if (pd.js.length === 1) { s.pend = null; run(s, pid, [{ giveTo: { j: pd.js[0], id } }, ...pd.rest], pd.src); return; }
+        s.pend = { pid, kind: 'choose', title: `「${card(s, id).name}」を混ぜる相手を選ぶ`, opts: pd.js.map(j => [{ giveTo: { j, id } }]), labels: pd.js.map(j => s.players[j].name), rest: pd.rest, src: pd.src }; return;
+      }
+      case 'aside': { // 手札か捨て札の札を、ゲームの終わりまで除外（点数には数える）
+        if (a.skip) { s.pend = null; continueRest(s, pd); return; }
+        const zone = a.zone === 'hand' ? p.hand : p.discard;
+        if (a.i == null || zone[a.i] == null) return { err: 'カードがない' };
+        const [c] = zone.splice(a.i, 1); (p.aside ||= []).push(c); fx(s, { k: 'trash', pid, card: c });
+        log(s, `${p.name} は「${card(s, c).name}」をギルドの隠し部屋にしまった（終わりまで除外・点数には数える）`);
+        s.pend = null; continueRest(s, pd); return;
+      }
+      case 'upkeep': { // 給金を払う札を選ぶ（keep: pd.cards の番号）。選ばなかった札は除外
+        const keep = [...new Set(a.keep || [])].filter(i => pd.cards[i] != null), cost = keep.reduce((t, i) => t + card(s, pd.cards[i]).upkeep, 0);
+        if (cost > p.gold) return { err: `金貨が足りない（${cost}必要）` };
+        p.gold -= cost; if (cost) { fx(s, { k: 'gold', pid, n: -cost }); log(s, `${p.name} は給金に金貨${cost}を払った`); }
+        pd.cards.forEach((id, i) => {
+          if (keep.includes(i)) p.deck.splice(Math.floor(rnd(s) * (p.deck.length + 1)), 0, id);
+          else { p.trashed.push(id); fx(s, { k: 'trash', pid, card: id }); log(s, `${p.name} は「${card(s, id).name}」に給金を払えず、手放した`); }
+        });
+        p.unpaid = []; s.pend = null; return;
       }
       case 'takeRow': {
         if (a.skip) { s.pend = null; continueRest(s, pd); return; }
@@ -1041,7 +1103,7 @@ function act(s, pid, a) {
       return;
     }
     case 'market': {
-      if (!room(s, p.room)?.market) return { err: 'ここに市場はない' };
+      if (!room(s, p.room)?.market && !(s.turn === pid && ts.anyMarket)) return { err: 'ここに市場はない' };
       const m = D.market.find(x => x.id === a.item);
       if (!m || !(s.market[m.id] > 0)) return { err: '売り切れ' };
       if (m.onePer && p.items[m.id]) return { err: `「${m.name}」は1人1つまで` };
@@ -1151,7 +1213,7 @@ export function vpRule(s, i, r, cards) {
 }
 export function score(s, i) {
   const p = s.players[i], D = defs(s), R = D.rules;
-  const cards = [...p.deck, ...p.hand, ...p.discard, ...p.play];
+  const cards = [...p.deck, ...p.hand, ...p.discard, ...p.play, ...(p.aside || []), ...(p.unpaid || [])];
   const b = {
     artifacts: p.artifacts.reduce((a, v) => a + v, 0),
     cards: cards.reduce((a, id) => a + (card(s, id).vp || 0) + vpRule(s, i, card(s, id).vpRule, cards), 0),

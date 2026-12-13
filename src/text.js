@@ -40,6 +40,9 @@ export function opsText(ops, nm = x => x) {
     if (o.trashCard) out.push(`場か捨て札の「${nm(o.trashCard)}」を1枚除外`);
     if (o.topDeck) out.push('この札を山札の一番上に置く（次の手札に来る）');
     if (o.cycle) out.push('手札を好きな枚数捨て、同じ枚数を引く');
+    if (o.give) out.push('自分の捨て札の札を1枚、近くの人の山札に混ぜる');
+    if (o.aside) out.push('手札か捨て札の札を1枚、終わりまで除外してよい（点数には数える）');
+    if (o.anyMarket) out.push('この手番、市場にいなくても市場で買える');
     if (o.takeRow) out.push(o.free ? '列の札（怪物・仕掛けを除く）を1枚タダで手に入れる（深層などの条件も無視）' : '列の札（怪物・仕掛けを除く）を1枚タダで手に入れる');
     if (o.extraTurn) out.push('<b>この手番のあと、もう一度自分の手番</b>（追加の手番の中では無効）');
     if (o.othersDmg) out.push(`<span class="bad">ダンジョンにいるほかの全員に${o.othersDmg}ダメージ</span>`);
