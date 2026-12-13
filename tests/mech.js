@@ -632,5 +632,16 @@ const playIds = (s, ids) => { const p = s.players[s.turn]; p.hand = ids.slice();
   const s2 = newGame({ players: [{ name: 'A' }, { name: 'B' }], packs: ['abyss'], seed: 5 });
   ok(!('nk_kage' in s2.reserve) && !('purge' in s2.market) && !s2.revealed, 'abyss stuff stays on its map');
 }
+{ // 蜘蛛の巣: 剣1（なければ足+1）で払い、点をもらう。持ち物の表示が落ちない
+  const E4 = await import('../src/engine.js'), V4 = await import('../src/view.js');
+  const mk = () => { const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], mapId: 'lair', seed: 3, shuffleOrder: false }); if (s.pend?.kind === 'bonus') s.pend = null; return s; };
+  let s = mk(); const M = E4.defs(s).map, ti = M.tunnels.findIndex(t => t.web && !t.mon && !t.foot && !t.lock && !t.oneway), t = M.tunnels[ti];
+  s.players[0].room = t.a; s.ts.bt = 3; s.ts.sw = 2; dispatch(s, 0, { t: 'move', tunnel: ti });
+  ok(s.players[0].room === t.b && s.ts.sw === 1 && s.ts.bt === 2 && s.players[0].vpTokens.some(x => x.id === 'web'), 'web: sword 1');
+  let html = ''; try { html = V4.invHTML(E4.maskFor(s, 0), E4.maskFor(s, 0).players[0]); } catch (e) { html = 'ERR ' + e.message; }
+  ok(html.includes('蜘蛛の巣の点'), 'web token renders: ' + html.slice(0, 60));
+  s = mk(); s.players[0].room = t.a; s.ts.bt = 2; s.ts.sw = 0; dispatch(s, 0, { t: 'move', tunnel: ti }); ok(s.players[0].room === t.b && s.ts.bt === 0, 'web: no sword costs foot');
+  s = mk(); s.players[0].room = t.a; s.ts.bt = 1; s.ts.sw = 0; ok(dispatch(s, 0, { t: 'move', tunnel: ti }).err, 'web: blocked with 1 foot');
+}
 console.log(`${n - fails}/${n} OK`);
 process.exit(fails ? 1 : 0);

@@ -291,7 +291,9 @@ export function reachable(s, me) {
   }
   return { rooms: set, byRoom };
 }
-export function secretName(s, id) { return secretDef(s, id)?.name || id; }
+// 定義のない点のトークン（地図の仕掛けでもらうもの）の名前
+const TOKEN_NAME = { mask: '黄金の王の仮面', idol: '黄金の蛙', medal: '剣聖の勲章', web: '蜘蛛の巣の点' };
+export function secretName(s, id) { return secretDef(s, id)?.name || TOKEN_NAME[id] || id; }
 // 秘密トークンの効果の説明（HTML）。d は秘密の定義
 export function secretDesc(d) {
   const out = [];
@@ -332,11 +334,12 @@ export function invHTML(s, q, hide = false) {
     if (ni) chip('t_idol', `黄金の蛙${ni > 1 ? ' ×' + ni : ''}`, '黄金の蛙');
     const nm = q.vpTokens.filter(t => t.id === 'medal').length;
     if (nm) chip('t_medal', `剣聖の勲章${nm > 1 ? ' ×' + nm : ''}`, '剣聖の勲章（剣の祭壇で手に入れた点）');
-    for (const id of ['glory', 'horn', 'yokoku', 'rubble', 'nk_trophy', 'nk_kubikazari']) { const n = q.vpTokens.filter(t => t.id === id).length; if (n) { const d = secretDef(s, id); chip('t_' + id, `${esc(d?.name || id)}${n > 1 ? ' ×' + n : ''}`, `${d?.name || id}（${d?.vp || 0}点）`); } }
+    for (const id of ['glory', 'horn', 'yokoku', 'rubble', 'nk_trophy', 'nk_kubikazari']) { const n = q.vpTokens.filter(t => t.id === id).length; if (n) { const d = secretDef(s, id); chip('t_' + id, `${esc(secretName(s, id))}${n > 1 ? ' ×' + n : ''}`, `${secretName(s, id)}（${d?.vp || 0}点）`); } }
     if (nh) chips.push(`<span class="inv keep" title="ほかの人の秘密は中身が見えない">🔒 秘密 ×${nh}</span>`);
     return chips.join('');
   }
-  for (const [id, n] of group(q.vpTokens.map(t => t.id))) { const d = secretDef(s, id); chip('t_' + id, `${esc(d.name)}${n > 1 ? ' ×' + n : ''}（<b>${d.vp * n}</b>点）`, `${d.name}: ${secretDesc(d).replace(/<[^>]+>/g, '')}`); }
-  for (const [id, n] of group(q.secrets)) { const d = secretDef(s, id); chip('t_' + id, `${esc(d.name)}${n > 1 ? ' ×' + n : ''}`, `${d.name}（未使用）: ${secretDesc(d).replace(/<[^>]+>/g, '')}`, 'keep'); }
+  // 点のトークン（点はトークンごとに持つ: 蜘蛛の巣の点のように1つずつ違うものがある）。定義がなくても落ちないように
+  for (const [id, n] of group(q.vpTokens.map(t => t.id))) { const d = secretDef(s, id), nm = secretName(s, id), vp = q.vpTokens.filter(t => t.id === id).reduce((a, t) => a + (t.vp || 0), 0); chip('t_' + id, `${esc(nm)}${n > 1 ? ' ×' + n : ''}（<b>${vp}</b>点）`, d && !d.bonusOnly ? `${nm}: ${secretDesc(d).replace(/<[^>]+>/g, '')}` : `${nm}（${vp}点）`); }
+  for (const [id, n] of group(q.secrets)) { const d = secretDef(s, id), nm = secretName(s, id); chip('t_' + id, `${esc(nm)}${n > 1 ? ' ×' + n : ''}`, d ? `${nm}（未使用）: ${secretDesc(d).replace(/<[^>]+>/g, '')}` : nm, 'keep'); }
   return chips.join('');
 }

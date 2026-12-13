@@ -547,6 +547,7 @@ TOK = {
     't_nk_negoto': 'a pile of treasure from a dragon bed: golden goblets, gems and coins',
     't_nk_trophy': 'a black horned helmet trophy from a shadow knight on a small plaque',
     't_nk_kubikazari': 'a massive necklace made of crystal fangs of a giant abyss beast',
+    't_web': 'a torn silver spider web fragment glowing faintly, with a small gem caught in it',
     't_medal': 'a gold medal of a sword master with crossed swords engraved, on a red ribbon',
     't_pick': 'a pair of thin steel lockpicks crossed',
     't_horn': 'a curved ivory war horn made from a bull horn with gold bands',

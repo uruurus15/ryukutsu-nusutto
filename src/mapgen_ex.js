@@ -152,13 +152,16 @@ export function generateTemple(seed) {
 //   最下層には奈落の秘密（5部屋）、剣の祭壇1、水晶洞1。通路の牙・足+は多め。
 const ABYSS_Y = 1680, ABYSS_ROWS = [1790, 1935, 2080, 2230], ABYSS_N = [[3, 4], [3, 4], [2, 3], [1, 1]];
 const DEEP_MARKET = ['奈落前の闇市', '地底の露店', '骨董屋の穴', '盗品市'];
-export function generateAbyss(seed) {
-  const base = generateBlade(seed);
+export function generateAbyss(seed, tries = 0) {
+  const base = generateBlade((seed + tries) >>> 0);
   for (let k = 0; k < 60; k++) {
-    const m = abyssAttempt(base, rng((seed ^ 0xAB1550 ^ Math.imul(k + 1, 0x9E3779B1)) >>> 0), k >= 30);
+    // 作れないときは少しずつ条件をゆるめる（30回目から: 40点の手前の水晶洞・深層の下3段からも下りる、50回目から: 下りる通路1本でもよい）
+    const m = abyssAttempt(base, rng(((seed + tries) ^ 0xAB1550 ^ Math.imul(k + 1, 0x9E3779B1)) >>> 0), k >= 30 ? (k >= 50 ? 2 : 1) : 0);
     if (m) return { ...base, id: 'abyss:' + (seed >>> 0), name: '奈落の大竜窟', abyssMap: true, fog: 'abyss', h: ABYSS_ROWS[3] + 110, abyssY: ABYSS_Y, ...m,
       rules: { marketReach: 1, countdown: [1, 1, 2, 2, 3, 3, null] } };
   }
+  // それでも作れなければ、隣の種の土台で作る（地図の id は元の種のまま）
+  if (tries < 20) return generateAbyss(seed, tries + 1);
   throw new Error('奈落の地図を作れなかった seed=' + seed);
 }
 function abyssAttempt(base, R, relax) {
@@ -203,15 +206,15 @@ function abyssAttempt(base, R, relax) {
     && tunnels.every(x => x.a === a.id || x.b === a.id || x.a === b.id || x.b === b.id || !segX(a, b, byId.get(x.a), byId.get(x.b)))
     && rooms.every(r => r === a || r === b || nearSeg(r, a, b) > 60);
   const ban = new Set(r40 ? [r40.id, ...(relax ? [] : nbs(r40).map(q => q.id))] : []);
-  const tops = rooms.filter(r => !r.abyss && r.deep && rowOfY(r.y) >= 9 && !ban.has(r.id));
-  const pairs = []; for (const a of tops) for (const b of rows[0]) if (Math.abs(a.x - b.x) < 460) pairs.push([a, b]);
+  const tops = rooms.filter(r => !r.abyss && r.deep && rowOfY(r.y) >= (relax ? 8 : 9) && !ban.has(r.id));
+  const pairs = []; for (const a of tops) for (const b of rows[0]) if (Math.abs(a.x - b.x) < (relax ? 800 : 460)) pairs.push([a, b]);
   let got = 0; const usedA = new Set(), usedB = new Set(), descents = [];
   for (const [a, b] of R.shuffle(pairs)) {
     if (got >= 3) break;
     if (usedA.has(a.id) || usedB.has(b.id) || !clear(a, b)) continue;
     descents.push(link(a, b)); usedA.add(a.id); usedB.add(b.id); got++;
   }
-  if (got < 2) return null;
+  if (got < (relax === 2 ? 1 : 2)) return null;
   // 最下層の中身: 秘宝 50・60・75、水晶洞1、剣の祭壇1、奈落の秘密5
   const put = (cands, v) => { const c = R.shuffle(cands.filter(r => !r.artifact && !r.abyssShop)); const r = c.find(x => !nbs(x).some(q => q.artifact)) || c[0]; if (!r) return false; r.artifact = v; return true; };
   if (!put(rows[2], 75) || !put([...rows[1], ...rows[2]], 60) || !put([...rows[0], ...rows[1]], 50)) return null;

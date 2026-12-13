@@ -161,12 +161,20 @@ input, select { background: #0e0a12; color: var(--text); border: 1px solid var(-
 .ic-sk { background: var(--sk); } .ic-sw { background: var(--sw); } .ic-bt { background: var(--bt); color: #042; } .ic-cl { background: var(--cl); color: #320; } .ic-gd { background: var(--gold); color: #320; } .ic-vp { background: var(--vp); } .ic-fire { background: #f40; }
 #row { display: grid; grid-template-columns: repeat(6, var(--cw)); gap: 6px; }
 #row .empty { aspect-ratio: 5/7; border: 2px dashed #ffffff22; border-radius: 9px; display: grid; place-items: center; color: #776; font-size: 12px; }
-.resmk { display: flex; gap: 8px; }
-#reserve { display: grid; grid-auto-flow: column; grid-auto-columns: var(--cw); gap: 6px; }
+/* 常設と市場: 常設は増えたら横にスクロール。市場は常設の高さに合わせ、入りきらなければ縦にスクロール（市場の品数で列の高さを伸ばさない） */
+.resmk { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--cw) * 2.3); gap: 8px; align-items: stretch; }
+#reserve { display: grid; grid-auto-flow: column; grid-auto-columns: var(--cw); gap: 6px; min-width: 0; overflow-x: auto; overflow-y: hidden; padding-bottom: 6px; scrollbar-width: thin; }
 #reserve .slot { position: relative; }
 #reserve .left { position: absolute; top: 3px; right: 3px; z-index: 3; font-size: 15px; font-weight: 900; color: #ffe27a; background: #000d; border: 1px solid #ffe27a88; border-radius: 6px; padding: 0 6px; line-height: 1.4; pointer-events: none; }
 #reserve .slot:hover .left { z-index: 21; }
-#market { width: calc(var(--cw) * 1.5 - 6px); background: #ffffff08; border-radius: 10px; padding: 6px; display: flex; flex-direction: column; gap: 5px; }
+#market { min-width: 0; contain: size; overflow-y: auto; scrollbar-width: thin; background: #ffffff08; border-radius: 10px; padding: 6px; display: flex; flex-direction: column; gap: 5px; }
+#market > * { flex: none; }
+/* 市場の品は1行に詰める（説明は品にマウスを乗せると出る） */
+#market .mitem { padding: 3px 6px; font-size: 13px; line-height: 1.2; }
+#market .mitem img { width: 26px; height: 26px; }
+#market .mitem span em { display: none; }
+#market .mitem small { font-size: 11px; white-space: nowrap; }
+#market .mh small { display: inline; margin-left: 4px; font-size: 11px; }
 #market .mh { font-weight: 700; font-size: 15px; } #market .mh small { display: block; font-size: 12px; color: var(--dim); }
 .mitem { display: flex; align-items: center; gap: 6px; background: #2a2033; border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 4px 8px; font-size: 14px; cursor: default; opacity: .75; text-align: left; }
 .mitem img { width: 32px; height: 32px; object-fit: contain; }
@@ -197,6 +205,10 @@ footer.me { --meh: clamp(210px, 27vh, 300px); display: flex; gap: 10px; padding:
 #res { display: flex; flex-direction: column; gap: 4px; justify-content: center; }
 .rs { display: flex; align-items: center; gap: 6px; font-size: 22px; background: #ffffff0a; border-radius: 8px; padding: 2px 10px; min-width: 76px; }
 .rs .ic { width: 24px; height: 24px; font-size: 14px; }
+/* 竜鱗を替えるボタン（技・剣・足の横） */
+.rs-scl { font-size: 12px; color: #9fe0b8; text-align: center; white-space: nowrap; }
+.sclbtn { margin-left: auto; font: inherit; font-size: 13px; font-weight: 700; padding: 3px 7px; border-radius: 7px; border: 1px solid #7ad0a0; background: #1f3a2c; color: #d8ffe6; cursor: pointer; white-space: nowrap; }
+.sclbtn:hover:not(:disabled) { background: #2d5a40; } .sclbtn:disabled { opacity: .4; cursor: default; }
 .handwrap { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 #hint { font-size: 13px; color: #ffd98a; min-height: 18px; }
 #hand { display: flex; gap: 6px; flex: 1; align-items: flex-end; min-width: 0; }

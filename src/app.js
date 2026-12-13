@@ -346,13 +346,15 @@ function kickBot() {
 function enqueue(s, fx) { app.queue.push({ s: JSON.parse(JSON.stringify(s)), fx }); if (!app.busy) drain(); }
 async function drain() {
   app.busy = true;
-  if ($('#scr-game').classList.contains('active') === false) enterGame();
-  while (app.queue.length) {
-    const { s, fx } = app.queue.shift();
-    try { await playFx(s, fx); } catch (e) { console.error(e); }
-    app.view = s; render();
-  }
-  app.busy = false;
+  // 描画で例外が出ても、待ち行列を止めない（止まると以後の操作がすべて効かなくなる）
+  try {
+    if ($('#scr-game').classList.contains('active') === false) enterGame();
+    while (app.queue.length) {
+      const { s, fx } = app.queue.shift();
+      try { await playFx(s, fx); } catch (e) { console.error(e); }
+      app.view = s; try { render(); } catch (e) { console.error(e); }
+    }
+  } finally { app.busy = false; }
   kickBot();
 }
 
@@ -497,6 +499,7 @@ function render() {
   if (s.pend?.kind === 'replaceRow' && s.pend.pid === me) $$('#row .slot').forEach(el => el.classList.add('replacing'));
   $$('#row .slot').forEach(el => el.onclick = () => { const i = +el.dataset.row; if (!s.row[i]) return; if (s.pend?.kind === 'replaceRow' && s.pend.pid === app.me) return act({ row: i }); tryBuy({ t: 'buy', row: i }, s.row[i]); });
   $('#deckn').textContent = `山札 ${s.deckN ?? s.deck.length}`;
+  const keepScroll = [$('#reserve').scrollLeft, $('#market').scrollTop]; // 描き直しても常設・市場のスクロール位置を保つ
   $('#reserve').innerHTML = Object.entries(s.reserve).map(([id, n]) => `<div class="slot res" data-res="${id}">${cardHTML(s, id, { cls: affordCls(s, id, ts, myTurn) + (n > 0 ? '' : ' soldout') })}<span class="left">${E.card(s, id).type === 'monster' && !E.card(s, id).limited ? '∞' : '残' + n}</span></div>`).join('');
   $$('#reserve .slot').forEach(el => el.onclick = () => tryBuy({ t: 'buy', res: el.dataset.res }, el.dataset.res));
   // 市場
@@ -508,12 +511,14 @@ function render() {
   // 歯車の部屋（地図「古猿の神殿」）: 近くに回せる部屋があれば
   if (s.gears && p.status === 'in' && E.rotateChoices(s, me, true).opts.length) { $('#market').insertAdjacentHTML('beforeend', `<button class="mitem gearbtn ${myTurn ? 'ok' : ''}" id="btn-rotate"><span>⚙ 部品を使って歯車の部屋を回す<em>同じ印の部品を1つ使い、いる部屋か隣の歯車の部屋を好きな向きに</em></span></button>`); $('#btn-rotate').onclick = () => { if (myTurn) act({ t: 'rotate' }); }; }
   // 竜鱗（小拡張「竜狩りの誓い」）: 技・剣・足のどれかに替える
-  if (p.scales > 0 && p.status === 'in') { $('#market').insertAdjacentHTML('beforeend', `<div class="mitem scalebtn ${myTurn ? 'ok' : ''}"><span>🐲 竜鱗 ${p.scales}枚を替える<em>1枚を技・剣・足のどれか1に（残せば終わりに1枚1点）</em></span><span class="sbtns">${[['sk', '技'], ['sw', '剣'], ['bt', '足']].map(([k, n]) => `<button class="btn small" data-scale="${k}" ${myTurn && !s.pend ? '' : 'disabled'}>${n}+1</button>`).join('')}</span></div>`); $$('[data-scale]').forEach(b => b.onclick = () => act({ t: 'spendScale', as: b.dataset.scale })); }
+  // 竜鱗（小拡張「竜狩りの誓い」）のボタンは、下の技・剣・足の欄に出す（#res）
   // 雇う（小拡張「傭兵団の契約」）: 列の雇える怪物
   s.row.forEach((id, i) => { const c = id && E.card(s, id); if (!c?.hire || p.status !== 'in') return; const ok = myTurn && !s.pend && p.gold >= c.hire.gold; $('#market').insertAdjacentHTML('beforeend', `<button class="mitem hirebtn ${ok ? 'ok' : ''}" data-hire="${i}" title="金貨${c.hire.gold}を払って「${esc(E.card(s, c.hire.as).name)}」を仲間に（剣は要らない・報酬なし）"><span>🤝 「${esc(c.name)}」を雇う（金貨${c.hire.gold}）<em>「${esc(E.card(s, c.hire.as).name)}」が捨て札に入る</em></span></button>`); });
   $$('[data-hire]').forEach(b => b.onclick = () => { if (myTurn && !s.pend) act({ t: 'hire', row: +b.dataset.hire }); });
   // 鉱脈（地図「ドワーフの鉱山」）: 鉱脈の部屋にいれば掘るボタン
   { const rv = E.room(s, p.room)?.vein; if (rv && s.veins && p.status === 'in') { const done = s.veins[p.room] != null; $('#market').insertAdjacentHTML('beforeend', `<button class="mitem mine ${!done && myTurn && ts.sk >= rv.cost ? 'ok' : ''}" id="btn-mine" title="技${rv.cost}を払って金貨${rv.gold}。掘った手番はもう歩けない"><span>⛏ ${done ? 'この鉱脈は掘られている' : `鉱脈を掘る（技${rv.cost} → 金貨${rv.gold}）`}<em>掘った手番はもう歩けない（瞬間移動はできる）</em></span></button>`); $('#btn-mine').onclick = () => { if (myTurn && !done) act({ t: 'mine' }); }; } }
+  // 品の多い地図でも見えるように: 部品・竜鱗・雇う・鉱脈のボタンは市場の品より上へ。説明はマウスを乗せると出る
+  { const mk = $('#market'); [...mk.querySelectorAll('.mitem:not([data-m])')].reverse().forEach(b => mk.prepend(b)); $('#reserve').scrollLeft = keepScroll[0]; mk.scrollTop = keepScroll[1]; $$('#market .mitem').forEach(b => { if (!b.title) b.title = b.querySelector('em')?.textContent || ''; }); }
   $$('#market .mitem[data-m]').forEach(b => b.onclick = () => { if (!myTurn) return; act({ t: 'market', item: b.dataset.m }); });
   // プレイヤー
   const order = s.order || s.players.map((_, i) => i);
@@ -529,7 +534,10 @@ function render() {
       <div class="pdeck">山${q.deckN ?? q.deck.length} 手${q.handN ?? q.hand.length} 捨${q.discard.length}</div></div></div>`;
   }).join('');
   // 自分
-  $('#res').innerHTML = `<div class="rs sk">${IC.sk}<b>${ts.sk}</b></div><div class="rs sw">${IC.sw}<b>${ts.sw}</b></div><div class="rs bt">${IC.bt}<b>${ts.bt}</b></div>${ts.neg ? `<div class="rs neg">${IC.cl}<b>−${ts.neg}</b></div>` : ''}`;
+  // 竜鱗があれば、技・剣・足の横に「竜鱗1枚を替える」ボタン
+  const scl = p.scales > 0 && p.status === 'in', sclOk = scl && myTurn && !s.pend;
+  $('#res').innerHTML = (scl ? `<div class="rs-scl" title="竜鱗: 手番中いつでも1枚を技・剣・足のどれか1に替えられる（残せば終わりに1枚1点）">🐲 竜鱗 <b>${p.scales}</b>枚</div>` : '') + [['sk', ts.sk], ['sw', ts.sw], ['bt', ts.bt]].map(([k, v]) => `<div class="rs ${k}">${IC[k]}<b>${v}</b>${scl ? `<button class="sclbtn" data-scale="${k}" ${sclOk ? '' : 'disabled'} title="竜鱗1枚を${{ sk: '技', sw: '剣', bt: '足' }[k]}+1に替える">🐲+1</button>` : ''}</div>`).join('') + (ts.neg ? `<div class="rs neg">${IC.cl}<b>−${ts.neg}</b></div>` : '');
+  $$('#res [data-scale]').forEach(b => b.onclick = () => act({ t: 'spendScale', as: b.dataset.scale }));
   $('#hand').innerHTML = (p.hand || []).map((id, i) => `<div class="slot h" data-h="${i}">${cardHTML(s, id, { cls: myTurn && !s.pend ? 'playable' : '' })}</div>`).join('') || `<div class="emptyhand">${p.status !== 'in' ? (p.status === 'escaped' ? '脱出済み' : '気絶中') : myTurn ? '手札なし' : ''}</div>`;
   $$('#hand .slot').forEach(el => el.onclick = () => { if (!myTurn || s.pend) return; act({ t: 'play', i: +el.dataset.h }); });
   // 隠し金庫に入れられる札
@@ -547,7 +555,7 @@ function render() {
   $('#playedlbl').textContent = s.turn === me ? '場に出したカード' : `${curp.name} が出したカード`;
   // 取っておいた秘密: 同じものはまとめて、効果を書いたボタンに
   const sg = new Map(); for (const id of p.secrets || []) sg.set(id, (sg.get(id) || 0) + 1);
-  $('#secrets').innerHTML = [...sg].map(([id, n]) => { const d = E.secretDef(s, id); return `<button class="btn small sec" data-s="${id}" ${myTurn && !s.pend ? '' : 'disabled'} title="クリックで使う"><img src="${img('t_' + id)}"><span><b>${esc(d.name)}${n > 1 ? ' ×' + n : ''}</b><br>使う: ${opsText(d.use)}</span></button>`; }).join('');
+  $('#secrets').innerHTML = [...sg].map(([id, n]) => { const d = E.secretDef(s, id) || { name: id }; return `<button class="btn small sec" data-s="${id}" ${myTurn && !s.pend ? '' : 'disabled'} title="クリックで使う"><img src="${img('t_' + id)}"><span><b>${esc(d.name)}${n > 1 ? ' ×' + n : ''}</b><br>使う: ${opsText(d.use)}</span></button>`; }).join('');
   $$('#secrets .sec').forEach(b => b.onclick = () => myTurn && act({ t: 'secret', id: b.dataset.s }));
   $('#btn-all').disabled = !myTurn || !p.hand.length || !!s.pend;
   $('#btn-end').disabled = !myTurn || !!s.pend;
