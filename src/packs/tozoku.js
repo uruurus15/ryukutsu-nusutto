@@ -25,7 +25,7 @@ for (const c of Object.values(cards)) c.noStart = true;
 export default {
   id: 'tozoku',
   name: '拡張「影の盗賊ギルド」',
-  desc: '【テスト中】20枚の小拡張。ほかの人から金を盗む、秘宝の部屋に置く予告状（自分で取れば+7点）、要らない札をほかの人に押しつける金杯、札を終わりまでしまう隠し部屋、どこでも市場で買える帳簿。',
+  desc: '20枚の小拡張。ほかの人から金を盗む、秘宝の部屋に置く予告状（自分で取れば+7点）、要らない札をほかの人に押しつける金杯、札を終わりまでしまう隠し部屋、どこでも市場で買える帳簿。',
   secrets: { small: [{ id: 'yokoku', name: '予告どおりの盗み', count: 0, vp: 7, bonusOnly: true }] },
   cards,
 };

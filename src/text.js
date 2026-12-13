@@ -114,7 +114,7 @@ export function vpRuleText(r, nm = x => x) {
 
 export function cardText(c, nm = x => x) {
   const parts = [];
-  const lim = [c.deepOnly ? '深層でのみ' : '', c.crystalOnly ? '水晶洞でのみ' : '', c.roomOnly === 'flooded' ? '水没した部屋でのみ' : '', c.roomOnly === 'wander' ? '墓守の王と同じ区画にいるときだけ' : ''].filter(Boolean).join('・');
+  const lim = [c.deepOnly ? '深層でのみ' : '', c.crystalOnly ? '水晶洞でのみ' : '', c.roomOnly === 'flooded' ? '水没した部屋でのみ' : '', c.roomOnly === 'wander' ? '墓守の王と同じ区画にいるときだけ' : '', c.roomOnly === 'abyss' ? '最下層でのみ' : ''].filter(Boolean).join('・');
   if (lim) parts.push(`<div class="limit">${lim}${c.type === 'monster' ? '戦える' : '手に入る'}</div>`);
   if (c.bottom) parts.push('<div class="limit">山札の底に沈む。山札から手番中いつでも出せる</div>');
   if (c.danger) parts.push(`<div class="danger">危険${c.danger}: 列にある間、襲撃の玉+${c.danger}</div>`);

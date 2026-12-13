@@ -1,5 +1,6 @@
 // CPU。dispatch に渡す行動を1つ返す。
-import { defs, card, exits, canMove, moveCost, capacity, adjacent, isDeep, supply, room, canBuy, secretDef, rotateChoices, PART_KINDS } from './engine.js';
+import { defs, card, exits, canMove, moveCost, capacity, adjacent, isDeep, supply, room, canBuy, secretDef, rotateChoices, PART_KINDS, shopAt, itemPrice } from './engine.js';
+const purgeTried = new WeakMap(); // 手番ごとに札の処分をした（しようとした）か
 const rotTried = new WeakMap(); // 手番ごとに歯車を回そうとした回数（s.ts をキーに）
 
 // 体力の上限（判断のしきい値はこれに対する割合で決める）
@@ -104,6 +105,7 @@ function chooseTarget(s, pid) {
     }
     if (st.secrets.length && !p.took[rid]) v += 3;
     if (room(s, rid).market && p.gold >= R.marketPrice) v += 6;
+    if (room(s, rid).abyssShop && p.gold >= 7 && !p.artifacts.length) v += 6;
     // 地下墓地の仕掛け
     const rr = room(s, rid);
     if (rr.shrine && !p.shrines?.includes(rid)) v += (p.shrines.length + 1) * 2 + 4;
@@ -167,6 +169,7 @@ export function botAction(s, pid) {
         if (i >= 0) return { zone: 'discard', i };
         i = p.discard.findIndex(c => c === 'shinobi');
         if (i >= 0) return { zone: 'discard', i };
+        if (pd.deck) { if (p.deck.includes('gachan')) return { zone: 'deck', id: 'gachan' }; if (p.deck.includes('shinobi')) return { zone: 'deck', id: 'shinobi' }; i = p.hand.findIndex(c => c === 'shinobi'); if (i >= 0) return { zone: 'hand', i }; }
         return { skip: true };
       }
       case 'cycle': { // 音（ガチャン）と弱い札を捨てる
@@ -226,8 +229,18 @@ export function botAction(s, pid) {
     if (id === 'goriki' && s.row.some(x => x && card(s, x).type === 'monster' && card(s, x).sw > ts.sw && card(s, x).sw <= ts.sw + 2)) return { t: 'secret', id };
     { const h = (secretDef(s, id)?.use || []).reduce((t, o) => t + (o.heal || 0), 0); if (h && p.dmg >= h) return { t: 'secret', id }; }
   }
+  // 奈落の商人（最下層のいちばん奥）
+  const sh = shopAt(s, pid), can = id => { const m = D.market.find(x => x.id === id); return m && s.market[id] > 0 && p.gold >= itemPrice(s, m); };
+  if (sh.abyss) {
+    if (can('nk_bag') && !p.items.bag && !s.countdown) return { t: 'market', item: 'nk_bag' };
+    if (can('nk_kaeri') && p.artifacts.length) return { t: 'market', item: 'nk_kaeri' };
+    if (can('nk_yaku') && (p.dmg >= 3 || p.bag >= 4)) return { t: 'market', item: 'nk_yaku' };
+    if (can('nk_kanmuri')) return { t: 'market', item: 'nk_kanmuri' };
+  }
+  // 札の処分（奈落の大竜窟の市場）: 弱い最初の札を1手番1枚
+  if (sh.market && can('purge') && !purgeTried.get(ts) && !s.countdown && [...p.hand, ...p.discard, ...p.deck].some(x => x === 'gachan' || x === 'shinobi')) { purgeTried.set(ts, 1); return { t: 'market', item: 'purge' }; }
   // 市場
-  if (room(s, p.room)?.market && p.gold >= R.marketPrice) {
+  if (sh.market && p.gold >= R.marketPrice) {
     if (!p.items.bag && s.market.bag > 0 && p.artifacts.length >= 1 && !s.countdown) return { t: 'market', item: 'bag' };
     if (s.market.diving > 0 && !p.items.diving && !p.artifacts.length && !s.countdown) return { t: 'market', item: 'diving' };
     if (s.market.crown > 0) return { t: 'market', item: 'crown' };

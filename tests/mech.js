@@ -599,5 +599,38 @@ const playIds = (s, ids) => { const p = s.players[s.turn]; p.hand = ids.slice();
   }
   ok(bad === 0 && blocks > 100 && digs === 20, 'random collapse (device, 2pts each) and random dig: ' + [bad, blocks, digs]);
 }
+{ // 奈落の大竜窟: 地図・霧・市場（隣の部屋から・札の処分）・奈落の商人・最下層の常設
+  const E3 = await import('../src/engine.js');
+  const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], mapId: 'abyss:77', seed: 5, shuffleOrder: false });
+  if (s.pend?.kind === 'bonus') s.pend = null;
+  const M = E3.defs(s).map, p = s.players[0], arts = M.rooms.filter(r => r.artifact).map(r => r.artifact).sort((a, b) => a - b);
+  ok(arts.join() === '30,35,40,50,60,75', 'abyss arts ' + arts);
+  ok(M.rooms.filter(r => r.market).length === 1 && M.rooms.find(r => r.market).deep && !M.rooms.find(r => r.market).abyss, 'one deep market only');
+  const ab = M.rooms.filter(r => r.abyss), shop = ab.find(r => r.abyssShop);
+  ok(shop && shop.y === Math.max(...M.rooms.map(r => r.y)), 'abyss shop is the deepest room');
+  ok(M.rooms.every(r => !!s.revealed[r.id] === !r.abyss), 'fog only on abyss');
+  ok(Object.keys(s.reserve).includes('nk_nushi') && s.reserve.nk_kage === 2, 'abyss reserve limited');
+  // 市場: その部屋・隣の部屋から使える。遠い部屋からは使えない
+  const mk = M.rooms.find(r => r.market), nb = M.tunnels.filter(t => (t.a === mk.id || t.b === mk.id) && !t.lock && !t.oneway).map(t => t.a === mk.id ? t.b : t.a).find(id => !E3.room(s, id).crystal);
+  p.room = mk.id; ok(E3.shopAt(s, 0).market, 'market in room');
+  if (nb) { p.room = nb; ok(E3.shopAt(s, 0).market, 'market from next room'); }
+  p.room = 1; ok(!E3.shopAt(s, 0).market, 'no market far away');
+  // 札の処分: 山札から選べる・金貨4・やめれば払わない
+  p.room = mk.id; p.gold = 5; p.hand = ['shinobi']; p.discard = []; p.deck = ['gachan', 'nukiashi'];
+  dispatch(s, 0, { t: 'market', item: 'purge' }); ok(s.pend?.kind === 'trash' && s.pend.deck && s.pend.price === 4, 'purge opens');
+  dispatch(s, 0, { skip: true }); ok(!s.pend && p.gold === 5, 'purge cancel free');
+  dispatch(s, 0, { t: 'market', item: 'purge' }); dispatch(s, 0, { zone: 'deck', id: 'gachan' });
+  ok(!s.pend && p.gold === 1 && !p.deck.includes('gachan') && p.trashed.includes('gachan') && s.market.purge === 99, 'purge from deck');
+  // 奈落の商人の品は市場では買えず、商人の部屋で買える
+  p.gold = 20; ok(dispatch(s, 0, { t: 'market', item: 'nk_bag' }).err, 'abyss item not at market');
+  p.room = shop.id; dispatch(s, 0, { t: 'market', item: 'nk_bag' }); ok(p.items.bag === 1 && p.gold === 13 && s.market.nk_bag === 1, 'abyss bag counts as bag');
+  ok(dispatch(s, 0, { t: 'market', item: 'crown' }).err, 'no normal items at abyss shop');
+  // 最下層の常設: 最下層でだけ・数に限り
+  s.ts.sw = 20; p.room = mk.id; ok(dispatch(s, 0, { t: 'buy', res: 'nk_kage' }).err, 'abyss monster only in abyss');
+  p.room = shop.id; dispatch(s, 0, { t: 'buy', res: 'nk_kage' }); ok(s.reserve.nk_kage === 1 && p.vpTokens.some(t => t.id === 'nk_trophy'), 'abyss monster fought');
+  // ほかの地図には出ない
+  const s2 = newGame({ players: [{ name: 'A' }, { name: 'B' }], packs: ['abyss'], seed: 5 });
+  ok(!('nk_kage' in s2.reserve) && !('purge' in s2.market) && !s2.revealed, 'abyss stuff stays on its map');
+}
 console.log(`${n - fails}/${n} OK`);
 process.exit(fails ? 1 : 0);

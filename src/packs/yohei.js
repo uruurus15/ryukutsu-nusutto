@@ -27,6 +27,6 @@ for (const c of Object.values(cards)) c.noStart = true;
 export default {
   id: 'yohei',
   name: '拡張「傭兵団の契約」',
-  desc: '【テスト中】20枚の小拡張。列の怪物を金貨で雇って仲間にする、シャッフルのたびに払う給金、次の仲間の効果を2回にする号令。',
+  desc: '20枚の小拡張。列の怪物を金貨で雇って仲間にする、シャッフルのたびに払う給金、次の仲間の効果を2回にする号令。',
   cards,
 };

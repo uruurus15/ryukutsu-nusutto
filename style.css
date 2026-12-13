@@ -121,7 +121,8 @@ input, select { background: #0e0a12; color: var(--text); border: 1px solid var(-
 .aval.gone { fill: #887; font-size: 18px; }
 .mk { font-size: 28px; font-weight: 900; text-anchor: middle; fill: #ffd34a; font-family: var(--font); }
 .sec circle { stroke: #fff; stroke-width: 3; filter: drop-shadow(0 2px 2px #000); }
-.sec.small circle { fill: #7a46d0; } .sec.big circle { fill: #d89410; stroke: #fff6c0; }
+.sec.small circle { fill: #7a46d0; } .sec.big circle { fill: #d89410; stroke: #fff6c0; } .sec.abyss circle { fill: #1c7a9a; stroke: #bff0ff; }
+.abyssline { stroke: #b46cff; } .abysstag { fill: #d8b8ff; font-weight: 900; font-size: 34px; font-family: var(--font); opacity: .8; paint-order: stroke; stroke: #000a; stroke-width: 4px; }
 .sec text { font-weight: 900; text-anchor: middle; fill: #fff; font-family: var(--font); pointer-events: none; paint-order: stroke; stroke: #0006; stroke-width: 2px; }
 .exit rect { fill: #3c7a3c; stroke: #c8ffb0; stroke-width: 3; }
 .exit text { font-size: 20px; font-weight: 900; text-anchor: middle; fill: #fff; font-family: var(--font); }

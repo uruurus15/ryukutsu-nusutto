@@ -1,5 +1,5 @@
 // 拡張の地図（ふつうのランダム地図を作ってから、拡張の仕掛けを置く。同じ種なら誰の手元でも同じ）
-import { generateMap, rng, dijkstra, ROW_Y, DEPTH_Y, W, H } from './mapgen.js';
+import { generateMap, generateBlade, rng, dijkstra, ROW_Y, DEPTH_Y, W, H } from './mapgen.js';
 
 const rowOfY = y => ROW_Y.reduce((bi, v, i) => Math.abs(v - y) < Math.abs(ROW_Y[bi] - y) ? i : bi, 0);
 function copyBase(seed, salt) {
@@ -142,4 +142,94 @@ export function generateTemple(seed) {
     r.name = r.name || '歯車の間';
   });
   return { ...base, id: 'temple:' + (seed >>> 0), name: '古猿の神殿', temple: true, rooms, tunnels };
+}
+
+// ---------------- 奈落の大竜窟（拡張「奈落の最下層」） ----------------
+// 牙の坑道（剣の祭壇・剣の門つき）を作ってから:
+//   市場をすべて撤去し、深層のランダムな部屋に市場を1つ（1部屋となりからも使える: rules.marketReach）。
+//   30点より低い秘宝を除き、深層に35点を1つ足す（深層は 30・35・40）。
+//   深層の下に最下層（abyss: 霧に包まれている）を4段足す。最下層の秘宝は 50・60・75、いちばん奥（最下段の1部屋）は奈落の商人。
+//   最下層には奈落の秘密（5部屋）、剣の祭壇1、水晶洞1。通路の牙・足+は多め。
+const ABYSS_Y = 1680, ABYSS_ROWS = [1790, 1935, 2080, 2230], ABYSS_N = [[3, 4], [3, 4], [2, 3], [1, 1]];
+const DEEP_MARKET = ['奈落前の闇市', '地底の露店', '骨董屋の穴', '盗品市'];
+export function generateAbyss(seed) {
+  const base = generateBlade(seed);
+  for (let k = 0; k < 60; k++) {
+    const m = abyssAttempt(base, rng((seed ^ 0xAB1550 ^ Math.imul(k + 1, 0x9E3779B1)) >>> 0), k >= 30);
+    if (m) return { ...base, id: 'abyss:' + (seed >>> 0), name: '奈落の大竜窟', abyssMap: true, fog: 'abyss', h: ABYSS_ROWS[3] + 110, abyssY: ABYSS_Y, ...m,
+      rules: { marketReach: 1, countdown: [1, 1, 2, 2, 3, 3, null] } };
+  }
+  throw new Error('奈落の地図を作れなかった seed=' + seed);
+}
+function abyssAttempt(base, R, relax) {
+  const rooms = base.rooms.map(r => ({ ...r })), tunnels = base.tunnels.map(t => ({ ...t }));
+  const byId = new Map(rooms.map(r => [r.id, r]));
+  const nbs = r => tunnels.filter(t => t.a === r.id || t.b === r.id).map(t => byId.get(t.a === r.id ? t.b : t.a));
+  const key = (a, b) => Math.min(a.id, b.id) + '-' + Math.max(a.id, b.id);
+  const has = new Set(tunnels.map(t => key(byId.get(t.a), byId.get(t.b))));
+  const link = (a, b, o = {}) => { if (has.has(key(a, b))) return null; has.add(key(a, b)); const t = { a: a.id, b: b.id, ...o }; tunnels.push(t); return t; };
+  const free = r => !r.entrance && !r.market && !r.crystal && !r.artifact && !r.feat && !r.altar && !r.abyssShop;
+  // 市場を撤去し、30点より低い秘宝を除く
+  for (const r of rooms) { if (r.market) { delete r.market; delete r.name; } if (r.artifact && r.artifact < 30) delete r.artifact; }
+  const deep = rooms.filter(r => r.deep), r40 = rooms.find(r => r.artifact === 40);
+  { const c = R.shuffle(deep.filter(r => free(r) && rowOfY(r.y) >= 7)); const r = c.find(x => !nbs(x).some(q => q.artifact)) || c[0]; if (!r) return null; r.artifact = 35; delete r.secret; }
+  { const r = R.shuffle(deep.filter(free))[0]; if (!r) return null; r.market = true; r.name = R.pick(DEEP_MARKET); delete r.secret; }
+  // 最下層の部屋
+  let id = rooms.length + 1; const rows = [];
+  ABYSS_ROWS.forEach((y, ri) => {
+    const n = R.int(...ABYSS_N[ri]), span = (W - 160) / n, row = [];
+    for (let k = 0; k < n; k++) {
+      const x = n === 1 ? W / 2 + Math.round((R() - 0.5) * 200) : Math.round(80 + span * (k + 0.5) + (R() - 0.5) * span * 0.4);
+      const r = { id: id++, x: Math.max(70, Math.min(W - 70, x)), y: Math.round(y + (R() - 0.5) * 30), deep: true, abyss: true };
+      rooms.push(r); byId.set(r.id, r); row.push(r);
+    }
+    rows.push(row);
+  });
+  const ab = rows.flat(), shop = rows[3][0];
+  shop.abyssShop = true; shop.name = '奈落の商人';
+  // 段と段を交差なしでつなぐ・同じ段の隣どうし
+  for (let ri = 0; ri + 1 < rows.length; ri++) {
+    const A = rows[ri], B = rows[ri + 1]; let i = 0, j = 0; link(A[0], B[0]);
+    while (i < A.length - 1 || j < B.length - 1) {
+      if (i === A.length - 1) j++; else if (j === B.length - 1) i++; else if (R() < 0.22) { i++; j++; } else if (A[i + 1].x < B[j + 1].x) i++; else j++;
+      link(A[i], B[j]);
+    }
+  }
+  rows.slice(0, 3).forEach(row => { for (let k = 0; k + 1 < row.length; k++) if (R() < 0.4) link(row[k], row[k + 1]); });
+  // 深層の最下部から最下層へ下りる通路（2〜3本）。40点の部屋とその手前の水晶洞からは下りない
+  const segX = (p, q, r, s) => { const o = (a, b, c) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)); return o(p, q, r) * o(p, q, s) < 0 && o(r, s, p) * o(r, s, q) < 0; };
+  const nearSeg = (p, a, b) => { const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy; const k = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L)); return Math.hypot(p.x - a.x - k * dx, p.y - a.y - k * dy); };
+  const clear = (a, b) => !has.has(key(a, b))
+    && tunnels.every(x => x.a === a.id || x.b === a.id || x.a === b.id || x.b === b.id || !segX(a, b, byId.get(x.a), byId.get(x.b)))
+    && rooms.every(r => r === a || r === b || nearSeg(r, a, b) > 60);
+  const ban = new Set(r40 ? [r40.id, ...(relax ? [] : nbs(r40).map(q => q.id))] : []);
+  const tops = rooms.filter(r => !r.abyss && r.deep && rowOfY(r.y) >= 9 && !ban.has(r.id));
+  const pairs = []; for (const a of tops) for (const b of rows[0]) if (Math.abs(a.x - b.x) < 460) pairs.push([a, b]);
+  let got = 0; const usedA = new Set(), usedB = new Set(), descents = [];
+  for (const [a, b] of R.shuffle(pairs)) {
+    if (got >= 3) break;
+    if (usedA.has(a.id) || usedB.has(b.id) || !clear(a, b)) continue;
+    descents.push(link(a, b)); usedA.add(a.id); usedB.add(b.id); got++;
+  }
+  if (got < 2) return null;
+  // 最下層の中身: 秘宝 50・60・75、水晶洞1、剣の祭壇1、奈落の秘密5
+  const put = (cands, v) => { const c = R.shuffle(cands.filter(r => !r.artifact && !r.abyssShop)); const r = c.find(x => !nbs(x).some(q => q.artifact)) || c[0]; if (!r) return false; r.artifact = v; return true; };
+  if (!put(rows[2], 75) || !put([...rows[1], ...rows[2]], 60) || !put([...rows[0], ...rows[1]], 50)) return null;
+  { const r = R.shuffle(rows[1].filter(free))[0]; if (r) r.crystal = true; }
+  { const r = R.shuffle(ab.filter(free))[0]; if (r) { r.feat = 'altar'; r.altar = true; } }
+  R.shuffle(ab.filter(r => !r.artifact && !r.abyssShop && !r.altar)).slice(0, 5).forEach(r => r.secret = 'abyss');
+  // 最下層の通路は険しい: 下りる通路は足+1、ほかは牙・足+をばらまく
+  for (const t of descents) { t.foot = 1; if (R() < 0.5) t.mon = 1; }
+  for (const t of tunnels) {
+    if (!byId.get(t.a).abyss || !byId.get(t.b).abyss) continue;
+    if (R() < 0.6) t.mon = R() < 0.35 ? 2 : 1;
+    if (R() < 0.3) t.foot = 1;
+  }
+  // どの最下層の部屋にも行けて戻れる・閉じ込めなし
+  const m = { rooms, tunnels, start: 1 };
+  const f = dijkstra(m, 1, { key: true }), b = dijkstra(m, 1, { key: true, reverse: true });
+  if (!ab.every(r => f.has(r.id) && b.has(r.id))) return null;
+  const f0 = dijkstra(m, 1), b0 = dijkstra(m, 1, { reverse: true });
+  if (rooms.some(r => f0.has(r.id) && !b0.has(r.id))) return null;
+  return { rooms, tunnels };
 }

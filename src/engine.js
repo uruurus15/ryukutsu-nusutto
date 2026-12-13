@@ -56,6 +56,8 @@ export function newGame({ players, packs = [], mapId = 'random', seed = Date.now
   // 地下墓地の仕掛け
   s.ghosts = 0; s.openLocks = {};
   if (M.catacomb) { s.idols = R.idols || 0; s.tomes = R.tomes || 0; s.prisoners = []; s.revealed = {}; }
+  // 奈落の大竜窟: 最下層だけが霧（ほかの部屋は最初から見えている）
+  if (M.fog === 'abyss') { s.revealed = {}; for (const r of M.rooms) if (!r.abyss) s.revealed[r.id] = 1; }
   // 呪われた王墓: 墓守の王がいる区画（0 = 上層、1〜3 = 深層の左・中・右）。最初は深層のどこか
   if (M.tomb) { s.wander = 1 + Math.floor(rnd(s) * (ZONE_NAME.length - 1)); s.maskTaken = false; }
   // 黄金と絹: 鉱脈（部屋 id → 掘った人）、巣（通路 → 払った人）と巣の点（隠れている）、繭（部屋 → 開いた）
@@ -94,9 +96,9 @@ export function newGame({ players, packs = [], mapId = 'random', seed = Date.now
   s.rage = R.rageStart[players.length] ?? 0;
   s.countdown = null;                  // { by, step }
   // 部屋
-  const pool = { small: [], big: [] };
-  for (const k of ['small', 'big']) for (const t of D.secrets[k]) for (let i = 0; i < t.count; i++) pool[k].push(t.id);
-  shuffle(s, pool.small); shuffle(s, pool.big);
+  const pool = { small: [], big: [], abyss: [] };
+  for (const k of ['small', 'big', 'abyss']) for (const t of D.secrets[k] || []) for (let i = 0; i < t.count; i++) pool[k].push(t.id);
+  shuffle(s, pool.small); shuffle(s, pool.big); shuffle(s, pool.abyss);
   if (M.catacomb) { for (const t of D.secrets.prisoner || []) for (let i = 0; i < t.count; i++) s.prisoners.push(t.id); shuffle(s, s.prisoners); }
   s.rooms = {};
   const per = 1; // 秘密は1部屋に1個（早い者勝ち）
@@ -171,7 +173,7 @@ function log(s, t) { s.log.push(t); if (s.log.length > 80) s.log.shift(); }
 function plog(s, pid, own, pub) { log(s, `\u0001${pid}\u0001${own}\u0001${pub}`); }
 export function logText(t, me) { if (typeof t !== 'string' || t[0] !== '\u0001') return t; const [, pid, own, pub] = t.split('\u0001'); return +pid === me ? own : pub; }
 // 秘密の種類（伏せたときの呼び名）
-export function secretKind(s, id) { const D = defs(s); return D.secrets.big.some(x => x.id === id) ? '大きな秘密' : (D.secrets.prisoner || []).some(x => x.id === id) ? '囚人' : '小さな秘密'; }
+export function secretKind(s, id) { const D = defs(s); return (D.secrets.abyss || []).some(x => x.id === id) ? '奈落の秘密' : D.secrets.big.some(x => x.id === id) ? '大きな秘密' : (D.secrets.prisoner || []).some(x => x.id === id) ? '囚人' : '小さな秘密'; }
 function fx(s, e) { s.fx.push(e); }
 const pn = (s, i) => s.players[i].name;
 export function isDeep(s, roomId) { return !!room(s, roomId)?.deep; }
@@ -258,14 +260,23 @@ export function moveCost(t, s, pid) { return 1 + (t.foot || 0) + (t.water && !(s
 export const webKey = t => t.a + '-' + t.b;
 export function webBlocks(s, t) { return !!(t.web && s.webs && s.webs[webKey(t)] == null); }
 export function canSwim(s, pid) { return !!(s.players[pid]?.items?.diving || (s.turn === pid && s.ts?.swim)); }
-export const ROOM_ONLY = { flooded: '水没した部屋', wander: '墓守の王と同じ区画（王の区画）' };
+export const ROOM_ONLY = { flooded: '水没した部屋', wander: '墓守の王と同じ区画（王の区画）', abyss: '最下層' };
+// 使える店: market = 市場（その部屋か、marketReach なら通路1本で行ける隣の部屋。闇市の帳簿ならどこでも）、abyss = 奈落の商人（その部屋だけ）
+export function shopAt(s, pid) {
+  const p = s.players[pid], R = defs(s).rules;
+  if (!p || p.status !== 'in') return { market: false, abyss: false };
+  const near = R.marketReach ? [...nearRooms(s, pid)] : [p.room];
+  return { market: near.some(id => room(s, id)?.market) || (s.turn === pid && !!s.ts?.anyMarket), abyss: !!room(s, p.room)?.abyssShop };
+}
+export const shopOk = (sh, m) => m.shop === 'abyss' ? sh.abyss : sh.market;
+export const itemPrice = (s, m) => m.price ?? defs(s).rules.marketPrice;
 export function roomHas(s, id, key) { const r = room(s, id); if (!r) return false; return key === 'wander' ? s.wander != null && r.zone === s.wander : !!r[key]; }
 export function canMove(s, pid, e) {
   const p = s.players[pid], ts = s.ts;
   if (ts.crystal) return { ok: false, why: '水晶洞で足止め中' };
   if (ts.mined) return { ok: false, why: '鉱脈を掘った手番はもう歩けない（瞬間移動はできる）' };
   if (e.t.lift && p.gold < 1) return { ok: false, why: '昇降機には金貨1が要る' };
-  if (e.t.lock && !p.items.key && !s.openLocks?.[e.i] && !(p.picks > 0)) return { ok: false, why: s.revealed ? '合鍵か解錠針が必要' : '合鍵が必要' };
+  if (e.t.lock && !p.items.key && !s.openLocks?.[e.i] && !(p.picks > 0)) return { ok: false, why: defs(s).map.catacomb ? '合鍵か解錠針が必要' : '合鍵が必要' };
   if (e.t.blade && ts.sw < e.t.blade) return { ok: false, why: `剣が${e.t.blade}ないと通れない（剣は減らない）` };
   if (e.to === 0 && !p.artifacts.length) return { ok: false, why: '秘宝がないと地上に戻れない' };
   if (ts.bt < moveCost(e.t, s, pid)) return { ok: false, why: `足が${moveCost(e.t, s, pid)}必要` };
@@ -710,7 +721,7 @@ function cocoonRoom(s, pid, to) {
   const r = room(s, to);
   s.pend = { pid, kind: 'choose', title: '絹の繭（剣1で切り開くと中身が取れる。開いた繭はだれでも取れる）', opts: [[{ sw: -1 }, { cocoonCut: to }], []], labels: [`剣1を払って切り開く（${r.cocoonGold ? '金貨' + r.cocoonGold : r.secret === 'big' ? '大きな秘密' : '小さな秘密'}）`, 'やめる'], rest: [] };
 }
-function secretDef(s, id) { const D = defs(s); return [...D.secrets.small, ...D.secrets.big, ...(D.secrets.prisoner || [])].find(x => x.id === id); }
+function secretDef(s, id) { const D = defs(s); return [...D.secrets.small, ...D.secrets.big, ...(D.secrets.prisoner || []), ...(D.secrets.abyss || [])].find(x => x.id === id); }
 
 // ---------------- 地下墓地 ----------------
 // 霧: 部屋 id から dist 歩以内（通路の向き・錠は無視）の部屋を見えるようにする。呪われた部屋が初めて見えたら霊の玉+1
@@ -855,10 +866,14 @@ function act(s, pid, a) {
       }
       case 'trash': {
         if (a.skip) { s.pend = null; continueRest(s, pd); return; }
-        const zone = a.zone === 'hand' ? p.hand : p.discard;
-        if (a.i == null || zone[a.i] == null) return { err: 'カードがない' };
-        const [c] = zone.splice(a.i, 1); p.trashed.push(c);
-        fx(s, { k: 'trash', pid, card: c }); log(s, `${p.name} は「${card(s, c).name}」を除外した`);
+        // 札の処分（市場）: 山札からも選べる（山札は札の名前 a.id で選ぶ）。選んだら金貨を払う
+        if (pd.price && p.gold < pd.price) return { err: `金貨が${pd.price}必要` };
+        let c;
+        if (a.zone === 'deck' && pd.deck) { const j = p.deck.lastIndexOf(a.id); if (j < 0) return { err: 'カードがない' }; [c] = p.deck.splice(j, 1); }
+        else { const zone = a.zone === 'hand' ? p.hand : p.discard; if (a.i == null || zone[a.i] == null) return { err: 'カードがない' }; [c] = zone.splice(a.i, 1); }
+        p.trashed.push(c);
+        if (pd.price) { p.gold -= pd.price; fx(s, { k: 'gold', pid, n: -pd.price }); }
+        fx(s, { k: 'trash', pid, card: c }); log(s, `${p.name} は${pd.price ? `金貨${pd.price}で` : ''}「${card(s, c).name}」を除外した`);
         s.pend = null; continueRest(s, pd); return;
       }
       case 'cycle': {
@@ -1013,6 +1028,7 @@ function act(s, pid, a) {
       if (c.type === 'monster') {
         ts.sw -= c.sw;
         if (a.row != null) { s.row[a.row] = null; s.ddiscard.push(id); }
+        else if (c.limited) s.reserve[id]--; // 数に限りのある常設の怪物（最下層）
         fx(s, { k: 'fight', pid, card: id, row: a.row, res: a.res });
         (p.kills ||= {})[id] = (p.kills[id] || 0) + 1; // 倒した怪物の記録（終了後のデッキ一覧で見せる）
         log(s, `${p.name} は「${c.name}」を倒した`);
@@ -1103,14 +1119,18 @@ function act(s, pid, a) {
       return;
     }
     case 'market': {
-      if (!room(s, p.room)?.market && !(s.turn === pid && ts.anyMarket)) return { err: 'ここに市場はない' };
       const m = D.market.find(x => x.id === a.item);
-      if (!m || !(s.market[m.id] > 0)) return { err: '売り切れ' };
+      if (!m) return { err: '売り切れ' };
+      if (!shopOk(shopAt(s, pid), m)) return { err: m.shop === 'abyss' ? '奈落の商人の部屋にいるときだけ買える' : 'ここに市場はない' };
+      if (!(s.market[m.id] > 0)) return { err: '売り切れ' };
       if (m.onePer && p.items[m.id]) return { err: `「${m.name}」は1人1つまで` };
-      if (p.gold < R.marketPrice) return { err: `金貨が${R.marketPrice}必要` };
-      p.gold -= R.marketPrice; s.market[m.id]--;
+      const price = itemPrice(s, m);
+      if (p.gold < price) return { err: `金貨が${price}必要` };
+      // 札の処分: 選んでから払う（やめてもよい）
+      if (m.service === 'purge') { if (!(p.hand.length + p.discard.length + p.deck.length)) return { err: '除外できる札がない' }; s.pend = { pid, kind: 'trash', deck: true, price, rest: [], src: null, optional: true }; return; }
+      p.gold -= price; s.market[m.id]--;
       if (m.id === 'crown') { const k = m.count - s.market[m.id] - 1; p.crowns.push(m.vp[k] ?? m.vp[m.vp.length - 1]); }
-      else p.items[m.id] = (p.items[m.id] || 0) + 1;
+      else p.items[m.as || m.id] = (p.items[m.as || m.id] || 0) + 1;
       fx(s, { k: 'market', pid, item: m.id });
       if (m.onBuy) run(s, pid, m.onBuy);
       log(s, `${p.name} は市場で「${m.name}」を買った`);
@@ -1272,7 +1292,7 @@ export function maskFor(s, pid) {
 }
 
 // みんなの前で手に入れる点（伏せない）
-export const PUBLIC_TOKENS = ['idol', 'medal', 'mask', 'glory', 'horn', 'yokoku', 'rubble'];
+export const PUBLIC_TOKENS = ['idol', 'medal', 'mask', 'glory', 'horn', 'yokoku', 'rubble', 'nk_trophy', 'nk_kubikazari'];
 // 部屋からの歩数（向き・錠は無視。掘った通路は含む）
 // 壁ひとつ向こうの部屋: いる部屋に接する「壁」（通路で囲まれた面）のふちにある部屋のうち、まだつながっていない部屋。
 // 掘る抜け穴はまっすぐで、ほかの通路と交差せず、ほかの部屋の上も通らない（＝その壁の中だけを通る）

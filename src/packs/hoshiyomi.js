@@ -25,6 +25,6 @@ for (const c of Object.values(cards)) c.noStart = true;
 export default {
   id: 'hoshiyomi',
   name: '拡張「星詠みの塔」',
-  desc: '【テスト中】20枚の小拡張。自分の山札の上を見て捨て札にする星読み、次の手番に大きく効く札、列の札の取り置き。',
+  desc: '20枚の小拡張。自分の山札の上を見て捨て札にする星読み、次の手番に大きく効く札、列の札の取り置き。',
   cards,
 };

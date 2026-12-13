@@ -13,8 +13,9 @@ import tozoku from './tozoku.js';
 import hoshiyomi from './hoshiyomi.js';
 import yohei from './yohei.js';
 import hokai from './hokai.js';
+import abyss from './abyss.js';
 import { generateMap, generateCatacomb, generateBlade } from '../mapgen.js';
-import { generateTide, generateTomb, generateMine, generateLair, generateJungle, generateTemple } from '../mapgen_ex.js';
+import { generateTide, generateTomb, generateMine, generateLair, generateJungle, generateTemple, generateAbyss } from '../mapgen_ex.js';
 // 設定（パックの一覧に 'opt:…' として混ぜて運ぶ。compose が読む）
 //   opt:basepool   拡張の地図でも基本の山札を混ぜる
 //   opt:oldreserve 常設を従来のセット（抜け道の地図＋盗賊の手ほどき）にする
@@ -26,7 +27,7 @@ export const OPTIONS = [
 ];
 export const isOpt = id => String(id).startsWith('opt:');
 
-export const PACKS = [base, catacomb, blade, tide, tomb, goldsilk, ape, party, veteran, ryugari, tozoku, hoshiyomi, yohei, hokai];
+export const PACKS = [base, catacomb, blade, tide, tomb, goldsilk, ape, abyss, party, veteran, ryugari, tozoku, hoshiyomi, yohei, hokai];
 // 種から作る地図（'名前:種'）。pack はその地図を選ぶと必ず入る拡張
 export const GEN_MAPS = [
   { id: 'random', name: '基本マップ（ランダム・毎回変わる）', gen: generateMap },
@@ -38,6 +39,7 @@ export const GEN_MAPS = [
   { id: 'lair', name: '蜘蛛の巣（ランダム・拡張「黄金と絹の探検」）', gen: generateLair, pack: 'goldsilk' },
   { id: 'jungle', name: '古猿の密林（ランダム・拡張「古猿の神殿」）', gen: generateJungle, pack: 'ape' },
   { id: 'temple', name: '古猿の神殿（ランダム・拡張「古猿の神殿」）', gen: generateTemple, pack: 'ape' },
+  { id: 'abyss', name: '奈落の大竜窟（ランダム・拡張「奈落の最下層」）', gen: generateAbyss, pack: 'abyss' },
 ];
 export const MAP_GEN = Object.fromEntries(GEN_MAPS.map(m => [m.id, m.gen]));
 export const MAP_PACK = Object.fromEntries(GEN_MAPS.filter(m => m.pack).map(m => [m.id, m.pack]));
@@ -58,7 +60,7 @@ export function compose(packIds, mapId) {
   const opts = new Set(packIds.filter(isOpt));
   const ids = ['base', ...packIds.filter(x => x !== 'base' && !isOpt(x))];
   const kind = mapKind(mapId);
-  const out = { cards: {}, rules: {}, reserve: [], market: [], secrets: { small: [], big: [], prisoner: [] }, starter: null, maps: {}, deck: [] };
+  const out = { cards: {}, rules: {}, reserve: [], market: [], secrets: { small: [], big: [], prisoner: [], abyss: [] }, starter: null, maps: {}, deck: [] };
   for (const id of ids) {
     const p = PACK_BY_ID[id];
     if (!p) continue;
@@ -71,7 +73,7 @@ export function compose(packIds, mapId) {
     for (const [from, to, n] of p.starterSwap || []) out.starter = out.starter.map(([c, k]) => c === from ? [c, k - n] : [c, k]).filter(([, k]) => k > 0).concat([[to, n]]);
     if (p.market) out.market = p.market;
     if (p.marketAdd) out.market = [...out.market, ...p.marketAdd.filter(m => mapOk(m.mapOnly, kind))];
-    for (const k of ['small', 'big', 'prisoner']) if (p.secrets?.[k]) out.secrets[k] = mergeById(out.secrets[k], p.secrets[k]);
+    for (const k of ['small', 'big', 'prisoner', 'abyss']) if (p.secrets?.[k]) out.secrets[k] = mergeById(out.secrets[k], p.secrets[k]);
     for (const m of p.maps || []) out.maps[m.id] = { pack: id, ...m };
     for (const cid of p.removeCards || []) delete out.cards[cid];
   }

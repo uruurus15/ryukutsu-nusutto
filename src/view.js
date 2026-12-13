@@ -98,6 +98,8 @@ export class Board {
     // 深層の境目
     t += `<rect x="0" y="${M.depthY}" width="${M.w}" height="${M.h - M.depthY}" fill="url(#deepg)"/>`;
     t += `<line x1="0" y1="${M.depthY}" x2="${M.w}" y2="${M.depthY}" class="depthline"/>`;
+    // 最下層（奈落の大竜窟）
+    if (M.abyssY) t += `<rect x="0" y="${M.abyssY}" width="${M.w}" height="${M.h - M.abyssY}" fill="url(#abyssg)"/><line x1="0" y1="${M.abyssY}" x2="${M.w}" y2="${M.abyssY}" class="depthline abyssline"/><text class="abysstag" x="24" y="${M.abyssY + 40}">最下層（霧）</text>`;
     if (M.zones) {
       // 墓守の王がいる区画の背景に、王の姿をうっすら映す（区画の外にはみ出さないよう切り抜く）
       const xs = [0, ...M.zoneX, M.w], zr = [[0, 0, M.w, M.depthY], ...xs.slice(0, -1).map((x, i) => [x, M.depthY, xs[i + 1] - x, M.h - M.depthY])];
@@ -145,7 +147,7 @@ export class Board {
     t += `<g class="exit" transform="translate(${ex.x},${ex.y})" data-room="0"><rect x="-80" y="-26" width="160" height="44" rx="22"/><text y="5">☀ 地上へ脱出</text></g>`;
     // 部屋
     for (const r of M.rooms) {
-      const cls = ['room', r.deep ? 'deep' : '', r.flooded ? 'flooded' : '', r.crystal ? 'crystal' : '', r.market ? 'market' : '', r.entrance ? 'entrance' : ''].join(' ');
+      const cls = ['room', r.deep ? 'deep' : '', r.abyss ? 'abyss' : '', r.flooded ? 'flooded' : '', r.crystal ? 'crystal' : '', r.market || r.abyssShop ? 'market' : '', r.entrance ? 'entrance' : ''].join(' ');
       t += `<g class="${cls}" data-room="${r.id}" transform="translate(${r.x},${r.y})">
         <circle class="halo" r="50"/>
         ${r.crystal ? '<polygon class="crys" points="0,-46 40,-20 40,22 0,46 -40,22 -40,-20"/>' : ''}
@@ -160,6 +162,7 @@ export class Board {
     t += `<g id="pawns"></g><g id="fxlayer"></g>`;
     this.el.innerHTML = `<svg viewBox="0 0 ${M.w} ${M.h}" class="boardsvg" preserveAspectRatio="xMidYMid meet">
       <defs>
+        <linearGradient id="abyssg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a0630" stop-opacity="0.55"/><stop offset="1" stop-color="#05010c" stop-opacity="0.85"/></linearGradient>
         <linearGradient id="deepg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a0d10" stop-opacity="0.15"/><stop offset="1" stop-color="#6a1208" stop-opacity="0.45"/></linearGradient>
         <radialGradient id="glow"><stop offset="0" stop-color="#ffe9a0" stop-opacity="1"/><stop offset="1" stop-color="#ffb000" stop-opacity="0"/></radialGradient>
       </defs>
@@ -185,10 +188,11 @@ export class Board {
       if (r.secret) {
         const n = st.secrets.length;
         // 秘密トークン: 中身は見せず「？」の丸（小=紫、大=金で少し大きい）
-        for (let k = 0; k < n; k++) { const R = r.secret === 'big' ? 19 : 16; inner += `<g class="sec ${r.secret}" transform="translate(${(k - (n - 1) / 2) * (2 * R + 4)},${st.artifact ? -40 : 0})"><circle r="${R}"/><text y="${R * 0.36}" style="font-size:${R * 1.25}px">?</text></g>`; }
+        for (let k = 0; k < n; k++) { const R = r.secret === 'small' ? 16 : 19; inner += `<g class="sec ${r.secret}" transform="translate(${(k - (n - 1) / 2) * (2 * R + 4)},${st.artifact ? -40 : 0})"><circle r="${R}"/><text y="${R * 0.36}" style="font-size:${R * 1.25}px">?</text></g>`; }
         if (!n) inner += `<text class="aval gone" y="6">—</text>`;
       }
       if (r.market) inner += `<text class="mk" y="9">市</text>`;
+      if (r.abyssShop) inner += `<text class="mk" y="9">商</text>`;
       if (r.entrance) inner += `<text class="mk" y="9">入</text>`;
       if (s.marks) Object.entries(s.marks).filter(([, rm]) => rm === r.id).forEach(([j], k) => { inner += `<g class="markf" transform="translate(${30 + k * 22},-30)"><title>${esc(s.players[j].name)} の予告状（本人が取れば+7点・ほかの人が入ると物音+2）</title><circle r="13" fill="${COLORS[j]}"/><text y="6">✉</text></g>`; });
       g.querySelector('.rc').innerHTML = inner;
@@ -302,7 +306,7 @@ export function secretDesc(d) {
 export function invHTML(s, q, hide = false) {
   const D = defs(s), chips = [];
   const chip = (im, label, tip, cls = '') => chips.push(`<span class="inv ${cls}" title="${esc(tip)}"><img src="${img(im)}">${label}</span>`);
-  if (s.revealed) {
+  if (D.map.catacomb) {
     chip('t_pick', `解錠針 <b>${q.picks || 0}</b>`, '解錠針: 錠前の部屋（宝箱・書庫・牢）に入ると1本使って開ける。錠の通路も1本で開く', 'pick');
     if (q.shrines?.length) chips.push(`<span class="inv shrine" title="印を置いた灯籠の祠の数（次の祠で金貨${q.shrines.length + 1}）">🏮 祠 <b>${q.shrines.length}</b></span>`);
   }
@@ -328,7 +332,7 @@ export function invHTML(s, q, hide = false) {
     if (ni) chip('t_idol', `黄金の蛙${ni > 1 ? ' ×' + ni : ''}`, '黄金の蛙');
     const nm = q.vpTokens.filter(t => t.id === 'medal').length;
     if (nm) chip('t_medal', `剣聖の勲章${nm > 1 ? ' ×' + nm : ''}`, '剣聖の勲章（剣の祭壇で手に入れた点）');
-    for (const id of ['glory', 'horn', 'yokoku', 'rubble']) { const n = q.vpTokens.filter(t => t.id === id).length; if (n) { const d = secretDef(s, id); chip('t_' + id, `${esc(d?.name || id)}${n > 1 ? ' ×' + n : ''}`, `${d?.name || id}（${d?.vp || 0}点）`); } }
+    for (const id of ['glory', 'horn', 'yokoku', 'rubble', 'nk_trophy', 'nk_kubikazari']) { const n = q.vpTokens.filter(t => t.id === id).length; if (n) { const d = secretDef(s, id); chip('t_' + id, `${esc(d?.name || id)}${n > 1 ? ' ×' + n : ''}`, `${d?.name || id}（${d?.vp || 0}点）`); } }
     if (nh) chips.push(`<span class="inv keep" title="ほかの人の秘密は中身が見えない">🔒 秘密 ×${nh}</span>`);
     return chips.join('');
   }
