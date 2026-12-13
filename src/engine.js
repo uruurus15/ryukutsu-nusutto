@@ -582,7 +582,7 @@ function run(s, pid, ops, src) {
     if (o.if) { const r = cond(s, pid, o.if, src) ? o.then : (o.else || []); ops = [...ops.slice(0, i + 1), ...r, ...ops.slice(i + 1)]; }
     if (o.per) { const n = perCount(s, pid, o.per.tag, src); const r = []; for (let k = 0; k < n; k++) r.push(...o.per.ops); ops = [...ops.slice(0, i + 1), ...r, ...ops.slice(i + 1)]; }
     const rest = ops.slice(i + 1);
-    if (o.choose) { s.pend = { pid, kind: 'choose', opts: o.choose, rest, src }; return; }
+    if (o.choose) { s.pend = { pid, kind: 'choose', opts: o.choose, labels: o.choose.map(x => x.length ? null : 'なにもしない'), rest, src }; return; }
     if (o.steal) {
       const js = nearPlayers(s, pid).filter(j => s.players[j].gold > 0).sort((a, b) => s.players[b].gold - s.players[a].gold);
       if (js.length) { s.pend = { pid, kind: 'choose', title: `金貨を最大${o.steal}盗む相手を選ぶ`, opts: js.map(j => [{ stealFrom: { j, n: o.steal } }]), labels: js.map(j => `${s.players[j].name}（金貨${s.players[j].gold}）`), rest, src }; return; }

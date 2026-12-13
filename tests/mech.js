@@ -409,16 +409,17 @@ function ap(mp) {
   ok(score(s, 0).parts === 0, 'temple parts no points');
 }
 // ---- 旅の仲間たち ----
-{ // 分かれ道: 札が現れると、全員が手番の人から順に選ぶ
+{ // 分かれ道: 手に入れた人が選ぶ・大鴉
   const s = newGame({ players: [{ name: 'A' }, { name: 'B' }, { name: 'C' }], packs: ['party'], seed: 71, shuffleOrder: false });
   if (s.pend?.kind === 'bonus') s.pend = null;
   s.players.forEach(p => { p.hand = []; p.gold = 0; p.dmg = 2; });
   s.players[2].status = 'escaped';
   s.row[0] = null; s.deck.push('dohyo');
   dispatch(s, 0, { t: 'end' });
-  ok(s.turn === 1 && s.pend?.kind === 'choose' && s.pend.pid === 1, 'vote starts with next turn player');
-  dispatch(s, 1, { i: 0 }); ok(s.players[1].gold === 2 && s.pend?.pid === 0, 'vote passes to next');
-  dispatch(s, 0, { i: 1 }); ok(s.players[0].dmg === 1 && !s.pend, 'vote done (escaped skipped)');
+  ok(s.turn === 1 && !s.pend, 'fork: no vote when it appears');
+  const r = s.row.indexOf('dohyo'); s.ts.sk = 9; dispatch(s, 1, { t: 'buy', row: r }); ok(s.pend?.kind === 'choose' && s.pend.pid === 1, 'fork: buyer chooses on acquire');
+  dispatch(s, 1, { i: 0 }); ok(s.players[1].gold === 2 && !s.pend, 'fork: chosen effect only for buyer');
+  s.row[0] = 'oogarasu'; s.ts.sw = 9; const c0 = s.players[0].clank; dispatch(s, 1, { t: 'buy', row: 0 }); ok(s.players[0].clank === c0 + 2 && s.players[2].clank === 0, 'ravens: others in dungeon +2 clank');
 }
 { // かけつけ: ほかの人の手番の竜の襲撃で、手札から自動で出る（袋に玉がなければ出ない）
   const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], packs: ['party'], seed: 72, shuffleOrder: false });

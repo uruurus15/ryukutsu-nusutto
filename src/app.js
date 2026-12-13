@@ -98,7 +98,7 @@ function renderLobby() {
   $('#lobby-map').innerHTML = maps.map(m => `<option value="${m.id}" ${m.id === L.mapId ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
   $('#lobby-map').disabled = !host;
   $('#lobby-map').onchange = e => { L.mapId = e.target.value; const mp = mapPack(L.mapId); if (mp && !L.packs.includes(mp)) L.packs = [...L.packs, mp]; lobbyChanged(); };
-  const PKG = [['map', '🗺 地図つきの拡張', 'その地図を選ぶと必ず入る。ほかの地図でも札だけ混ぜられる'], ['cards', '🃏 札の拡張', 'どの地図でも遊べる'], ['small', '✦ 小拡張', 'どれも20枚。最初の列には並ばない']];
+  const PKG = [['map', '🗺 地図つきの拡張', 'その地図を選ぶと必ず入る。ほかの地図でも札だけ混ぜられる'], ['cards', '🃏 札の拡張', 'どの地図でも遊べる（小拡張の札は最初の列には並ばない）']];
   $('#lobby-packs').innerHTML = PKG.map(([g, title, note]) => { const list = PACKS.filter(p => p.id !== 'base' && packGroup(p.id) === g); return list.length ? `<div class="pkgrp pkgrp-${g}"><b>${title}</b><small>${note}</small></div>` + list.map(p => packHTML(p, g)).join('') : ''; }).join('') || '<small>拡張パックなし</small>';
   function packHTML(p, g) { return `<label class="pack pk-${g}"><input type="checkbox" data-pack="${p.id}" ${L.packs.includes(p.id) || mapPack(L.mapId) === p.id ? 'checked' : ''} ${host && mapPack(L.mapId) !== p.id ? '' : 'disabled'}> <b>${esc(p.name)}</b><small>${esc(p.desc || '')}</small>${g === 'map' ? `<em class="pkmap">地図: ${packMaps(p.id).map(esc).join('・')}</em>` : ''}</label>`; }
   $$('[data-pack]').forEach(c => c.onchange = () => { L.packs = [...$$('[data-pack]').filter(x => x.checked).map(x => x.dataset.pack), ...L.packs.filter(isOpt)]; lobbyChanged(); });
@@ -902,7 +902,7 @@ function showRules() {
   <li><b>密林</b>: 部品は通路に置かれていて、歩いて通ると拾う（瞬間移動では拾えない）。常設の<b>石の番兵</b>（剣3・全部で3回）を倒すと、番兵の部品を1つ選んでもらう。ゲームの終わりに部品は<b>種類ごとに 数×数 点</b>（1つ1点・2つ4点・3つ9点・4つ16点…）。つたの通路（物音+1）がある。</li>
   <li><b>神殿</b>: 最初に部品を3つ配る（中身は本人にだけ見える・点にならない）。<b>歯車の部屋</b>（印つき）は向きによって通れる通路が変わる（暗い通路は閉じている）。同じ印の部品を1つ使うと、自分がいる歯車の部屋か隣の歯車の部屋を好きな向きに回せる（市場の欄のボタン）。<b>竜の襲撃のたびに</b>くじで、ある印の部屋・全部の部屋が1つ回る（回らないこともある）。どの向きでも、入口から戻れなくなることはない。</li></ul></div>
   <div class="rsec" data-pk="party"><h3>拡張「旅の仲間たち」（35枚・札のプールに加える・どの地図でも）</h3><ul>
-  <li><b>分かれ道</b>: この印の札が列に現れると、ダンジョンにいる全員が（次の手番の人から順に）選択肢を1つずつ選ぶ。選んだ効果はその人だけに効く。</li>
+  <li>札はどれも1枚ずつ。<b>分かれ道</b>: この札を手に入れたとき（怪物は倒したとき）、手に入れた人が選択肢を1つ選ぶ。<b>にぎやかな札</b>は物音が大きい代わりに、値段のわりに強い。</li>
   <li><b>かけつけ</b>: ほかの人の手番に竜の襲撃が起きたとき（物音が袋に入った後・玉を引く前）、またはほかの人が秘宝を取ったとき、この札が手札にあれば自動で出て効果が起きる。出た札は捨て札になる（次の手番の手札が1枚減る）。竜の袋に自分の玉がないときは「玉を戻す」だけの札は出ない。</li></ul></div>
   <div class="rsec" data-pk="veteran"><h3>拡張「歴戦の冒険者」（20枚・札のプールに加える）</h3><ul>
   <li>この拡張の札は最初の列には並ばない。その分効果は強力なものが多い。</li>

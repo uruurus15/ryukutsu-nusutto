@@ -43,9 +43,9 @@ export const MAP_GEN = Object.fromEntries(GEN_MAPS.map(m => [m.id, m.gen]));
 export const MAP_PACK = Object.fromEntries(GEN_MAPS.filter(m => m.pack).map(m => [m.id, m.pack]));
 // mapOnly は地図の種類1つか、その配列
 export const mapOk = (only, kind) => !only || (Array.isArray(only) ? only.includes(kind) : only === kind);
-// ロビーでの区分け: 地図つきの拡張・札だけの拡張・小拡張
+// ロビーでの区分け: 地図つきの拡張・札の拡張（小拡張もここ）
 export const SMALL_PACKS = ['ryugari', 'tozoku', 'hoshiyomi', 'yohei', 'hokai'];
-export function packGroup(id) { return Object.values(MAP_PACK).includes(id) ? 'map' : SMALL_PACKS.includes(id) ? 'small' : 'cards'; }
+export function packGroup(id) { return Object.values(MAP_PACK).includes(id) ? 'map' : 'cards'; }
 export function packMaps(id) { return GEN_MAPS.filter(m => m.pack === id).map(m => m.name.replace(/（.*$/, '')); }
 export function mapKind(mapId) { return String(mapId).split(':')[0]; }
 export function mapPack(mapId) { return MAP_PACK[mapKind(mapId)] || null; }

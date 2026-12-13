@@ -93,7 +93,7 @@ export function opsText(ops, nm = x => x) {
     if (o.shift) out.push('2歩以内の秘宝を選び、隣の空いた部屋へ転がす');
     if (o.collapseRand) out.push(`ダンジョンのどこかの通路が${o.collapseRand}本ふさがる（くじ・1本2点）`);
     if (o.digRand) out.push('ダンジョンのどこかにくじで抜け穴が掘られる');
-    if (o.choose) out.push('どれか1つ: ' + o.choose.map(x => opsText(x, nm)).join(' ／ '));
+    if (o.choose) out.push('どれか1つ: ' + o.choose.map(x => x.length ? opsText(x, nm) : 'なにもしない').join(' ／ '));
     if (o.if) out.push(`<span class="cond">${condText(o.if, nm)}: ${opsText(o.then, nm)}${o.else ? `／でなければ ${opsText(o.else, nm)}` : ''}</span>`);
   }
   return out.join(' ');
