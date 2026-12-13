@@ -1,4 +1,4 @@
-// 拡張「呪われた王墓」: 地図「呪われた王墓」と、ダンジョンの山札に足す37枚。
+// 拡張「呪われた王墓」: 地図「呪われた王墓」と、ダンジョンの山札に足す40枚。
 // 地図の仕掛け: 区画（上層・深層の西／中央／東）を移る「墓守の王」、呪い（1つにつき−2点）、呪いの通路、黄金の王の仮面（10点）。
 // 墓守の王は常設（同じ区画にいるときだけ戦える）。剣2で金貨4と呪い1、剣3で呪いを半分（切り上げ）解く。倒すと動く。
 // 呪いにかかわる札（mapOnly: 'tomb'）は、この地図でだけ山札に入る。
@@ -23,13 +23,13 @@ export default {
     boshu: { name: '墓守の王（宝を奪う）', type: 'monster', sw: 2, reserve: true, roomOnly: 'wander', reward: [{ gd: 4 }, { curse: 1 }, { wander: 1 }] },
     boshu2: { name: '墓守の王（呪いを解く）', type: 'monster', sw: 3, reserve: true, roomOnly: 'wander', reward: [{ uncurseHalf: 1 }, { wander: 1 }] },
 
-    // 普通の札（16枚）
+    // 普通の札（18枚）
     seiyu: { name: '聖油の小瓶', type: 'card', cost: 2, count: 2, mapOnly: 'tomb', play: [{ sk: 1 }, { uncurse: 1 }] },
     hakaarashi: { name: '墓荒らしのつるはし', type: 'card', cost: 3, count: 2, mapOnly: 'tomb', tags: ['weapon'], play: [{ sw: 1 }, { sk: 1 }, { if: 'cursed', then: [{ sw: 1 }, { gd: 1 }] }] },
     makinuno: { name: '巻き布の包帯', type: 'card', cost: 3, count: 2, play: [{ heal: 1 }, { sk: 1 }, { cl: -1 }] },
-    fuuin: { name: '封印の札', type: 'card', cost: 3, count: 1, mapOnly: 'tomb', play: [{ uncurse: 2 }, { cl: -1 }] },
+    fuuin: { name: '封印の札', type: 'card', cost: 3, count: 2, mapOnly: 'tomb', play: [{ uncurse: 2 }, { cl: -1 }] },
     sunadokei: { name: '砂時計', type: 'card', cost: 4, count: 2, play: [{ sk: 2 }, { draw: 1 }] },
-    ouke: { name: '王家の古地図', type: 'card', cost: 4, count: 1, mapOnly: 'tomb', play: [{ bt: 2 }, { sk: 1 }, { wander: 1 }] },
+    ouke: { name: '王家の古地図', type: 'card', cost: 4, count: 2, mapOnly: 'tomb', play: [{ bt: 2 }, { sk: 1 }, { wander: 1 }] },
     noroigaeshi: { name: '呪い返し', type: 'card', cost: 5, count: 1, fire: true, mapOnly: 'tomb', play: [{ sk: 2 }, { uncurse: 1 }, { othersCurse: 1 }] },
     saishi: { name: '祭司の杖', type: 'card', cost: 5, count: 1, mapOnly: 'tomb', tags: ['weapon'], play: [{ sw: 2 }, { bt: 1 }, { if: 'nocurse', then: [{ draw: 1 }] }] },
     sunayoke: { name: '流砂よけの杖', type: 'card', cost: 2, count: 1, play: [{ bt: 1 }, { cl: 1 }, { sk: 1 }] },
@@ -54,9 +54,9 @@ export default {
     shishizo: { name: '謎かけの獅子像', type: 'monster', sw: 5, count: 1, fire: true, deepOnly: true, reward: [{ gd: 5 }, { draw: 1 }] },
     mezame: { name: '目覚めた墓守', type: 'monster', sw: 3, count: 1, fire: true, mapOnly: 'tomb', arrive: [{ wander: 1 }], reward: [{ gd: 3 }, { uncurse: 1 }] },
 
-    // 仕掛け（3枚）
+    // 仕掛け（4枚）
     sekkan: { name: '開かずの石棺', type: 'device', cost: 4, count: 1, fire: true, mapOnly: 'tomb', reward: [{ gd: 6 }, { curse: 1 }] },
-    kuyo: { name: '供養の灯明', type: 'device', cost: 3, count: 1, mapOnly: 'tomb', reward: [{ uncurse: 2 }] },
+    kuyo: { name: '供養の灯明', type: 'device', cost: 3, count: 2, mapOnly: 'tomb', reward: [{ uncurse: 2 }] },
     hekiga: { name: '壁画の謎解き', type: 'device', cost: 3, count: 1, reward: [{ gd: 2 }, { cl: -2 }] },
   },
 };

@@ -104,7 +104,7 @@ for (const pk of PACKS) {
     if (JSON.stringify(GX.generateTomb(k * 7919)) !== JSON.stringify(m)) bad('呪われた王墓が同じ種で変わる');
   }
   { const s3 = newGame({ players: [{ name: 'a' }, { name: 'b' }], mapId: 'tomb', seed: 3 }); const D = defs(s3);
-    if (D.deck.filter(id => card(s3, id).pack === 'tomb').length !== 37 || D.deck.length !== 137) bad('呪われた王墓の山札: ' + D.deck.length);
+    if (D.deck.filter(id => card(s3, id).pack === 'tomb').length !== 40 || D.deck.length !== 140) bad('呪われた王墓の山札: ' + D.deck.length);
     if (!(s3.wander >= 1 && s3.wander <= 3) || !D.reserve.some(r => r.card === 'boshu') || !D.market.some(m => m.id === 'gofu')) bad('呪われた王墓の準備'); }
   { const s4 = newGame({ players: [{ name: 'a' }, { name: 'b' }], packs: ['tomb'], mapId: 'random', seed: 3 }); const D = defs(s4);
     if (D.deck.length !== 118 || D.reserve.some(r => r.card === 'boshu') || D.market.some(m => m.id === 'gofu') || s4.wander != null) bad('ふつうの地図に王墓専用のものが混ざる: ' + D.deck.length); }
