@@ -1,7 +1,7 @@
 // 竜窟のぬすっと — 画面・進行・通信
 import * as E from './engine.js';
 import { botAction } from './bot.js';
-import { PACKS, PACK_BY_ID, allMaps, mapPack, OPTIONS, isOpt, deckWarnings } from './packs/index.js';
+import { PACKS, PACK_BY_ID, allMaps, mapPack, OPTIONS, isOpt, deckWarnings, packGroup, packMaps } from './packs/index.js';
 import { Board, TUN_SVG, cardHTML, cardLine, invHTML, secretDesc, nameOf, reachable, COLORS, COLOR_NAMES, img, esc, secretName } from './view.js';
 import { IC, opsText } from './text.js';
 import * as FX from './fx.js';
@@ -98,7 +98,9 @@ function renderLobby() {
   $('#lobby-map').innerHTML = maps.map(m => `<option value="${m.id}" ${m.id === L.mapId ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
   $('#lobby-map').disabled = !host;
   $('#lobby-map').onchange = e => { L.mapId = e.target.value; const mp = mapPack(L.mapId); if (mp && !L.packs.includes(mp)) L.packs = [...L.packs, mp]; lobbyChanged(); };
-  $('#lobby-packs').innerHTML = PACKS.filter(p => p.id !== 'base').map(p => `<label class="pack"><input type="checkbox" data-pack="${p.id}" ${L.packs.includes(p.id) || mapPack(L.mapId) === p.id ? 'checked' : ''} ${host && mapPack(L.mapId) !== p.id ? '' : 'disabled'}> <b>${esc(p.name)}</b><small>${esc(p.desc || '')}</small></label>`).join('') || '<small>拡張パックなし</small>';
+  const PKG = [['map', '🗺 地図つきの拡張', 'その地図を選ぶと必ず入る。ほかの地図でも札だけ混ぜられる'], ['cards', '🃏 札の拡張', 'どの地図でも遊べる'], ['small', '✦ 小拡張', 'どれも20枚。最初の列には並ばない']];
+  $('#lobby-packs').innerHTML = PKG.map(([g, title, note]) => { const list = PACKS.filter(p => p.id !== 'base' && packGroup(p.id) === g); return list.length ? `<div class="pkgrp pkgrp-${g}"><b>${title}</b><small>${note}</small></div>` + list.map(p => packHTML(p, g)).join('') : ''; }).join('') || '<small>拡張パックなし</small>';
+  function packHTML(p, g) { return `<label class="pack pk-${g}"><input type="checkbox" data-pack="${p.id}" ${L.packs.includes(p.id) || mapPack(L.mapId) === p.id ? 'checked' : ''} ${host && mapPack(L.mapId) !== p.id ? '' : 'disabled'}> <b>${esc(p.name)}</b><small>${esc(p.desc || '')}</small>${g === 'map' ? `<em class="pkmap">地図: ${packMaps(p.id).map(esc).join('・')}</em>` : ''}</label>`; }
   $$('[data-pack]').forEach(c => c.onchange = () => { L.packs = [...$$('[data-pack]').filter(x => x.checked).map(x => x.dataset.pack), ...L.packs.filter(isOpt)]; lobbyChanged(); });
   // 設定（L.packs に 'opt:…' で入れる）
   $('#lobby-opts').innerHTML = OPTIONS.filter(o => (!o.mapOnly || (mapPack(L.mapId) && !PACK_BY_ID[mapPack(L.mapId)]?.addDeck)) && (!o.addOnly || hasAddCards(L))).map(o => `<label class="pack"><input type="checkbox" data-opt="${o.id}" ${L.packs.includes(o.id) ? 'checked' : ''} ${host ? '' : 'disabled'}> <b>${esc(o.name)}</b><small>${esc(o.desc)}</small></label>`).join('');
@@ -870,12 +872,12 @@ function showRules() {
   <li><b>追加の手番</b>: 手番の終わりに、もう一度自分の手番を行う（列の補充・竜の襲撃はふつうどおり）。追加の手番の中では、追加の手番は取れない。</li>
   <li><b>デッキ内にあればいつでも使える札</b>（履き慣れた長靴・古びた砥石）: シャッフルすると必ず山札の底に入り、山札にある間は手番中にいつでも「山札から出す」で使える。</li>
   <li><b>亡霊</b>: 倒すと、ダンジョンにいるほかの全員に1ダメージ。</li></ul></div>
-  <div class="rsec" data-pk="ryugari tozoku hoshiyomi yohei hokai"><h3>小拡張（どれも20枚・札のプールに加える・最初の列には並ばない・テスト中）</h3><ul>
-  <li data-pk="ryugari"><b>竜狩りの誓い</b>: <b>竜に傷</b>を付けると、全員の傷の合計3つごとに竜の襲撃で引く玉が1つ減る（1つより少なくはならない）。終わりに傷のいちばん多い人に6点、次に多い人に3点。<b>竜鱗</b>は手番中いつでも1枚を技・剣・足のどれか1に替えられ（市場の欄のボタン）、残せば終わりに1枚1点。<b>地上に出たとき</b>の効果は、デッキ（山札・手札・捨て札・場）にあるその札の数だけ起きる。</li>
+  <div class="rsec" data-pk="ryugari tozoku hoshiyomi yohei hokai"><h3>小拡張（どれも20枚・札のプールに加える・最初の列には並ばない。竜狩りの誓い・崩れゆく竜窟以外はテスト中）</h3><ul>
+  <li data-pk="ryugari"><b>竜狩りの誓い</b>: <b>竜に傷</b>を付けると、全員の傷の合計3つごとに竜の襲撃で引く玉が1つ減る（1つより少なくはならない）。終わりに傷のいちばん多い人に6点、次に多い人に3点。<b>竜鱗</b>は手番中いつでも1枚を技・剣・足のどれか1に替えられ（市場の欄のボタン）、残せば終わりに1枚1点。<b>脱出に成功したら</b>の効果は、デッキ（山札・手札・捨て札・場）にあるその札の数だけ起きる（角笛の竜の襲撃は脱出したあと。本人は傷つかない）。</li>
   <li data-pk="tozoku"><b>影の盗賊ギルド</b>: <b>盗む</b>は同じ部屋か隣の部屋にいる人を選んで金貨を奪う（だれもいなければ、金貨のいちばん多い人から1つ少なく）。<b>予告状</b>は取られていない秘宝の部屋に置く（1人1枚・置き直せる）。自分でその秘宝を取ると+7点、ほかの人がその部屋に入るとその人の物音+2。<b>隠し金庫</b>の札は、出す代わりに「金庫へ」で伏せると、終わりに書かれた点になる（気絶しても深層でなければ点になる）。</li>
   <li data-pk="hoshiyomi"><b>星詠みの塔</b>: <b>星読み</b>はダンジョンの山札の上を見て、好きな札を山札の底へ送る（中身は本人にだけ見える）。<b>遅れて効く札</b>は出した手番には何も起きず、次の自分の手番の始めに効く（脱出・気絶したら消える）。<b>取り置き</b>は列の札1枚に印を置き、次の自分の手番の終わりまで、ほかの人はその札を買えず（怪物は倒せず）、自分は費用1安く買える。</li>
   <li data-pk="yohei"><b>傭兵団の契約</b>: <b>雇える怪物</b>は、剣で倒す代わりに金貨を払うと（市場の欄のボタン）「雇われ面」の仲間が捨て札に入る（報酬はなし）。<b>給金</b>のある札は、自分の山札をシャッフルするたびに金貨を払い、払えなければ除外される。<b>号令</b>は、この手番で次に出す仲間の効果をもう一度起こす。</li>
-  <li data-pk="hokai"><b>崩れゆく竜窟</b>: <b>崩落</b>はいる部屋の通路を1本ふさぎ、ふさいだ人に2点（どの部屋も入口と行き来できるままの通路だけ選べる）。<b>抜け穴</b>はいる部屋から「壁ひとつ向こう」（通路で囲まれたすき間の向こう側）の部屋へ、ほかの通路と交差しない新しい通路を掘る（以後みんなが足1で通れる）。<b>秘宝が転がる</b>は2部屋以内の取られていない秘宝を、隣の秘宝のない部屋へ動かす（予告状もついていく）。</li></ul>
+  <li data-pk="hokai"><b>崩れゆく竜窟</b>: <b>崩落</b>はいる部屋の通路を1本ふさぎ、ふさいだ人に2点（どの部屋も入口と行き来できるままの通路だけ選べる）。仕掛けの崩落（崩落の知らせ・竜窟の地鳴り・大崩落）は、ダンジョンのどこかの通路がくじでふさがる。岩喰らいの虫を倒すと、どこかにくじで抜け穴が掘られる。<b>抜け穴</b>はいる部屋から「壁ひとつ向こう」（通路で囲まれたすき間の向こう側）の部屋へ、ほかの通路と交差しない新しい通路を掘る（以後みんなが足1で通れる）。<b>秘宝が転がる</b>は2歩以内の取られていない秘宝を選び、隣の秘宝のない部屋のうち選んだ部屋へ動かす（予告状もついていく）。</li></ul>
 </div>
     </div><div class="pbtns"><button class="btn" id="btn-rall">すべての拡張の説明</button><button class="btn" data-close>閉じる</button></div>`, { cls: 'wide' });
   const act = new Set(activePacks()), only = act.size ? '今入っている拡張の説明だけ出しています。' : '拡張の説明は、ロビーで拡張か地図を選ぶと出ます。';

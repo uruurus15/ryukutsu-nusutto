@@ -490,6 +490,8 @@ function run(s, pid, ops, src) {
     if (o.skPerClank) { ts.skPer = o.skPerClank; perClankSkill(s); }
     if (o.wound) { p.wounds = (p.wounds || 0) + o.wound; fx(s, { k: 'wound', pid, n: o.wound }); log(s, `${p.name} は竜に傷を${o.wound}つ付けた（竜の傷 合計${s.players.reduce((a, q) => a + (q.wounds || 0), 0)}）`); }
     if (o.scale) { p.scales = (p.scales || 0) + o.scale; fx(s, { k: 'scale', pid, n: o.scale }); log(s, `${p.name} は竜鱗を${o.scale}枚手に入れた`); }
+    if (o.tok) { const d = secretDef(s, o.tok); p.vpTokens.push({ id: o.tok, vp: d?.vp || 0 }); fx(s, { k: 'glory', pid }); log(s, `${p.name} は「${d?.name || o.tok}」（${d?.vp || 0}点）を手に入れた`); }
+    if (o.skPerScale) { const k = Math.floor((p.scales || 0) / o.skPerScale); if (k) { ts.sk += k; log(s, `${p.name} は竜鱗の数だけ技+${k}`); } }
     if (o.glory) { for (let k = 0; k < o.glory; k++) p.vpTokens.push({ id: 'glory', vp: 5 }); fx(s, { k: 'glory', pid }); log(s, `${p.name} は「英雄の凱旋」（5点）を手に入れた`); }
     if (o.stealFrom) { const q = s.players[o.stealFrom.j], k = Math.min(o.stealFrom.n, q.gold); if (k > 0) { q.gold -= k; p.gold += k; fx(s, { k: 'steal', pid, from: o.stealFrom.j, n: k }); log(s, `${p.name} は ${q.name} から金貨${k}を盗んだ`); } }
     if (o.setMark != null) { (s.marks ||= {})[pid] = o.setMark; fx(s, { k: 'mark', pid, room: o.setMark }); log(s, `${p.name} は秘宝の部屋に予告状を置いた`); }
@@ -497,6 +499,18 @@ function run(s, pid, ops, src) {
     if (o.echo && s.turn === pid) { ts.echo = (ts.echo || 0) + o.echo; log(s, '号令: 次に出す仲間の効果が2回起きる'); }
     if (o.payday) { p.noUpkeep = 1; log(s, `${p.name} は次のシャッフルの給金を払わなくてよい`); }
     if (o.blockTunnel != null) { (s.blocked ||= {})[o.blockTunnel] = pid + 1; p.vpTokens.push({ id: 'rubble', vp: 2 }); fx(s, { k: 'collapse', pid, tunnel: o.blockTunnel }); log(s, `${p.name} は通路を崩してふさいだ（2点）`); }
+    // ランダムの崩落: ダンジョンのどこかの通路（ふさいでも全部の部屋が入口と行き来できるもの）をくじでふさぐ
+    if (o.collapseRand) for (let k = 0; k < o.collapseRand; k++) {
+      const M = defs(s).map, c = M.tunnels.map((t, j) => j).filter(j => !s.blocked?.[j] && !(s.gears && gearOfTunnel(M)[j] != null) && safeToBlock(s, j));
+      if (!c.length) { log(s, 'ふさげる通路がない'); break; }
+      const j = c[Math.floor(rnd(s) * c.length)]; (s.blocked ||= {})[j] = pid + 1; p.vpTokens.push({ id: 'rubble', vp: 2 }); fx(s, { k: 'collapse', pid, tunnel: j }); log(s, `竜窟が崩れて、どこかの通路がふさがった（${p.name} に2点）`);
+    }
+    // ランダムの抜け穴: どこかの部屋から壁ひとつ向こうへ、くじで抜け穴が掘られる
+    if (o.digRand) for (let k = 0; k < o.digRand; k++) {
+      const pairs = []; for (const r of defs(s).map.rooms) for (const b of wallDests(s, r.id)) if (b > r.id) pairs.push([r.id, b]);
+      if (!pairs.length) break;
+      const [a, b] = pairs[Math.floor(rnd(s) * pairs.length)]; (s.dug ||= []).push({ a, b }); fx(s, { k: 'dig', pid, from: a, to: b }); log(s, '岩喰らいの虫が、どこかに抜け穴を掘っていた');
+    }
     if (o.digTo != null) { (s.dug ||= []).push({ a: p.room, b: o.digTo }); fx(s, { k: 'dig', pid, from: p.room, to: o.digTo }); log(s, `${p.name} は新しい抜け穴を掘った`); }
     if (o.shiftTo) { const { from, to } = o.shiftTo, v = s.rooms[from].artifact; if (v && !s.rooms[to].artifact) { s.rooms[to].artifact = v; s.rooms[from].artifact = null; if (s.marks) for (const j of Object.keys(s.marks)) if (s.marks[j] === from) s.marks[j] = to; fx(s, { k: 'shift', pid, from, to, v }); log(s, `秘宝（${v}点）が隣の部屋へ転がった`); } }
     if (o.cl) addClank(s, pid, o.cl);
@@ -731,13 +745,16 @@ function takeSecret(s, pid, id) {
 function escape(s, pid) {
   const p = s.players[pid];
   const oe = [...p.deck, ...p.hand, ...p.discard, ...p.play].map(id => card(s, id)?.onEscape).filter(Boolean);
-  if (oe.length) { log(s, `${p.name} の帰還の札が効いた`); fx(s, { k: 'onEscape', pid }); run(s, pid, oe.flat()); }
+  // 竜の襲撃は脱出したあとに起こす（脱出した本人は傷つかない）
+  const ops = oe.flat(), atk = ops.filter(o => o.dragonAttack).length;
+  if (oe.length) { log(s, `${p.name} の帰還の札が効いた`); fx(s, { k: 'onEscape', pid }); run(s, pid, ops.filter(o => !o.dragonAttack)); }
   p.status = 'escaped'; p.delayed = [];
   p.order = s.players.filter(q => q.status === 'escaped').length;
   p.clank = 0;
   log(s, `${p.name} が秘宝を抱えて地上へ脱出した！`);
   fx(s, { k: 'escape', pid });
   if (!s.countdown) s.countdown = { by: pid, step: 0 };
+  for (let k = 0; k < atk; k++) { log(s, '角笛の音で竜が目を覚ました'); dragonAttack(s, 0); }
 }
 
 // ---------------- 行動 ----------------
@@ -1159,7 +1176,7 @@ export function maskFor(s, pid) {
 }
 
 // みんなの前で手に入れる点（伏せない）
-export const PUBLIC_TOKENS = ['idol', 'medal', 'mask', 'glory', 'yokoku', 'rubble'];
+export const PUBLIC_TOKENS = ['idol', 'medal', 'mask', 'glory', 'horn', 'yokoku', 'rubble'];
 // 部屋からの歩数（向き・錠は無視。掘った通路は含む）
 // 壁ひとつ向こうの部屋: いる部屋に接する「壁」（通路で囲まれた面）のふちにある部屋のうち、まだつながっていない部屋。
 // 掘る抜け穴はまっすぐで、ほかの通路と交差せず、ほかの部屋の上も通らない（＝その壁の中だけを通る）

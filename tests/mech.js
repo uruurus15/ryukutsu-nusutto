@@ -446,9 +446,12 @@ const playIds = (s, ids) => { const p = s.players[s.turn]; p.hand = ids.slice();
   s.players[1].wounds = 1; ok(E2.woundBonus(s, 0) === 6 && E2.woundBonus(s, 1) === 3, 'wound rank 6/3');
   p.scales = 1; const sk = s.ts.sk; dispatch(s, 0, { t: 'spendScale', as: 'sk' }); ok(s.ts.sk === sk + 1 && p.scales === 0, 'spend scale');
   ok(dispatch(s, 1, { t: 'spendScale', as: 'sk' }).err, 'no scale off-turn');
-  p.discard = ['tsunobue', 'tsunobue', 'kikan']; p.artifacts = [10]; const g = p.gold;
+  p.scales = 3; s.ts.sk = 0; p.hand = ['ryuzan']; dispatch(s, 0, { t: 'play', i: 0 }); s.pend = null; ok(s.ts.sk === 3 && p.scales === 3, 'great sword: skill per scale');
+  p.bag = 2; p.hand = ['ryurinyoroi']; dispatch(s, 0, { t: 'play', i: 0 }); s.pend = null; ok(p.bag === 1, 'scale armor removes own cube');
+  p.discard = ['tsunobue', 'tsunobue', 'kikan']; p.artifacts = [10]; p.hp = 1; p.bag = 5; p.clank = 0; s.wounds = 0; s.players.forEach(q => q.wounds = 0); const nlog = s.log.length;
   const M = E2.defs(s).map; p.room = M.start; s.ts.bt = 5; dispatch(s, 0, { t: 'move', tunnel: -1 });
-  ok(p.status === 'escaped' && p.gold === g + 10 && p.vpTokens.some(t => t.id === 'glory'), 'onEscape x2 + glory');
+  const atk = s.log.slice(nlog).filter(l => /竜の襲撃/.test(l)).length;
+  ok(p.status === 'escaped' && p.hp === 1 && p.vpTokens.filter(t => t.id === 'horn').length === 2 && p.vpTokens.some(t => t.id === 'glory') && atk === 2, 'onEscape: 2 horns = 3+3 pts and 2 attacks after escape (' + atk + ')');
 }
 { // 盗賊: 盗む・予告状・隠し金庫
   const s = sm(['tozoku']), p = s.players[0], q = s.players[1];
@@ -571,6 +574,18 @@ const playIds = (s, ids) => { const p = s.players[s.turn]; p.hand = ids.slice();
     for (const d of s.dug || []) { if (E2.stepDist && 0) far++; for (const [a, b] of segs) if (a !== d.a && a !== d.b && b !== d.a && b !== d.b && X(pt(d.a), pt(d.b), pt(a), pt(b))) crosses++; }
   }
   ok(digs > 150 && crosses === 0, 'dig through one wall, no crossings (' + digs + ' digs)');
+}
+{ // 崩れゆく竜窟: くじの崩落（仕掛け）・くじの抜け穴（岩喰らいの虫）
+  let bad = 0, blocks = 0, digs = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], packs: ['hokai'], seed, shuffleOrder: false }); if (s.pend?.kind === 'bonus') s.pend = null;
+    const p = s.players[0]; s.turn = 0;
+    for (let k = 0; k < 6; k++) { const v0 = p.vpTokens.length, b0 = Object.keys(s.blocked || {}).length; s.row[0] = 'daihokai'; s.ts.sk = 9; s.pend = null; dispatch(s, 0, { t: 'buy', row: 0 }); s.pend = null;
+      const nb = Object.keys(s.blocked || {}).length - b0; blocks += nb; if (p.vpTokens.length - v0 !== nb) bad++; }
+    const d0 = (s.dug || []).length; s.row[0] = 'iwakurai'; s.ts.sw = 9; dispatch(s, 0, { t: 'buy', row: 0 }); s.pend = null; digs += (s.dug || []).length - d0;
+    if (!p.deck.concat(p.discard, p.hand).every(id => id !== 'daihokai')) bad += 100;
+  }
+  ok(bad === 0 && blocks > 100 && digs === 20, 'random collapse (device, 2pts each) and random dig: ' + [bad, blocks, digs]);
 }
 console.log(`${n - fails}/${n} OK`);
 process.exit(fails ? 1 : 0);

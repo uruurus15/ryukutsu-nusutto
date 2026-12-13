@@ -328,7 +328,7 @@ export function invHTML(s, q, hide = false) {
     if (ni) chip('t_idol', `黄金の蛙${ni > 1 ? ' ×' + ni : ''}`, '黄金の蛙');
     const nm = q.vpTokens.filter(t => t.id === 'medal').length;
     if (nm) chip('t_medal', `剣聖の勲章${nm > 1 ? ' ×' + nm : ''}`, '剣聖の勲章（剣の祭壇で手に入れた点）');
-    for (const id of ['glory', 'yokoku', 'rubble']) { const n = q.vpTokens.filter(t => t.id === id).length; if (n) { const d = secretDef(s, id); chip('t_' + id, `${esc(d?.name || id)}${n > 1 ? ' ×' + n : ''}`, `${d?.name || id}（${d?.vp || 0}点）`); } }
+    for (const id of ['glory', 'horn', 'yokoku', 'rubble']) { const n = q.vpTokens.filter(t => t.id === id).length; if (n) { const d = secretDef(s, id); chip('t_' + id, `${esc(d?.name || id)}${n > 1 ? ' ×' + n : ''}`, `${d?.name || id}（${d?.vp || 0}点）`); } }
     if (nh) chips.push(`<span class="inv keep" title="ほかの人の秘密は中身が見えない">🔒 秘密 ×${nh}</span>`);
     return chips.join('');
   }

@@ -75,6 +75,8 @@ export function opsText(ops, nm = x => x) {
     if (o.wound) out.push(`<span class="kw" title="竜に傷: 全員の傷の合計3つごとに、竜の襲撃で引く玉が1つ減る。終わりに傷のいちばん多い人に6点、次に多い人に3点">竜に傷</span>を${o.wound}つ付ける`);
     if (o.scale) out.push(`<span class="kw" title="竜鱗: 持ち越せる資源。自分の手番中いつでも1枚を技・剣・足のどれか1に替えられる（市場の欄のボタン）。残せば終わりに1枚1点">竜鱗</span>+${o.scale}<small>（技・剣・足に替えられる／残せば1点）</small>`);
     if (o.glory) out.push('「英雄の凱旋」（5点）');
+    if (o.tok === 'horn') out.push('「凱旋の響き」（3点）');
+    if (o.skPerScale) out.push(`持っている竜鱗${o.skPerScale > 1 ? o.skPerScale + '枚' : '1枚'}につき${IC.sk}+1`);
     if (o.steal) out.push(`近くの人から金貨を最大${o.steal}盗む`);
     if (o.mark) out.push('秘宝の部屋に予告状を置く');
     if (o.hold) out.push('列の札を1枚取り置く');
@@ -83,7 +85,9 @@ export function opsText(ops, nm = x => x) {
     if (o.payday) out.push('次のシャッフルの給金を払わない');
     if (o.collapse) out.push('いる部屋の通路を1本ふさぐ（2点）');
     if (o.dig) out.push('壁ひとつ向こうの部屋へ抜け穴を掘る');
-    if (o.shift) out.push('近くの秘宝を隣の部屋へ転がす');
+    if (o.shift) out.push('2歩以内の秘宝を選び、隣の空いた部屋へ転がす');
+    if (o.collapseRand) out.push(`ダンジョンのどこかの通路が${o.collapseRand}本ふさがる（くじ・1本2点）`);
+    if (o.digRand) out.push('ダンジョンのどこかにくじで抜け穴が掘られる');
     if (o.choose) out.push('どれか1つ: ' + o.choose.map(x => opsText(x, nm)).join(' ／ '));
     if (o.if) out.push(`<span class="cond">${condText(o.if, nm)}: ${opsText(o.then, nm)}${o.else ? `／でなければ ${opsText(o.else, nm)}` : ''}</span>`);
   }
@@ -107,7 +111,7 @@ export function cardText(c, nm = x => x) {
   const parts = [];
   const lim = [c.deepOnly ? '深層でのみ' : '', c.crystalOnly ? '水晶洞でのみ' : '', c.roomOnly === 'flooded' ? '水没した部屋でのみ' : '', c.roomOnly === 'wander' ? '墓守の王と同じ区画にいるときだけ' : ''].filter(Boolean).join('・');
   if (lim) parts.push(`<div class="limit">${lim}${c.type === 'monster' ? '戦える' : '手に入る'}</div>`);
-  if (c.bottom) parts.push('<div class="limit">シャッフルすると必ず山札の底へ。山札にある間、手番中にいつでも山札から出せる</div>');
+  if (c.bottom) parts.push('<div class="limit">山札の底に沈む。山札から手番中いつでも出せる</div>');
   if (c.danger) parts.push(`<div class="danger">危険${c.danger}: 列にある間、襲撃の玉+${c.danger}</div>`);
   if (c.arrive) parts.push(`<div class="arrive">登場時: ${opsText(c.arrive, nm)}</div>`);
   if (c.hire) parts.push(`<div class="limit">雇える: 金貨${c.hire.gold}を払うと「${nm(c.hire.as)}」が仲間になる（剣は要らない・報酬はなし）</div>`);
@@ -121,7 +125,7 @@ export function cardText(c, nm = x => x) {
   else if (c.type === 'device') parts.push(`<div>使うと: ${opsText(c.reward, nm)}</div>`);
   else if (c.play?.length) parts.push(`<div>${opsText(c.play, nm)}</div>`);
   if (c.delay) parts.push(`<div class="arrive">遅れて効く（出した手番は何も起きず、次の自分の手番の始めに）: ${opsText(c.delay, nm)}</div>`);
-  if (c.onEscape) parts.push(`<div class="acq">地上に出たとき（デッキにあれば）: ${opsText(c.onEscape, nm)}</div>`);
+  if (c.onEscape) parts.push(`<div class="acq">脱出に成功したら（デッキにあれば）: ${opsText(c.onEscape, nm)}</div>`);
   if (c.stash) parts.push(`<div class="vprule">隠し金庫: 出す代わりに伏せて残すと終わりに${c.stash}点</div>`);
   if (c.vpRule) parts.push(`<div class="vprule">${IC.vp} ${vpRuleText(c.vpRule, nm)}</div>`);
   return parts.join('');

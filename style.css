@@ -57,6 +57,12 @@ input, select { background: #0e0a12; color: var(--text); border: 1px solid var(-
 .lrow { margin: 10px 0; } .lh { font-weight: 700; margin-bottom: 4px; }
 .pack { display: block; background: var(--panel2); border-radius: 8px; padding: 6px 10px; margin: 4px 0; cursor: pointer; }
 .pack small { display: block; margin-left: 24px; }
+.pkgrp { grid-column: 1 / -1; margin: 10px 0 2px; padding: 4px 10px; border-radius: 6px; background: #ffffff10; }
+.pkgrp:first-child { margin-top: 0; }
+.pkgrp b { font-size: 1.05em; } .pkgrp small { margin-left: 10px; opacity: .75; }
+.pkgrp-map { border-left: 4px solid #6fb3ff; } .pkgrp-cards { border-left: 4px solid #7ddc8a; } .pkgrp-small { border-left: 4px solid #e2a8ff; }
+.pack.pk-map { border-left: 3px solid #6fb3ff; } .pack.pk-cards { border-left: 3px solid #7ddc8a; } .pack.pk-small { border-left: 3px solid #e2a8ff; }
+.pack .pkmap { display: block; margin-left: 24px; font-style: normal; font-size: .8em; color: #9cc8ff; }
 .pbtns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
 
 /* ゲーム画面 */
@@ -135,7 +141,7 @@ input, select { background: #0e0a12; color: var(--text); border: 1px solid var(-
 .dmarki { height: 1.3em; vertical-align: -.3em; margin-right: 2px; }
 .card .vp { position: absolute; top: calc(42% - 13cqw); right: 3cqw; background: linear-gradient(#d8a0ff, #7a3ac0); color: #fff; font-weight: 900; border-radius: 6px; padding: 0 4cqw; border: 1px solid #fff; font-size: 10cqw; }
 .card .cbody { padding: 2cqw 4cqw; display: flex; flex-direction: column; gap: 0; flex: 1; min-height: 0; }
-.card .cname { font-weight: 900; font-size: 9.5cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .cname { font-weight: 900; font-size: 9.5cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
 .card .ctag { font-size: calc(7cqw * var(--k, 1)); color: #c9b; }
 .card .ctext { font-size: calc(8.6cqw * var(--k, 1)); line-height: 1.3; }
 .card .arrive { color: #ffb070; }
