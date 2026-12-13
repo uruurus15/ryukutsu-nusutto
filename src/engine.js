@@ -404,9 +404,10 @@ export function costOf(s, pid, id, row) {
   return cost;
 }
 // 列からタダで取れる札（普通の札・仲間・宝石。深層・水晶洞の条件は満たす必要あり）
-export function rowTakeable(s, pid) {
+// free: 深層・水晶洞・部屋の条件を無視する（星喰らい）。ほかの人の取り置きは守る
+export function rowTakeable(s, pid, free) {
   const p = s.players[pid], out = [];
-  s.row.forEach((id, i) => { if (!id) return; const c = card(s, id); if (c.type !== 'card') return; if (holdOf(s, i) && holdOf(s, i).pid !== pid) return; if (c.deepOnly && !isDeep(s, p.room)) return; if (c.roomOnly && !roomHas(s, p.room, c.roomOnly)) return; if (c.crystalOnly && !room(s, p.room)?.crystal) return; out.push(i); });
+  s.row.forEach((id, i) => { if (!id) return; const c = card(s, id); if (c.type !== 'card') return; if (holdOf(s, i) && holdOf(s, i).pid !== pid) return; if (free) { out.push(i); return; } if (c.deepOnly && !isDeep(s, p.room)) return; if (c.roomOnly && !roomHas(s, p.room, c.roomOnly)) return; if (c.crystalOnly && !room(s, p.room)?.crystal) return; out.push(i); });
   return out;
 }
 export function canBuy(s, pid, id, row) {
@@ -570,6 +571,18 @@ function run(s, pid, ops, src) {
       const is = s.row.map((id, i) => i).filter(i => s.row[i] && !(holdOf(s, i) && holdOf(s, i).pid !== pid));
       if (is.length) { s.pend = { pid, kind: 'choose', title: '取り置く列の札を選ぶ（次の自分の手番の終わりまで、ほかの人は買えない。自分は1安い）', opts: [...is.map(i => [{ holdRow: i }]), []], labels: [...is.map(i => `列${i + 1}「${card(s, s.row[i]).name}」`), '取り置かない'], rest, src }; return; }
     }
+    // 星読み: 自分の山札の上を見て、好きな札を捨て札にする（足りなければ捨て札を切り直して下に足す）
+    if (o.scry) {
+      if (p.deck.length < o.scry && p.discard.length) { const old = p.deck; p.deck = toBottom(s, shuffle(s, p.discard)); p.discard = []; payUpkeep(s, p); p.deck = [...p.deck, ...old]; }
+      const k = Math.min(o.scry, p.deck.length);
+      if (k > 0) { s.peek = (s.peek || 0) + 1; s.pend = { pid, kind: 'scry', cards: p.deck.slice(-k).reverse(), rest, src }; return; }
+    }
+    // 塔の番人: ダンジョンの山札の上を見て、コスト以下の札を1枚手に入れる
+    if (o.deckGain) {
+      const k = Math.min(o.deckGain, s.deck.length), cards = s.deck.slice(-k).reverse();
+      const ok = cards.map((id, i) => i).filter(i => { const c = card(s, cards[i]); return c.type === 'card' && (c.cost || 0) <= (o.gainMax ?? 99); });
+      if (k > 0) { s.peek = (s.peek || 0) + 1; s.pend = { pid, kind: 'deckGain', cards, ok, max: o.gainMax ?? 99, rest, src }; return; }
+    }
     if (o.foresee) {
       const k = Math.min(o.foresee, s.deck.length);
       if (k > 0) { s.peek = (s.peek || 0) + 1; s.pend = { pid, kind: 'foresee', cards: s.deck.slice(-k).reverse(), rest, src }; return; }
@@ -599,8 +612,8 @@ function run(s, pid, ops, src) {
       if (p.hand.length) { s.pend = { pid, kind: 'cycle', rest, src }; return; }
     }
     if (o.takeRow) {
-      const rows = rowTakeable(s, pid);
-      if (rows.length) { s.pend = { pid, kind: 'takeRow', rows, rest, src }; return; }
+      const rows = rowTakeable(s, pid, o.free);
+      if (rows.length) { s.pend = { pid, kind: 'takeRow', rows, free: !!o.free, rest, src }; return; }
       log(s, '列にタダで取れる札がない');
     }
     if (o.discardDraw) {
@@ -819,7 +832,7 @@ function act(s, pid, a) {
       }
       case 'takeRow': {
         if (a.skip) { s.pend = null; continueRest(s, pd); return; }
-        if (!pd.rows.includes(a.row) || !s.row[a.row] || !rowTakeable(s, pid).includes(a.row)) return { err: '選べない札' };
+        if (!pd.rows.includes(a.row) || !s.row[a.row] || !rowTakeable(s, pid, pd.free).includes(a.row)) return { err: '選べない札' };
         const id = s.row[a.row]; s.row[a.row] = null; p.discard.push(id);
         fx(s, { k: 'buy', pid, card: id, row: a.row });
         log(s, `${p.name} は列の「${card(s, id).name}」をタダで手に入れた`);
@@ -852,6 +865,27 @@ function act(s, pid, a) {
         p.took[a.room] = 1;
         takeSecret(s, pid, s.rooms[a.room].secrets.pop());
         s.pend = null; continueRest(s, pd); return;
+      }
+      case 'scry': { // 自分の山札の上の札から、捨て札にするものを選ぶ（is: pd.cards の番号）
+        const is = new Set((a.is || []).filter(i => pd.cards[i] != null));
+        const k = pd.cards.length, top = p.deck.slice(-k).reverse();
+        if (top.join() !== pd.cards.join()) { s.pend = null; continueRest(s, pd); return; }
+        const keep = pd.cards.filter((_, i) => !is.has(i)), dis = pd.cards.filter((_, i) => is.has(i));
+        p.deck = [...p.deck.slice(0, p.deck.length - k), ...keep.slice().reverse()]; p.discard.push(...dis);
+        log(s, `${p.name} は自分の山札の上${k}枚を見て、${dis.length}枚を捨て札にした`);
+        s.pend = null; continueRest(s, pd); return;
+      }
+      case 'deckGain': { // ダンジョンの山札の上から1枚手に入れる（i: pd.cards の番号）
+        if (a.skip || !pd.ok.length) { s.pend = null; continueRest(s, pd); return; }
+        if (!pd.ok.includes(a.i)) return { err: '選べない札' };
+        const id = pd.cards[a.i], j = s.deck.lastIndexOf(id);
+        s.pend = null;
+        if (j >= 0) {
+          s.deck.splice(j, 1); p.discard.push(id); fx(s, { k: 'buy', pid, card: id });
+          log(s, `${p.name} はダンジョンの山札から「${card(s, id).name}」を手に入れた`);
+          const acq = card(s, id).acquire || card(s, id).onBuy; if (acq) run(s, pid, acq, id);
+        }
+        if (!s.pend) continueRest(s, pd); return;
       }
       case 'foresee': { // 山札の上の札から、底へ送るものを選ぶ（is: pd.cards の番号）
         const is = new Set((a.is || []).filter(i => pd.cards[i] != null));
@@ -1164,7 +1198,7 @@ export function maskFor(s, pid) {
     if (i !== pid && !s.over && !doneFor) { p.secrets = p.secrets.map(() => '?'); p.vpTokens = p.vpTokens.map(t => PUBLIC_TOKENS.includes(t.id) ? t : { id: '?', vp: 0 }); p.stashed = (p.stashed || []).map(() => '?'); }
   });
   o.deckN = o.deck.length; o.deck = [];
-  if (o.pend?.kind === 'foresee' && o.pend.pid !== pid) o.pend.cards = o.pend.cards.map(() => '?');
+  if (['foresee', 'scry', 'deckGain'].includes(o.pend?.kind) && o.pend.pid !== pid) o.pend.cards = o.pend.cards.map(() => '?');
   if (o.webVals && !s.over) o.webVals = {};
   if (o.gears && !s.over) o.players.forEach((p, i) => { if (i !== pid) { const n = PART_KINDS.reduce((a, k) => a + (p.parts?.[k] || 0), 0); p.parts = { hidden: n }; } });
   o.rng = 0;

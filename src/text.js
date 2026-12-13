@@ -40,7 +40,7 @@ export function opsText(ops, nm = x => x) {
     if (o.trashCard) out.push(`場か捨て札の「${nm(o.trashCard)}」を1枚除外`);
     if (o.topDeck) out.push('この札を山札の一番上に置く（次の手札に来る）');
     if (o.cycle) out.push('手札を好きな枚数捨て、同じ枚数を引く');
-    if (o.takeRow) out.push('列の札（怪物・仕掛けを除く）を1枚タダで手に入れる');
+    if (o.takeRow) out.push(o.free ? '列の札（怪物・仕掛けを除く）を1枚タダで手に入れる（深層などの条件も無視）' : '列の札（怪物・仕掛けを除く）を1枚タダで手に入れる');
     if (o.extraTurn) out.push('<b>この手番のあと、もう一度自分の手番</b>（追加の手番の中では無効）');
     if (o.othersDmg) out.push(`<span class="bad">ダンジョンにいるほかの全員に${o.othersDmg}ダメージ</span>`);
     if (o.discardDraw) out.push(`手札を1枚捨ててよい。捨てたら${o.discardDraw}枚引く`);
@@ -80,6 +80,8 @@ export function opsText(ops, nm = x => x) {
     if (o.steal) out.push(`近くの人から金貨を最大${o.steal}盗む`);
     if (o.mark) out.push('秘宝の部屋に予告状を置く');
     if (o.hold) out.push('列の札を1枚取り置く');
+    if (o.scry) out.push(`自分の山札の上${o.scry}枚を見て、好きな札を捨て札にする`);
+    if (o.deckGain) out.push(`ダンジョンの山札の上${o.deckGain}枚を見て、${o.gainMax != null ? 'コスト' + o.gainMax + '以下の' : ''}札を1枚手に入れる`);
     if (o.foresee) out.push(`ダンジョンの山札の上${o.foresee}枚を見て、好きな札を底へ送る`);
     if (o.echo) out.push('<b>号令</b>: 次に出す仲間の効果をもう一度');
     if (o.payday) out.push('次のシャッフルの給金を払わない');

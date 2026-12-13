@@ -30,7 +30,7 @@ export function cardValue(s, id, p) {
         + (o.gainPart || 0) * (defs(s).map.jungle ? 1.3 : defs(s).map.temple ? 0.7 : 0) + (o.freeRotate && s.gears ? 0.8 : 0)
         + (o.ignoreWeb ? (defs(s).map.lair ? 0.6 : 0) : 0) + (o.gainCard ? 4 : 0) + (o.bagBack || 0) * 0.45 - (o.dmg || 0) * 1.2
         + (o.swim ? (defs(s).map.tide && !p?.items?.diving ? 0.8 : 0) : 0)
-        + (o.wound || 0) * 1.6 + (o.scale || 0) * 1.1 + (o.glory || 0) * 3 + (o.steal || 0) * 0.8 + (o.mark ? 1.5 : 0) + (o.hold ? 0.7 : 0) + (o.foresee || 0) * 0.15
+        + (o.wound || 0) * 1.6 + (o.scale || 0) * 1.1 + (o.glory || 0) * 3 + (o.steal || 0) * 0.8 + (o.mark ? 1.5 : 0) + (o.hold ? 0.7 : 0) + (o.foresee || 0) * 0.15 + (o.scry || 0) * 0.3 + (o.deckGain ? 2.5 : 0)
         + (o.echo ? 0.4 + 1.2 * Math.min(1, mine.filter(x => card(s, x)?.tags?.includes('companion')).length / Math.max(1, mine.length) * 4) : 0) + (o.payday ? 0.4 : 0) + (o.collapse ? 0.7 : 0) + (o.dig ? 1 : 0) + (o.shift ? 0.8 : 0)
         + (o.pick || 0) * (s.revealed ? 0.9 : 0.2) + (o.ghostOut || 0) * ((s.ghosts || 0) > 0 ? 1.3 : 0.3) + (o.reveal ? 0.2 : 0) - (o.addGhost || 0) * 0.3;
       if (o.then) { const b = v; walk(o.then); v = b + (v - b) * (o.if === 'weapon' ? weaponOdds : o.if === 'flooded' ? 0.35 : o.if === 'cursed' ? ((p?.curses || 0) > 0 ? 0.8 : 0.3) : o.if === 'nocurse' ? ((p?.curses || 0) > 0 ? 0.2 : 0.7) : o.if === 'vein' ? ((p?.veins || 0) > 0 ? 0.95 : 0.4) : o.if === 'parts3' ? (PART_KINDS.reduce((a, k) => a + (p?.parts?.[k] || 0), 0) >= 3 ? 0.95 : 0.4) : 0.55); }
@@ -175,6 +175,14 @@ export function botAction(s, pid) {
         return i >= 0 ? { row: i } : { skip: true };
       }
       case 'adjSecret': return { room: pd.to[0] };
+      case 'scry': { // 物音の札・マイナス点の札を捨て札へ
+        const is = []; pd.cards.forEach((id, i) => { const c = card(s, id); if (c && ((c.play || []).some(o => o.cl > 0) || (c.vp || 0) < 0)) is.push(i); });
+        return { is };
+      }
+      case 'deckGain': {
+        let bi = null, bv = -1e9; for (const i of pd.ok) { const v = cardValue(s, pd.cards[i], p) + (card(s, pd.cards[i]).cost || 0) * 0.3; if (v > bv) { bv = v; bi = i; } }
+        return bi == null ? { skip: true } : { i: bi };
+      }
       case 'foresee': { // 竜の紋章・危険・手の届かない怪物を底へ
         const is = []; pd.cards.forEach((id, i) => { const c = card(s, id); if (c && (c.fire || c.danger || (c.type === 'monster' && c.sw >= 5))) is.push(i); });
         return { is };

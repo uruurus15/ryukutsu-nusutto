@@ -471,14 +471,19 @@ const playIds = (s, ids) => { const p = s.players[s.turn]; p.hand = ids.slice();
 }
 { // 星詠み: 星読み・遅れて効く札・取り置き
   const s = sm(['hoshiyomi']), p = s.players[0];
-  const top = s.deck.slice(-3).reverse(); playIds(s, ['seizu']);
-  ok(s.pend?.kind === 'foresee' && s.pend.cards.join() === top.join(), 'foresee shows top');
-  ok(E2.maskFor(s, 1).pend.cards.every(x => x === '?'), 'foresee hidden from others');
-  dispatch(s, 0, { is: [0] }); ok(s.deck[0] === top[0] && s.deck[s.deck.length - 1] === top[1], 'sent top to bottom');
+  p.deck = ['a1', 'a2', 'a3', 'a4', 'a5'].map(() => 'shinobi'); p.deck[4] = 'gachan'; p.deck[3] = 'nukiashi'; p.discard = []; const top = p.deck.slice(-3).reverse(); playIds(s, ['seizu']);
+  ok(s.pend?.kind === 'scry' && s.pend.cards.join() === top.join(), 'scry shows own deck top');
+  ok(E2.maskFor(s, 1).pend.cards.every(x => x === '?'), 'scry hidden from others');
+  const d0 = p.discard.length; dispatch(s, 0, { is: [0] }); ok(p.discard.length === d0 + 1 && p.discard.includes(top[0]) && p.deck[p.deck.length - 1] === top[1] && p.deck.length === 4, 'scry: discard chosen, keep order');
+  p.deck = ['shinobi']; p.discard = ['nukiashi', 'nukiashi', 'gachan']; playIds(s, ['seizu']); ok(s.pend?.kind === 'scry' && s.pend.cards[0] === 'shinobi' && s.pend.cards.length === 3 && !p.discard.length, 'scry reshuffles discard under own deck'); if (s.pend) dispatch(s, 0, { is: [] });
+  { const sd = s.deck.slice(-5).reverse(), okIdx = sd.map((id, i) => i).filter(i => { const c = card(s, sd[i]); return c.type === 'card' && c.cost <= 5; }); s.row[1] = 'tonoban'; s.ts.sw = 9; dispatch(s, 0, { t: 'buy', row: 1 }); ok(s.pend?.kind === 'deckGain' && s.pend.ok.join() === okIdx.join(), 'tower keeper: peek dungeon top 5, cost<=5 cards');
+    if (okIdx.length) { const n0 = s.deck.length; dispatch(s, 0, { i: okIdx[0] }); ok(p.discard.includes(sd[okIdx[0]]) && s.deck.length === n0 - 1, 'tower keeper gains card'); } else dispatch(s, 0, { skip: true }); }
+  { const deepId = Object.keys(E2.defs(s).cards).find(id => E2.defs(s).cards[id].deepOnly && E2.defs(s).cards[id].type === 'card'); s.pend = null; s.row[2] = deepId || 'kogyoku'; s.row[3] = 'hoshikurai'; s.ts.sw = 9; dispatch(s, 0, { t: 'buy', row: 3 }); ok(s.pend?.kind === 'takeRow' && s.pend.rows.includes(2), 'star eater: take row card ignoring deep (' + deepId + ')'); dispatch(s, 0, { row: 2 }); ok(p.discard.includes(s.row[2] === null ? (deepId || 'kogyoku') : '-'), 'star eater gained'); }
+  s.pend = null; s.row[4] = 'yogensuisho'; s.ts.sk = 9; p.hand = []; p.deck = ['shinobi', 'shinobi', 'shinobi', 'shinobi', 'gachan']; dispatch(s, 0, { t: 'buy', row: 4 }); ok(s.pend?.kind === 'scry' && s.pend.cards.length === 5, 'crystal ball device: scry 5'); dispatch(s, 0, { is: [0] }); ok(p.hand.length === 2 && p.discard.includes('gachan') && !p.deck.includes('gachan'), 'crystal ball: discard then draw 2');
   const sk0 = s.ts.sk; playIds(s, ['osozaki']); ok(s.ts.sk === sk0 && p.delayed.length === 1, 'delay nothing now');
   dispatch(s, 0, { t: 'end' }); dispatch(s, 1, { t: 'end' }); ok(s.turn === 0 && s.ts.sk >= 3 && !p.delayed.length, 'delay fires next turn');
   s.row[0] = 'nagareboshi'; playIds(s, ['torioki']); const k = s.pend.opts.findIndex(o => o[0]?.holdRow === 0); dispatch(s, 0, { i: k });
-  ok(E2.holdOf(s, 0)?.pid === 0 && E2.costOf(s, 0, 'nagareboshi', 0) === 4, 'hold & discount');
+  ok(E2.holdOf(s, 0)?.pid === 0 && E2.costOf(s, 0, 'nagareboshi', 0) === 3, 'hold & discount');
   s.turn = 1; ok(!canBuy(s, 1, 'nagareboshi', 0).ok, 'others cannot buy held'); s.turn = 0;
   const E = i => { s.players[i].hand = []; dispatch(s, i, { t: 'end' }); }; E(0); ok(E2.holdOf(s, 0), 'hold survives first end'); E(1); E(0); ok(!E2.holdOf(s, 0), 'hold expires');
 }
