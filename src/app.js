@@ -73,7 +73,12 @@ async function startHost() {
   } catch (e) { console.warn(e); toast('部屋をつくれませんでした（通信エラー）'); }
 }
 async function openHost() {
-  app.host = new Host(app.code, { data: onHostData, close: onHostClose, error: e => console.warn(e) });
+  app.host?.close();
+  app.host = new Host(app.code, { data: onHostData, close: onHostClose, error: e => console.warn(e), status: (k, n) => {
+    if (k === 'reopen') toast('通信が切れたので、部屋を開き直しています…', 4000);
+    if (k === 'open') toast(`部屋 ${app.code} を開き直しました。友だちは自動で戻ってきます`, 4000);
+    if (k === 'wait' && n % 5 === 4) toast('部屋を開き直しています（前の接続が残っているので空くのを待っています）…', 3500);
+  } });
   $('#lobby-status').textContent = '部屋を準備中…';
   await app.host.open();
   hostHeartbeat();
@@ -200,21 +205,26 @@ async function joinRoom(code) {
   if (code.length !== 5) return toast('部屋コードは5文字です');
   app.mode = 'guest'; app.code = code;
   toast('接続中…', 8000);
-  app.guest = new Guest(code, {
+  const g = app.guest = new Guest(code, {
     data: onGuestData,
-    close: () => { toast('ホストとの通信が切れました。再接続します…', 4000); setTimeout(() => reconnect(), 2500); },
+    close: () => { if (g !== app.guest) return; toast('ホストとの通信が切れました。再接続します…', 4000); retryLater(2500); },
   });
   try { await app.guest.open(); app.lastHost = Date.now(); app.guest.send({ t: 'hello', name: myName(), token: app.token, v: VERSION }); sessionStorage.setItem('ryukutsu.joined', code); }
   catch (e) { console.warn(e); toast('部屋に入れませんでした。部屋コードが合っているか、ホストが部屋を開いたままかを確かめてください', 6000); app.mode = null; }
 }
+// 再接続の予約は1つだけ（古い接続の切断の知らせで、つながったばかりの接続を切らない）
+function retryLater(ms) { clearTimeout(app.reTimer); app.reTimer = setTimeout(() => reconnect(), ms); }
 async function reconnect() {
-  if (app.reconnecting) return;
-  app.reconnecting = true;
-  try { app.guest.close(); } catch {}
-  app.guest = new Guest(app.code, { data: onGuestData, close: () => setTimeout(() => reconnect(), 3000) });
-  try { await app.guest.open(); app.lastHost = Date.now(); app.guest.send({ t: 'hello', name: myName(), token: app.token, v: VERSION }); toast('再接続しました'); app.reconnecting = false; }
-  catch { app.reconnecting = false; setTimeout(() => reconnect(), 4000); }
+  if (app.reconnecting || app.mode !== 'guest') return;
+  app.reconnecting = true; clearTimeout(app.reTimer);
+  try { app.guest?.close(); } catch {}
+  const g = app.guest = new Guest(app.code, { data: onGuestData, close: () => { if (g === app.guest) retryLater(3000); } });
+  try { await g.open(); if (g !== app.guest) return; app.lastHost = Date.now(); g.send({ t: 'hello', name: myName(), token: app.token, v: VERSION }); toast('再接続しました'); }
+  catch { if (g === app.guest) retryLater(4000); }
+  finally { app.reconnecting = false; }
 }
+// 画面に戻ってきたとき（スマホで別のアプリから戻った等）は、切れていればすぐつなぎ直す
+document.addEventListener('visibilitychange', () => { if (!document.hidden && app.mode === 'guest' && app.guest && !app.guest.conn?.open && !app.reconnecting) reconnect(); });
 // ホストから15秒なにも来なければ切れたとみなして再接続
 setInterval(() => { if (app.mode === 'guest' && app.guest && app.lastHost && Date.now() - app.lastHost > 15000 && !app.reconnecting) { toast('ホストとの通信が途切れました。再接続します…', 3000); app.lastHost = Date.now(); reconnect(); } }, 5000);
 function pickSeat(seats) {
@@ -257,7 +267,7 @@ async function resumeHost() {
   app.lobby.seats.forEach((s, i) => { if (i > 0 && s.kind === 'human') { s.online = false; app.s.players[i].offline = true; app.offSince[i] = Date.now(); } });
   app.lobby.seats[0].token = app.token;
   enterGame(); enqueue(app.s, []);
-  try { await openHost(); toast(`部屋 ${app.code} を再開しました。友だちは同じURLで戻れます`, 4000); } catch { toast('通信を開けませんでした'); }
+  try { await openHost(); toast(`部屋 ${app.code} を再開しました。友だちは同じURLで戻れます`, 4000); } catch { toast('部屋をまだ開けません。開けるまで自動で試し続けます', 5000); }
 }
 
 // ---------------- 一手戻す（ホスト／ソロが管理） ----------------

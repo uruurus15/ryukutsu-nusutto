@@ -71,12 +71,32 @@ export function makeCode() {
 
 export class Host {
   constructor(code, on) { this.code = code; this.on = on; this.conns = new Map(); }
-  async open(tries = 8) {
+  // 部屋を開く。開いたあとも見張り続け、通信が切れたら同じ部屋コードで開き直す（ホストだけ残ってゲストが戻れなくなるのを防ぐ）
+  async open(tries = 40) {
+    this.want = true;
+    try { await this.open0(tries); } finally { this.watch(); }
+  }
+  watch() {
+    clearInterval(this.wt); this.bad = 0;
+    this.wt = setInterval(async () => {
+      if (!this.want || this.reopening) return;
+      const pe = this.peer;
+      if (pe && pe.open && !pe.disconnected && !pe.destroyed) { this.bad = 0; return; }
+      this.bad++;
+      if (pe && pe.disconnected && !pe.destroyed && this.bad < 3) { try { pe.reconnect(); } catch {} return; }
+      // つなぎ直せない: 作り直す（前のIDがサーバーに残っていれば空くまで待つ）
+      this.reopening = true; this.on.status?.('reopen');
+      try { try { pe?.destroy(); } catch {} await this.open0(1000); this.bad = 0; this.on.status?.('open'); }
+      catch (e) { console.warn('部屋を開き直せない', e); }
+      finally { this.reopening = false; }
+    }, 4000);
+  }
+  async open0(tries) {
     for (let k = 0; ; k++) {
       try { return await this.open1(); }
       catch (e) {
         // 再読み込み直後は前のIDがサーバーに残っていることがあるので待って再試行
-        if (e && e.type === 'unavailable-id' && k < tries) { try { this.peer.destroy(); } catch {} await new Promise(r => setTimeout(r, 3000)); continue; }
+        if (e && ['unavailable-id', 'network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type) && k < tries && this.want) { try { this.peer.destroy(); } catch {} this.on.status?.('wait', k); await new Promise(r => setTimeout(r, 3000)); continue; }
         throw e;
       }
     }
@@ -94,12 +114,15 @@ export class Host {
         conn.on('close', () => { this.conns.delete(conn.peer); this.on.close?.(conn); });
         conn.on('error', () => { this.conns.delete(conn.peer); this.on.close?.(conn); });
       });
-      this.peer.on('disconnected', () => { try { this.peer.reconnect(); } catch {} });
+      // 切断されたらつなぎ直す。ただし destroy() の途中でも disconnected が来るので、少し待って壊されていないときだけ
+      // （すぐ reconnect すると、壊したはずの接続がIDをつかんだまま残り、部屋を開き直せなくなる）
+      const pe = this.peer;
+      pe.on('disconnected', () => setTimeout(() => { if (pe === this.peer && pe.disconnected && !pe.destroyed) { try { pe.reconnect(); } catch {} } }, 1000));
     });
   }
   send(conn, msg) { try { if (conn.open) conn.send(msg); } catch (e) { console.warn(e); } }
   broadcast(msg) { for (const c of this.conns.values()) this.send(c, msg); }
-  close() { try { this.peer?.destroy(); } catch {} }
+  close() { this.want = false; clearInterval(this.wt); try { this.peer?.destroy(); } catch {} }
 }
 
 export class Guest {
@@ -114,12 +137,12 @@ export class Guest {
         this.conn = conn;
         conn.on('open', () => { clearTimeout(fail); res(); });
         conn.on('data', d => this.on.data?.(d));
-        conn.on('close', () => this.on.close?.());
-        conn.on('error', e => this.on.close?.(e));
+        conn.on('close', () => { if (!this.closed) this.on.close?.(); });
+        conn.on('error', e => { if (!this.closed) this.on.close?.(e); });
       });
       this.peer.on('error', e => { clearTimeout(fail); rej(e); });
-    });
+    }).catch(e => { this.close(); throw e; }); // つながらなかった試みは片づける（残ると後で古い切断の知らせが届く）
   }
   send(msg) { try { if (this.conn?.open) this.conn.send(msg); } catch (e) { console.warn(e); } }
-  close() { try { this.peer?.destroy(); } catch {} }
+  close() { this.closed = true; try { this.peer?.destroy(); } catch {} }
 }
