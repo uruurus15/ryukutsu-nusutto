@@ -547,6 +547,8 @@ TOK = {
     't_nk_negoto': 'a pile of treasure from a dragon bed: golden goblets, gems and coins',
     't_nk_trophy': 'a black horned helmet trophy from a shadow knight on a small plaque',
     't_nk_kubikazari': 'a massive necklace made of crystal fangs of a giant abyss beast',
+    # 竜鱗（小拡張「竜狩りの誓い」の持ち越す資源）。竜は赤いので、赤い鱗
+    't_scale': 'one single loose crimson red dragon scale lying alone, a rounded almond-shaped plate like one giant fish scale, smooth glossy lacquer surface with one raised keel ridge down the middle, thin golden edge, faint warm inner glow, not a shield, no handle, no pattern of many small scales',
     't_web': 'a torn silver spider web fragment glowing faintly, with a small gem caught in it',
     't_medal': 'a gold medal of a sword master with crossed swords engraved, on a red ribbon',
     't_pick': 'a pair of thin steel lockpicks crossed',

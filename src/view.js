@@ -322,7 +322,7 @@ export function invHTML(s, q, hide = false) {
   if (q.parts) { const hn = q.parts.hidden ?? (hide && s.gears && !s.over ? PART_KINDS.reduce((a, k) => a + (q.parts[k] || 0), 0) : null); if (hn != null) { if (hn) chips.push(`<span class="inv part" title="からくり部品（中身は本人にだけ見える）">⚙ 部品 ×${hn}</span>`); } else for (const k of PART_KINDS) if (q.parts[k]) chips.push(`<span class="inv part" title="からくり部品「${PART_NAME[k]}」${D.map.jungle ? `（種類ごとに 数×数 点）` : '（同じ印の歯車の部屋を回すのに使う）'}">${PART_ICON[k]} ${PART_NAME[k]} <b>${q.parts[k]}</b></span>`); }
   if (q.veins) chips.push(`<span class="inv vein" title="掘った鉱脈の数（多い順に15／8／4点）">⛏ 鉱脈 <b>${q.veins}</b></span>`);
   if (q.wounds) chips.push(`<span class="inv wound" title="竜に付けた傷（全員の合計3つごとに襲撃の玉−1。終わりに多い順に6／3点）">🗡 竜の傷 <b>${q.wounds}</b></span>`);
-  if (q.scales) chips.push(`<span class="inv scale" title="竜鱗: 手番中いつでも1枚を技・剣・足のどれか1に替えられる。終わりに1枚1点">🐲 竜鱗 <b>${q.scales}</b></span>`);
+  if (q.scales) chip('t_scale', `竜鱗 <b>${q.scales}</b>`, '竜鱗: 手番中いつでも1枚を技・剣・足のどれか1に替えられる。終わりに1枚1点', 'scale');
   if (q.stashed?.length) chips.push(`<span class="inv stash" title="隠し金庫に伏せた札（終わりに点）">🗝 金庫 ×${q.stashed.length}${hide ? '' : `（<b>${q.stashed.reduce((a, id) => a + (card(s, id)?.stash || 0), 0)}</b>点）`}</span>`);
   if (q.delayed?.length) chips.push(`<span class="inv delay" title="次の手番の始めに効く札">⏳ 次の手番に ×${q.delayed.length}</span>`);
   if (q.curses) chips.push(`<span class="inv curse" title="呪い: 1つにつき−${D.rules.curseVp || 2}点">💀 呪い <b>${q.curses}</b></span>`);

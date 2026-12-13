@@ -461,7 +461,7 @@ async function playFx(s, fx) {
       case 'trash': FX.popText(innerWidth / 2, innerHeight - 200, `「${esc(E.card(s, e.card).name)}」を除外`); break;
       case 'market': sfx.buy(); break;
       case 'wound': { const pp = board.screenPos(s, s.players[e.pid].room); FX.popText(pp.x, pp.y - 60, `🗡 竜に傷+${e.n}`, 'secret'); break; }
-      case 'scale': { if (e.n > 0) { const pp = board.screenPos(s, s.players[e.pid].room); FX.popText(pp.x, pp.y - 60, `🐲 竜鱗+${e.n}`, 'gold'); } break; }
+      case 'scale': { if (e.n > 0) { const pp = board.screenPos(s, s.players[e.pid].room); FX.popText(pp.x, pp.y - 60, `<img src="${img('t_scale')}" alt="">竜鱗+${e.n}`, 'gold'); } break; }
       case 'glory': { sfx.secret(); toast(`🏆 ${esc(s.players[e.pid].name)} は「英雄の凱旋」（5点）を手に入れた`, 2500); break; }
       case 'onEscape': { toast(`🎺 ${esc(s.players[e.pid].name)} の帰還の札が効いた`, 2200); break; }
       case 'steal': { sfx.coin(); toast(`💰 ${esc(s.players[e.pid].name)} が ${esc(s.players[e.from].name)} から金貨${e.n}を盗んだ`, 2500); break; }
@@ -546,7 +546,7 @@ function render() {
   // 自分
   // 竜鱗があれば、技・剣・足の横に「竜鱗1枚を替える」ボタン
   const scl = p.scales > 0 && p.status === 'in', sclOk = scl && myTurn && !s.pend;
-  $('#res').innerHTML = (scl ? `<div class="rs-scl" title="竜鱗: 手番中いつでも1枚を技・剣・足のどれか1に替えられる（残せば終わりに1枚1点）">🐲 竜鱗 <b>${p.scales}</b>枚</div>` : '') + [['sk', ts.sk], ['sw', ts.sw], ['bt', ts.bt]].map(([k, v]) => `<div class="rs ${k}">${IC[k]}<b>${v}</b>${scl ? `<button class="sclbtn" data-scale="${k}" ${sclOk ? '' : 'disabled'} title="竜鱗1枚を${{ sk: '技', sw: '剣', bt: '足' }[k]}+1に替える">🐲+1</button>` : ''}</div>`).join('') + (ts.neg ? `<div class="rs neg">${IC.cl}<b>−${ts.neg}</b></div>` : '');
+  $('#res').innerHTML = (scl ? `<div class="rs-scl" title="竜鱗: 手番中いつでも1枚を技・剣・足のどれか1に替えられる（残せば終わりに1枚1点）"><img src="${img('t_scale')}" alt="">竜鱗 <b>${p.scales}</b>枚</div>` : '') + [['sk', ts.sk], ['sw', ts.sw], ['bt', ts.bt]].map(([k, v]) => `<div class="rs ${k}">${IC[k]}<b>${v}</b>${scl ? `<button class="sclbtn" data-scale="${k}" ${sclOk ? '' : 'disabled'} title="竜鱗1枚を${{ sk: '技', sw: '剣', bt: '足' }[k]}+1に替える"><img src="${img('t_scale')}" alt="竜鱗">+1</button>` : ''}</div>`).join('') + (ts.neg ? `<div class="rs neg">${IC.cl}<b>−${ts.neg}</b></div>` : '');
   $$('#res [data-scale]').forEach(b => b.onclick = () => act({ t: 'spendScale', as: b.dataset.scale }));
   $('#hand').innerHTML = (p.hand || []).map((id, i) => `<div class="slot h" data-h="${i}">${cardHTML(s, id, { cls: myTurn && !s.pend ? 'playable' : '' })}</div>`).join('') || `<div class="emptyhand">${p.status !== 'in' ? (p.status === 'escaped' ? '脱出済み' : '気絶中') : myTurn ? '手札なし' : ''}</div>`;
   $$('#hand .slot').forEach(el => el.onclick = () => { if (!myTurn || s.pend) return; act({ t: 'play', i: +el.dataset.h }); });
@@ -584,10 +584,13 @@ function render() {
 function fitLayout(s = app.view) {
   if (!s || !$('#scr-game').classList.contains('active')) return;
   const M = E.defs(s).map, gm = $('.gm'), side = $('.side');
-  const narrow = innerWidth <= 1100;
+  // 縦に並べる境目（style.css の @media と同じ）。これより広ければ、盤面の右に列6枚と各プレイヤーの欄が入る
+  const narrow = innerWidth <= 1230;
   const H = gm.clientHeight - 12;
   // 盤面: 左の縦いっぱい（地図の縦横比のまま）。ただし画面幅の6割まで
-  const bw = narrow ? Math.min(gm.clientWidth - 12, 0.75 * innerHeight * M.w / M.h) : Math.round(Math.min(H * M.w / M.h, gm.clientWidth * 0.6));
+  // 右の欄には、列6枚（1枚80px以上）と各プレイヤーの欄（250px）が必ず入る幅を残す（1366px以下の画面で、列が各プレイヤーの欄の下に隠れ、手札がつぶれていた）
+  const SIDE_MIN = 6 * 80 + 5 * 6 + 8 + 250 + 10 + 4;
+  const bw = narrow ? Math.min(gm.clientWidth - 12, 0.75 * innerHeight * M.w / M.h) : Math.round(Math.min(H * M.w / M.h, gm.clientWidth * 0.6, gm.clientWidth - 12 - 10 - SIDE_MIN));
   $('#board').style.width = bw + 'px';
   $('#board').style.height = narrow ? '' : H + 'px';
   // カード: 右側の残りに、列6枚・常設4枚＋市場が2段で収まる最大の大きさ

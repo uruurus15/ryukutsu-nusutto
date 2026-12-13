@@ -76,7 +76,7 @@ export function opsText(ops, nm = x => x) {
     if (o.endFire) out.push(`<b class="bad">手番の終わりに竜が火を吐く</b>`);
     if (o.medal) out.push('「剣聖の勲章」');
     if (o.wound) out.push(`<span class="kw" title="竜に傷: 全員の傷の合計3つごとに、竜の襲撃で引く玉が1つ減る。終わりに傷のいちばん多い人に6点、次に多い人に3点">竜に傷</span>を${o.wound}つ付ける`);
-    if (o.scale) out.push(`<span class="kw" title="竜鱗: 持ち越せる資源。自分の手番中いつでも1枚を技・剣・足のどれか1に替えられる（市場の欄のボタン）。残せば終わりに1枚1点">竜鱗</span>+${o.scale}<small>（技・剣・足に替えられる／残せば1点）</small>`);
+    if (o.scale) out.push(`<span class="kw" title="竜鱗: 持ち越せる資源。自分の手番中いつでも1枚を技・剣・足のどれか1に替えられる（技・剣・足の横のボタン）。残せば終わりに1枚1点">竜鱗</span>+${o.scale}<small>（技・剣・足に替えられる／残せば1点）</small>`);
     if (o.glory) out.push('「英雄の凱旋」（5点）');
     if (o.tok === 'horn') out.push('「凱旋の響き」（3点）');
     if (o.skPerScale) out.push(`持っている竜鱗${o.skPerScale > 1 ? o.skPerScale + '枚' : '1枚'}につき${IC.sk}+1`);

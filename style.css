@@ -66,7 +66,7 @@ input, select { background: #0e0a12; color: var(--text); border: 1px solid var(-
 .pbtns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
 
 /* ゲーム画面 */
-#scr-game { flex-direction: column; overflow: hidden; background: radial-gradient(ellipse at 30% 20%, #2a1c30, #0b070d); }
+#scr-game { flex-direction: column; overflow: hidden; overflow: clip; /* 画面外に隠した記録の欄の分だけ横にずれないように（clip はスクロール自体をさせない） */ background: radial-gradient(ellipse at 30% 20%, #2a1c30, #0b070d); }
 .top { display: flex; align-items: center; gap: 14px; padding: 6px 12px; background: #0c080fdd; border-bottom: 1px solid var(--line); flex-wrap: wrap; min-height: 48px; }
 .top .lbl { font-size: 12px; color: var(--dim); margin-right: 6px; }
 #turninfo { font-weight: 700; min-width: 200px; }
@@ -205,10 +205,13 @@ footer.me { --meh: clamp(210px, 27vh, 300px); display: flex; gap: 10px; padding:
 #res { display: flex; flex-direction: column; gap: 4px; justify-content: center; }
 .rs { display: flex; align-items: center; gap: 6px; font-size: 22px; background: #ffffff0a; border-radius: 8px; padding: 2px 10px; min-width: 76px; }
 .rs .ic { width: 24px; height: 24px; font-size: 14px; }
-/* 竜鱗を替えるボタン（技・剣・足の横） */
-.rs-scl { font-size: 12px; color: #9fe0b8; text-align: center; white-space: nowrap; }
-.sclbtn { margin-left: auto; font: inherit; font-size: 13px; font-weight: 700; padding: 3px 7px; border-radius: 7px; border: 1px solid #7ad0a0; background: #1f3a2c; color: #d8ffe6; cursor: pointer; white-space: nowrap; }
-.sclbtn:hover:not(:disabled) { background: #2d5a40; } .sclbtn:disabled { opacity: .4; cursor: default; }
+/* 竜鱗（赤い竜の鱗の絵）。数と、技・剣・足に替えるボタン */
+.rs-scl { display: flex; align-items: center; justify-content: center; gap: 3px; font-size: 12px; color: #f0c9a0; white-space: nowrap; }
+.rs-scl img { width: 18px; height: 18px; object-fit: contain; filter: drop-shadow(0 0 3px #ff4a2a88); }
+.rs-scl b { color: #ffd9a8; font-size: 14px; }
+.sclbtn { margin-left: auto; display: inline-flex; align-items: center; gap: 1px; font: inherit; font-size: 13px; font-weight: 900; padding: 2px 7px 2px 3px; border-radius: 7px; border: 1px solid #c98a48; background: linear-gradient(#4a1812, #2a0c09); color: #ffe2b8; cursor: pointer; white-space: nowrap; box-shadow: inset 0 1px 0 #ffffff1a; }
+.sclbtn img { width: 18px; height: 18px; object-fit: contain; filter: drop-shadow(0 0 2px #000); }
+.sclbtn:hover:not(:disabled) { background: linear-gradient(#6a2418, #3a120d); border-color: #f0b36a; } .sclbtn:disabled { opacity: .4; cursor: default; }
 .handwrap { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 #hint { font-size: 13px; color: #ffd98a; min-height: 18px; }
 #hand { display: flex; gap: 6px; flex: 1; align-items: flex-end; min-width: 0; }
@@ -246,6 +249,7 @@ footer.me { --meh: clamp(210px, 27vh, 300px); display: flex; gap: 10px; padding:
 #fxcanvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 95; }
 #fx { position: fixed; inset: 0; pointer-events: none; z-index: 91; }
 .pop { position: absolute; transform: translate(-50%, -50%); font-weight: 900; font-size: 20px; color: #fff; text-shadow: 0 2px 0 #000, 0 0 10px #000; white-space: nowrap; animation: pop 1.4s forwards; }
+.pop img { width: 28px; height: 28px; object-fit: contain; vertical-align: -7px; margin-right: 2px; }
 .pop.bad { color: #ff6a5a; } .pop.good { color: #7affa0; } .pop.gold { color: var(--gold); } .pop.clank { color: var(--cl); font-size: 24px; } .pop.secret { color: #d6a0ff; }
 @keyframes pop { 0% { opacity: 0; transform: translate(-50%, -20%) scale(.6) } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1.15) } 30% { transform: translate(-50%, -60%) scale(1) } 100% { opacity: 0; transform: translate(-50%, -160%) } }
 .banner { position: absolute; left: 0; right: 0; top: 38%; display: flex; justify-content: center; animation: bannerin .35s; }
@@ -293,10 +297,11 @@ footer.me { --meh: clamp(210px, 27vh, 300px); display: flex; gap: 10px; padding:
 .restab .rk { font-family: var(--title); font-size: 24px; } .restab .tot { font-weight: 900; font-size: 22px; color: var(--gold); }
 .rav { width: 26px; height: 34px; object-fit: contain; vertical-align: middle; margin-right: 4px; }
 
-@media (max-width: 1100px) {
+@media (max-width: 1230px) { /* 縦に並べる狭い画面（app.js の fitLayout と同じ境目） */
   .gm { flex-direction: column; overflow-y: auto; }
   #board { height: 70vh; flex: none; }
-  .side { width: 100%; overflow: visible; flex-wrap: wrap; } .pcol { max-width: none; width: 100%; } #sidelog { max-height: 200px; } #players { width: 100%; flex-direction: row; flex-wrap: wrap; } .pl { flex: 1 1 220px; }
+  /* 狭い画面: 列・常設・市場の欄が高さ0に縮んで、下の手札の欄に重なっていたので、中身の高さのままにする */
+  .side { width: 100%; overflow: visible; flex-wrap: wrap; flex: none; } .pcol { max-width: none; width: 100%; } #sidelog { max-height: 200px; } #players { width: 100%; flex-direction: row; flex-wrap: wrap; } .pl { flex: 1 1 220px; }
   footer.me { height: auto; flex-wrap: wrap; }
   footer.me { --meh: 220px; }
 }
@@ -321,7 +326,8 @@ footer.me { --meh: clamp(210px, 27vh, 300px); display: flex; gap: 10px; padding:
 .mitem span em { display: block; font-style: normal; font-size: 11px; color: var(--dim); }
 .legend.items img { width: 34px; height: 34px; object-fit: contain; flex: none; }
 #players .pl { flex: none; } #sidelog { min-height: 60px; }
-.secwrap { width: 190px; display: flex; flex-direction: column; min-height: 0; } .secwrap:has(#secrets:empty) { display: none; }
+/* 使える持ち物: 「場に出したカード」の欄の下の段（多いときは段の中でスクロール） */
+.secwrap { flex: none; display: flex; flex-direction: column; min-height: 0; max-height: 62%; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); } .secwrap:has(#secrets:empty) { display: none; }
 #secrets { flex: 1; min-height: 0; overflow-y: auto; } #secrets .btn.sec { width: 100%; margin-bottom: 3px; }
 
 /* 盤面は左の縦いっぱい、右にカード・プレイヤー・手札 */
@@ -332,7 +338,7 @@ footer.me { --meh: clamp(210px, 27vh, 300px); display: flex; gap: 10px; padding:
 .playwrap { width: 210px; }
 #chat { bottom: 12px; }
 #logwrap { bottom: 0; }
-@media (max-width: 1100px) { .rcol { width: 100%; } }
+@media (max-width: 1230px) { .rcol { width: 100%; } .rcol .side { flex: none; } .gm { padding-bottom: 56px; } /* 一番下まで送ってもチャット欄に隠れないように */ }
 .pname .ord { display: inline-block; font-size: 11px; background: #ffffff22; border-radius: 4px; padding: 0 4px; margin-right: 4px; vertical-align: 2px; }
 .bonusopts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 10px; }
 .btn.bonus { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 15px; padding: 10px; }
@@ -436,7 +442,8 @@ footer.me { --meh: clamp(210px, 27vh, 300px); display: flex; gap: 10px; padding:
 .mitem.scalebtn { display: flex; align-items: center; gap: 6px; border-color: #7ad0a0; cursor: default; }
 .mitem.scalebtn .sbtns { display: flex; gap: 4px; }
 .mitem.hirebtn { border-color: #d09060; }
-.inv.wound, .inv.scale, .inv.stash, .inv.delay { padding: 2px 8px; }
+.inv.wound, .inv.stash, .inv.delay { padding: 2px 8px; }
+.inv.scale { background: #6a1c1499; }
 .feat.f-coin.used > circle { fill: #3a3424; stroke: #8a7a50; } .feat.f-coin.used > text { fill: #8a7a50; }
 
 
