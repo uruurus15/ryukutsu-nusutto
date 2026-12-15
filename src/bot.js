@@ -31,7 +31,8 @@ export function cardValue(s, id, p) {
       v -= (o.cl || 0) * 0.45;
       if (o.tele) v += 1.5;
       if (o.trash) v += 0.6;
-      if (o.choose) v += 1.6;
+      // どれか1つ: いちばんよい選択肢の値（2026.12.16 まで一律1.6。奈落の山札の選べる札・怪物を安く見ていた）
+      if (o.choose) { const b = v; let best = 0; for (const opt of o.choose) { const b2 = v; walk(opt); best = Math.max(best, v - b2); v = b2; } v = b + best; }
       // 捨てて引く: 差し引き n−1 枚多く引ける（1枚 1.4）＋いちばん弱い札（ガチャン！など）を捨てられる分。2026.12.16 まで一律 0.8 で安すぎた
       // 物音を移す: 1つ移すごとに 自分の物音−1（0.45）＋相手の物音+1（0.3）。物音が場にないと移せないので少し割り引く
       v += (o.othersCl || 0) * 0.3 + (o.goldBonus || 0) * 0.8 + (o.gemDiscount || 0) * 0.3 + (o.discardDraw ? 1.4 * (o.discardDraw - 1) + 0.8 : 0) + (o.replaceRow ? 0.4 : 0)
@@ -52,7 +53,7 @@ export function cardValue(s, id, p) {
       // 条件つき: 当たる見込みで then を、外れる見込みで else を数える（2026.12.16 まで else を数えておらず、宝の匂いなどを安く見ていた）
       if (o.then || o.else) {
         const odds = o.if === 'weapon' ? weaponOdds : o.if === 'flooded' ? 0.35 : o.if === 'cursed' ? ((p?.curses || 0) > 0 ? 0.8 : 0.3) : o.if === 'nocurse' ? ((p?.curses || 0) > 0 ? 0.2 : 0.7) : o.if === 'vein' ? ((p?.veins || 0) > 0 ? 0.95 : 0.4) : o.if === 'parts3' ? (PART_KINDS.reduce((a, k) => a + (p?.parts?.[k] || 0), 0) >= 3 ? 0.95 : 0.4)
-          : o.if === 'artifact' ? (p?.artifacts?.length ? 0.95 : 0.35) : o.if === 'key' ? (p?.items?.key ? 0.95 : 0.1) : 0.55;
+          : o.if === 'abyss' ? (p && room(s, p.room)?.abyss ? 0.85 : 0.3) : o.if === 'artifact' ? (p?.artifacts?.length ? 0.95 : 0.35) : o.if === 'key' ? (p?.items?.key ? 0.95 : 0.1) : 0.55;
         if (o.then) { const b = v; walk(o.then); v = b + (v - b) * odds; }
         if (o.else) { const b = v; walk(o.else); v = b + (v - b) * (1 - odds); }
       }

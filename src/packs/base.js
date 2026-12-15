@@ -109,7 +109,7 @@ export default {
     mimisumasu: { name: '耳をすます', type: 'card', cost: 3, count: 1, play: [{ draw: 1 }, { cl: -2 }] },
     suzu: { name: '鈴つきの外套', type: 'card', cost: 2, count: 1, play: [{ sk: 2 }, { bt: 1 }, { cl: 3 }] }, // 2026.12.16 技2・物音+2 → 技2・足1・物音+3（常設の抜き足の稽古より1安いかわりにうるさい札に。技2だけでは弱く、ほとんど買われなかった。物音+2 のままだと旅の仲間の太鼓持ちの道化が下位互換になる）
     ogoe: { name: '大声の喧嘩', type: 'card', cost: 2, count: 1, play: [{ sw: 2 }, { sk: 1 }, { cl: 2 }] }, // 2026.12.16 技+1（常設の用心棒と同じ値段・同じ剣で物音が出るだけの下位互換だった。剣3 だと剣と牙の鬨の声が下位互換になる）
-    ashioto: { name: '足音の鳴る長靴', type: 'card', cost: 2, count: 1, play: [{ bt: 2 }, { cl: 2 }] },
+    ashioto: { name: '足音の鳴る長靴', type: 'card', cost: 2, count: 1, play: [{ bt: 2 }, { dmg: 1 }] }, // 2026.12.16u 物音+2 → 自分に1ダメージ
     tebukuro: { name: '盗賊の手袋', type: 'card', cost: 4, count: 1, play: [{ sk: 1 }, { gd: 2 }, { cl: -1 }] },
     nukitori: { name: '抜き取り名人', type: 'card', cost: 4, count: 1, play: [{ bt: 1 }, { gd: 2 }, { cl: -1 }] },
     tate: { name: '竜鱗の盾', type: 'card', cost: 5, count: 1, fire: true, tags: ['weapon'], play: [{ sw: 2 }, { heal: 1 }] },
@@ -146,7 +146,7 @@ export default {
     nusumigiki: { name: '盗み聞きの管', type: 'card', cost: 4, count: 1, play: [{ bt: 1 }, { takeAdjacentSecret: 1 }] },
     kagenui: { name: '影縫いの歩法', type: 'card', cost: 5, count: 1, play: [{ bt: 2 }, { ignoreTunnelMonsters: 1 }, { cl: 2 }] },
     irekawari: { name: 'すり替えの札', type: 'card', cost: 2, count: 1, play: [{ sk: 1 }, { replaceRow: 1 }] },
-    shahon: { name: '写本師の筆', type: 'card', cost: 2, count: 1, play: [{ choose: [[{ gd: 2 }], [{ buyCard: { id: 'seiten', price: 6, n: 1 } }]] }] },
+    shahon: { name: '写本師の筆', type: 'card', cost: 2, count: 1, play: [{ choose: [[{ gd: 2 }], [{ buyCard: { id: 'seiten', price: 9, n: 2 } }]] }] }, // 2026.12.16u 金貨6で1枚 → 金貨9で2枚
     totsugeki: { name: '捨て身の突撃', type: 'card', cost: 3, count: 1, tags: ['weapon'], play: [{ sw: 4 }, { dmg: 1 }] }, // 2026.12.16 剣3・自分に2ダメージ → 剣4・1ダメージ（使うたびに体力の1/8を失うわりに剣が少なく、列に出ても15%しか買われなかった）
     // 仲間
     chizushi: { name: 'ほら吹き地図師', type: 'card', cost: 4, count: 1, tags: ['companion'], play: [{ bt: 1 }, { sk: 2 }, { if: 'companion', then: [{ draw: 1 }] }] },

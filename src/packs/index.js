@@ -112,6 +112,7 @@ export function packCardList(pid) {
   const deck = sorted(all.filter(([, c]) => !c.starter && !c.reserve && !c.tome && !c.hired));
   const n = deck.reduce((t, [, c]) => t + (c.count || 1), 0), fire = deck.reduce((t, [, c]) => t + (c.fire ? c.count || 1 : 0), 0);
   const deckNote = pid === 'base' ? '拡張を入れないときのダンジョンの山札（どれも1枚ずつ）。'
+    : packGroup(pid) === 'map' && deck.length && deck.every(([, c]) => c.mapOnly) ? 'この拡張の地図では、ダンジョンの山札がこの札にそっくり入れ替わる。どれもこの地図だけの札で、ほかの地図には混ざらない。'
     : packGroup(pid) === 'map' ? (P.addDeck ? 'この拡張の地図では、基本の山札にこの札が加わる（多ければ100枚を選ぶ）。ほかの地図でも札だけ混ぜられる（「だけ」の札は除く）。' : 'この拡張の地図では、ダンジョンの山札がこの札に入れ替わる。ほかの地図でも札だけ混ぜられる（「だけ」の札は除く）。')
     : '入れると札のプールに加わる（多ければ100枚を選ぶ）。' + (deck.length && deck.every(([, c]) => c.noStart) ? '最初の列には並ばない。' : '');
   if (!deck.length && pid !== 'base') intro = 'ダンジョンの山札は基本の山札のまま（この拡張に山札の札はない）。';

@@ -4,7 +4,7 @@ export const IC = { sk: ic('sk', '技'), sw: ic('sw', '剣'), bt: ic('bt', '足'
 const COND = {
   companion: 'ほかの仲間が場にいれば', artifact: '秘宝を持っていれば', deep: '深層にいれば', gem: 'ほかの宝石が場にあれば',
   key: '合鍵を持っていれば', crown: '冠を持っていれば', escaped: '脱出していれば',
-  shrines: '灯籠の祠に2つ以上印を置いていれば', flooded: '水没した部屋にいれば', cursed: '呪いを1つ以上持っていれば', vein: '鉱脈を1つ以上掘っていれば', parts3: 'からくり部品を3つ以上持っていれば', nocurse: '呪いを持っていなければ', ghost: '竜の袋に霊の玉があれば', weapon: 'ほかの武器が場にあれば',
+  shrines: '灯籠の祠に2つ以上印を置いていれば', flooded: '水没した部屋にいれば', cursed: '呪いを1つ以上持っていれば', vein: '鉱脈を1つ以上掘っていれば', parts3: 'からくり部品を3つ以上持っていれば', nocurse: '呪いを持っていなければ', ghost: '竜の袋に霊の玉があれば', weapon: 'ほかの武器が場にあれば', abyss: '最下層にいれば',
 };
 // 条件の表示名。'item:bag' / 'secret:egg' のような形にも対応（nm は ID→名前）
 export function condText(c, nm = x => x) {

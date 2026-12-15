@@ -826,7 +826,25 @@ const playIds = (s, ids) => { const p = s.players[s.turn]; p.hand = ids.slice();
     const got = IX.compose([m.pack], m.id + ':1').deck.length;
     ok(got === want, `cardlist ${m.id}: deck ${got} vs list ${want}`);
   }
-  ok(IX.packCardList('abyss').intro.includes('基本の山札のまま'), 'cardlist abyss intro');
+  // 奈落の山札（2026.12.16）: 基本の山札とそっくり入れ替わる100枚・全部1枚ずつ・この地図だけ・竜の紋章20〜24・どれにも絵がある
+  { const L = IX.packCardList('abyss'), sec = L.sections[0], D = IX.compose(['abyss'], 'abyss:1'), fire = D.deck.filter(id => D.cards[id].fire).length;
+    ok(!L.intro && sec.items.length === 100 && sec.note.includes('そっくり入れ替わる'), 'cardlist abyss deck section');
+    ok(D.deck.length === 100 && new Set(D.deck).size === 100 && D.deck.every(id => id.startsWith('nr_')) && fire >= 20 && fire <= 24, 'abyss deck: 100 unique nr_ cards, fire ' + fire);
+    ok(!IX.compose(['abyss'], 'random:1').deck.some(id => id.startsWith('nr_')), 'abyss deck cards stay on the abyss map');
+    const fsx = await import('node:fs'), noArt = D.deck.filter(id => !fsx.existsSync(new URL('../assets/img/c_' + id + '.webp', import.meta.url)));
+    ok(!noArt.length, 'abyss deck art: missing ' + noArt.length + ' ' + noArt.slice(0, 5).join(' ')); }
+  { // 奈落の山札の札が動くか: 怪物の報酬を選ぶ・最下層にいれば・点がマイナス
+    const E8 = await import('../src/engine.js'), s = newGame({ players: [{ name: 'A' }, { name: 'B' }], mapId: 'abyss:77', seed: 5, shuffleOrder: false });
+    for (let k = 0; k < 9 && s.pend; k++) dispatch(s, s.pend.pid, { i: 0 });
+    const p = s.players[0], M = E8.defs(s).map, abR = M.rooms.find(r => r.abyss && !r.abyssShop), upR = M.entrances[0];
+    s.turn = 0; s.ts.sw = 5; s.ts.sk = 0; s.row[0] = 'nr_m_komori'; p.room = upR;
+    dispatch(s, 0, { t: 'buy', row: 0 }); ok(s.pend?.kind === 'choose' && s.pend.opts.length === 3, 'abyss monster reward: choose ' + JSON.stringify(s.pend?.kind));
+    dispatch(s, 0, { i: 1 }); ok(!s.pend && s.ts.sk === 2, 'abyss monster reward: chose skill +2 (sk ' + s.ts.sk + ')');
+    p.hand = ['nr_yobigoe', 'nr_yobigoe']; s.ts.sk = 0; s.ts.bt = 0;
+    dispatch(s, 0, { t: 'play', i: 0 }); ok(s.ts.sk === 0 && s.ts.bt === 0, 'abyss call: nothing outside the bottom');
+    p.room = abR.id; dispatch(s, 0, { t: 'play', i: 0 }); ok(s.ts.sk === 4 && s.ts.bt === 2, 'abyss call: sk4 bt2 in the bottom');
+    const c0 = E8.score(s, 0).cards; p.deck.push('nr_keiyaku'); ok(E8.score(s, 0).cards === c0 - 3, 'negative vp counts: ' + (E8.score(s, 0).cards - c0));
+  }
   ok(IX.packCardList('base').sections.find(x => x.title.startsWith('常設')).items.find(i => i[0] === 'chizu')[2].includes('従来の常設セット'), 'cardlist base classic reserve note');
 }
 console.log(`${n - fails}/${n} OK`);

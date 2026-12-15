@@ -505,6 +505,7 @@ function cond(s, pid, c, self) {
     case 'gem': { let n = 0; for (const id of p.play) if (card(s, id).tags?.includes('gem')) n++; return n >= 2; }
     case 'artifact': return p.artifacts.length > 0;
     case 'deep': return isDeep(s, p.room);
+    case 'abyss': return !!room(s, p.room)?.abyss; // 最下層にいれば（奈落の大竜窟）
     case 'key': return p.items.key > 0;
     case 'shrines': return (p.shrines?.length || 0) >= 2;
     case 'ghost': return (s.ghosts || 0) > 0;
