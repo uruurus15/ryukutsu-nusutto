@@ -257,6 +257,14 @@ footer.me { --meh: clamp(210px, 27vh, 300px); display: flex; gap: 10px; padding:
 .banner .bn-in small { display: block; font-family: var(--font); font-size: 18px; color: #ddd; }
 .banner.gold .bn-in { color: #ffd34a; } .banner.bad .bn-in { color: #ff7a6a; } .banner.mine .bn-in { color: #9fe0ff; font-size: 30px; }
 .banner.out { opacity: 0; transition: opacity .3s; }
+/* 自分の番の知らせ: 大きな表示・画面のふちの光・番のあいだ手札の欄が光る・上の帯の札 */
+.banner.myturn .bn-in { color: #ffe08a; font-size: 40px; background: linear-gradient(90deg, transparent, #2a1a00ee 15%, #2a1a00ee 85%, transparent); border-top: 1px solid #ffd34a55; border-bottom: 1px solid #ffd34a55; text-shadow: 0 0 18px #ff9a00aa, 0 0 3px #000; }
+.turnflash { position: absolute; inset: 0; box-shadow: inset 0 0 0 3px #ffd34acc, inset 0 0 70px 12px #ffb02a66; animation: turnflash 1.7s ease-out forwards; }
+@keyframes turnflash { 0% { opacity: 0 } 12% { opacity: 1 } 55% { opacity: .85 } 100% { opacity: 0 } }
+body.myturn footer.me { animation: myturnglow 2.6s ease-in-out infinite; }
+@keyframes myturnglow { 0%, 100% { box-shadow: inset 0 0 0 2px #ffd34aaa, 0 0 8px #ffb02a33; } 50% { box-shadow: inset 0 0 0 2px #ffd34a, 0 0 22px #ffb02a88; } }
+#turninfo .youturn { display: inline-block; padding: 1px 12px; border-radius: 999px; background: linear-gradient(#ffe48a, #e0a01e); color: #2a1600; font-weight: 900; box-shadow: 0 0 10px #ffb02a88; animation: youturn 2.6s ease-in-out infinite; }
+@keyframes youturn { 0%, 100% { box-shadow: 0 0 6px #ffb02a66; } 50% { box-shadow: 0 0 16px #ffb02acc; } }
 @keyframes bannerin { from { transform: scaleY(0); } to { transform: none; } }
 .slash { position: absolute; width: 0; height: 0; }
 .slash i { position: absolute; left: -90px; top: -4px; width: 180px; height: 8px; border-radius: 50%; background: linear-gradient(90deg, transparent, #fff, #bdf, transparent); box-shadow: 0 0 14px #9cf; transform: rotate(-35deg) scaleX(0); animation: slash .35s forwards; }

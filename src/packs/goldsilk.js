@@ -20,7 +20,7 @@ export default {
     // 女王蜘蛛の蓄え（蜘蛛の巣の常設・技8・各1回）
     takuwae1: { name: '女王蜘蛛の蓄え・金貨', type: 'device', cost: 8, reserve: true, reward: [{ gd: 7 }] },
     takuwae2: { name: '女王蜘蛛の蓄え・秘薬', type: 'device', cost: 8, reserve: true, reward: [{ heal: 2 }, { gainCard: 'seiten' }] },
-    takuwae3: { name: '女王蜘蛛の蓄え・武具', type: 'device', cost: 8, reserve: true, reward: [{ bt: 2 }, { sw: 2 }, { gd: 2 }] },
+    takuwae3: { name: '女王蜘蛛の蓄え・武具', type: 'device', cost: 8, reserve: true, reward: [{ bt: 3 }, { sw: 3 }, { gd: 4 }] }, // 2026.12.16 足2剣2金貨2 → 足3剣3金貨4（4枚の中でいちばん弱く、CPUも買わなかった）
     takuwae4: { name: '女王蜘蛛の蓄え・静寂', type: 'device', cost: 8, reserve: true, reward: [{ cl: -4 }, { gainCard: 'seiten' }] },
 
     // 普通の札（11枚）
@@ -40,13 +40,13 @@ export default {
     yamashi: { name: '山師', type: 'card', cost: 2, count: 1, mapOnly: 'mine', tags: ['companion'], play: [{ sk: 1 }, { gd: 1 }, { if: 'vein', then: [{ sk: 1 }] }] },
     // 宝石（3枚）
     kinkai: { name: '金塊', type: 'card', cost: 5, count: 1, fire: true, tags: ['gem'], vp: 3, play: [{ gd: 1 }] },
-    kinuito: { name: '黄金の絹糸', type: 'card', cost: 3, count: 1, tags: ['gem'], vp: 2, play: [{ gd: 1 }, { cl: 1 }] },
+    kinuito: { name: '黄金の絹糸', type: 'card', cost: 3, count: 1, tags: ['gem'], vp: 2, play: [{ gd: 2 }] }, // 2026.12.16 金貨1・物音+1 → 金貨2（同じ費用の基本の宝石より弱かった）
     hikariishi: { name: '光る鉱石', type: 'card', cost: 6, count: 1, fire: true, mapOnly: 'mine', tags: ['gem'], vp: 4, play: [{ sk: 1 }, { if: 'vein', then: [{ sk: 2 }] }] },
 
     // 怪物（5枚）
     dokugumo: { name: '毒蜘蛛', type: 'monster', sw: 2, count: 2, reward: [{ gd: 2 }] },
     iwamushi: { name: '岩喰い虫', type: 'monster', sw: 3, count: 1, reward: [{ gd: 3 }, { sk: 1 }] },
-    joroumo: { name: '大女郎蜘蛛', type: 'monster', sw: 5, count: 1, fire: true, deepOnly: true, reward: [{ gd: 6 }, { heal: 1 }] },
+    joroumo: { name: '大女郎蜘蛛', type: 'monster', sw: 5, count: 1, fire: true, deepOnly: true, reward: [{ gd: 8 }, { heal: 2 }] }, // 2026.12.16 金貨6・回復1 → 金貨8・回復2（基本の剣4・深層のみの怪物より報酬が少なかった）
     kobito: { name: '坑道の小鬼', type: 'monster', sw: 2, count: 1, danger: 1, reward: [{ gd: 2 }, { bt: 1 }] },
 
     // 仕掛け（2枚）

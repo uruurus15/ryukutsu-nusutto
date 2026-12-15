@@ -30,7 +30,7 @@ const prof = LS.get('profile', { name: '' });
 let board;
 
 // ---------------- 汎用 ----------------
-function show(id) { $$('.screen').forEach(e => e.classList.toggle('active', e.id === id)); }
+function show(id) { $$('.screen').forEach(e => e.classList.toggle('active', e.id === id)); if (id !== 'scr-game') setWaiting(false); }
 function toast(t, ms = 2000) { const el = $('#toast'); el.innerHTML = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), ms); }
 function modal(html, opts = {}) {
   const m = $('#modal'), b = $('#modal-box');
@@ -352,6 +352,34 @@ function kickBot() {
   }, (app.s.pend ? 500 : 420) / FX.speed);
 }
 
+// ---------------- 自分の番の知らせ ----------------
+// 自分の番（または、ほかの人の番に自分が選ぶ番）になったら: 大きな表示と画面のふちの光・鐘の音（🔔 で切り替え。効果音のオン・オフとは別）。
+// そのあいだは手札の欄を光らせ、タブの題名にも出す（別のタブを見ていても分かるように）。
+const TITLE = document.title;
+function waitingOnMe(s) {
+  if (!s || s.over || app.me == null) return false;
+  const p = s.players[app.me]; if (!p) return false;
+  return s.pend ? s.pend.pid === app.me : s.turn === app.me && p.status === 'in';
+}
+function setWaiting(on, s) {
+  const was = app.waiting; app.waiting = on;
+  document.body.classList.toggle('myturn', on);
+  document.title = on ? `▶あなたの番｜${TITLE}` : TITLE;
+  if (on && !was) {
+    audio.bell();
+    if (document.hidden) app.turnUnseen = true; else turnBanner(s);
+  }
+  if (!on) app.turnUnseen = false;
+}
+function turnBanner(s) {
+  FX.turnFlash();
+  FX.banner(s?.pend && s.turn !== app.me ? 'あなたが選ぶ番です' : 'あなたの番です', 'myturn', 1400);
+}
+// 裏のタブで番が来ていたら、戻ってきたときに表示だけ出す
+document.addEventListener('visibilitychange', () => { if (!document.hidden && app.turnUnseen && app.waiting) { app.turnUnseen = false; turnBanner(app.view); } });
+// 招待のURLや再読み込みで入ったときも、どこかを一度押せば音が出せるように（ブラウザは押す前の音を止める）
+addEventListener('pointerdown', () => audio.unlock(), { once: true });
+
 // ---------------- 描画キュー ----------------
 function enqueue(s, fx) { app.queue.push({ s: JSON.parse(JSON.stringify(s)), fx }); if (!app.busy) drain(); }
 async function drain() {
@@ -363,6 +391,7 @@ async function drain() {
       const { s, fx } = app.queue.shift();
       try { await playFx(s, fx); } catch (e) { console.error(e); }
       app.view = s; try { render(); } catch (e) { console.error(e); }
+      setWaiting(waitingOnMe(s), s);
     }
   } finally { app.busy = false; }
   kickBot();
@@ -375,10 +404,10 @@ async function playFx(s, fx) {
   const names = s.players.map(p => p.name);
   for (const e of fx) {
     switch (e.k) {
-      case 'turn': if (e.pid === app.me) { sfx.turn(); FX.banner('あなたの番', 'mine', 800); } break;
+      case 'turn': break; // 自分の番の知らせは drain の setWaiting で出す（ほかの人の番に自分が選ぶときも）
       case 'play': sfx.card(); break;
       case 'buy': case 'device': {
-        sfx.buy();
+        e.k === 'device' ? sfx.device() : sfx.buy();
         const from = slotPos(e.row, e.res), to = playerPos(e.pid);
         if (from && to) FX.flyCard(cardHTML(s, e.card), from, to);
         if (e.k === 'device') FX.sparkle(from?.x || 0, from?.y || 0, 30, 190);
@@ -406,11 +435,11 @@ async function playFx(s, fx) {
       case 'heal': { const p = playerPos(e.pid); p && FX.popText(p.x, p.y, `+${e.n} 回復`, 'good'); FX.sparkle(p?.x || 0, p?.y || 0, 16, 120); break; }
       case 'clank': {
         const from = board.screenPos(s, s.players[e.pid].room), to = clankPos(e.pid);
-        if (e.n > 0) { sfx.clank(); for (let k = 0; k < Math.min(e.n, 4); k++) setTimeout(() => FX.cube(from, to, COLORS[e.pid]), k * 90); FX.popText(from.x, from.y - 50, `ガチャン！ 物音+${e.n}`, 'clank'); }
+        if (e.n > 0) { sfx.clank(e.n); for (let k = 0; k < Math.min(e.n, 4); k++) setTimeout(() => FX.cube(from, to, COLORS[e.pid]), k * 90); FX.popText(from.x, from.y - 50, `ガチャン！ 物音+${e.n}`, 'clank'); }
         else FX.popText(to.x, to.y, `物音${e.n}`, 'good');
         break;
       }
-      case 'gold': { const p = playerPos(e.pid); sfx.coin(); p && FX.popText(p.x, p.y, `${e.n > 0 ? '+' : ''}${e.n} 金貨`, e.n > 0 ? 'gold' : 'bad'); break; }
+      case 'gold': { const p = playerPos(e.pid); sfx.coin(Math.abs(e.n)); p && FX.popText(p.x, p.y, `${e.n > 0 ? '+' : ''}${e.n} 金貨`, e.n > 0 ? 'gold' : 'bad'); break; }
       case 'move': sfx.step(); break;
       case 'artifact': {
         sfx.treasure(); const p = board.screenPos(s, e.room); FX.sparkle(p.x, p.y, 60); FX.flameBurst(p.x, p.y, 20, 48);
@@ -418,7 +447,7 @@ async function playFx(s, fx) {
         break;
       }
       case 'secret': { sfx.secret(); const p = board.screenPos(s, s.players[e.pid].room); FX.sparkle(p.x, p.y, 24, 280); FX.popText(p.x, p.y - 60, e.pid === app.me && e.name ? esc(e.name) : '秘密', 'secret'); if (e.pid === app.me) { const d = E.secretDef(s, e.id); d && toast(`「${esc(d.name)}」を見つけた — ${secretDesc(d)}`, 4500); } break; }
-      case 'ghost': { if (e.n > 0) { sfx.bad(); toast(`👻 竜の袋に霊の玉が入った（${e.total}つ）`); } else toast(`霊の玉を祓った（残り${e.total}）`); break; }
+      case 'ghost': { if (e.n > 0) { sfx.ghost(); toast(`👻 竜の袋に霊の玉が入った（${e.total}つ）`); } else toast(`霊の玉を祓った（残り${e.total}）`); break; }
       case 'shrine': { const pp = board.screenPos(s, e.room); FX.popText(pp.x, pp.y - 50, `🏮 祠 ${e.n}つ目`, 'secret'); break; }
       case 'vault': { sfx.secret(); const pp = board.screenPos(s, e.room); FX.sparkle(pp.x, pp.y, 20, 260); FX.popText(pp.x, pp.y - 60, { chest: '💎 宝箱を開けた', library: '📖 書庫を開けた', cell: '⛓ 牢を開けた' }[e.vault], 'secret'); break; }
       case 'medal': { sfx.secret(); const pp = board.screenPos(s, s.players[e.pid].room); FX.popText(pp.x, pp.y - 60, '⚔ 剣聖の勲章', 'secret'); break; }
@@ -432,7 +461,7 @@ async function playFx(s, fx) {
       case 'react': { toast(`🛡 ${s.players[e.pid].name} の「${E.card(s, e.card).name}」がかけつけた！`, 2200); break; }
       case 'gears': { if (e.room == null) toast(e.sym ? `⚙ 竜の咆哮で神殿が回った（${e.sym === 'all' ? 'すべて' : E.PART_NAME[e.sym] + 'の印'}）` : '竜の咆哮…神殿は動かなかった', 2500); break; }
       case 'part': { if (e.n !== -1) { const pp = board.screenPos(s, s.players[e.pid].room); FX.popText(pp.x, pp.y - 60, e.pid === app.me || !s.gears ? `${E.PART_NAME[e.kind]}+1` : '部品+1', 'secret'); } break; }
-      case 'mine': { sfx.secret(); const pp = board.screenPos(s, e.room); FX.popText(pp.x, pp.y - 60, `⛏ 金貨+${e.gold}`, 'secret'); break; }
+      case 'mine': { sfx.mine(); const pp = board.screenPos(s, e.room); FX.popText(pp.x, pp.y - 60, `⛏ 金貨+${e.gold}`, 'secret'); break; }
       case 'web': { if (e.pid === app.me) toast('蜘蛛の巣を払った（巣の点は自分にだけ見える）', 2500); break; }
       case 'cocoonNo': { if (e.pid === app.me) toast('絹の繭は剣1がないと切り開けない', 2500); break; }
       case 'mask': { sfx.secret(); const pp = board.screenPos(s, s.players[e.pid].room); FX.popText(pp.x, pp.y - 60, '👑 黄金の王の仮面（10点）', 'secret'); break; }
@@ -459,19 +488,19 @@ async function playFx(s, fx) {
       case 'countdown': await FX.banner(e.extra == null ? '竜窟が崩れる！ 時間切れ' : `カウントダウン ${e.step}<small>竜が荒れ狂う（+${e.extra}）</small>`, 'bad', 1100); break;
       case 'end': app.view = s; render(); showResult(s); break;
       case 'trash': FX.popText(innerWidth / 2, innerHeight - 200, `「${esc(E.card(s, e.card).name)}」を除外`); break;
-      case 'market': sfx.buy(); break;
+      case 'market': sfx.market(); break;
       case 'wound': { const pp = board.screenPos(s, s.players[e.pid].room); FX.popText(pp.x, pp.y - 60, `🗡 竜に傷+${e.n}`, 'secret'); break; }
       case 'scale': { if (e.n > 0) { const pp = board.screenPos(s, s.players[e.pid].room); FX.popText(pp.x, pp.y - 60, `<img src="${img('t_scale')}" alt="">竜鱗+${e.n}`, 'gold'); } break; }
       case 'glory': { sfx.secret(); toast(`🏆 ${esc(s.players[e.pid].name)} は「英雄の凱旋」（5点）を手に入れた`, 2500); break; }
       case 'onEscape': { toast(`🎺 ${esc(s.players[e.pid].name)} の帰還の札が効いた`, 2200); break; }
-      case 'steal': { sfx.coin(); toast(`💰 ${esc(s.players[e.pid].name)} が ${esc(s.players[e.from].name)} から金貨${e.n}を盗んだ`, 2500); break; }
+      case 'steal': { sfx.coin(2); toast(`💰 ${esc(s.players[e.pid].name)} が ${esc(s.players[e.from].name)} から金貨${e.n}を盗んだ`, 2500); break; }
       case 'mark': { const pp = board.screenPos(s, e.room); FX.popText(pp.x, pp.y - 60, '✉ 予告状', 'secret'); break; }
       case 'yokoku': { sfx.secret(); toast(`✉ ${esc(s.players[e.pid].name)} は予告どおりに秘宝を盗んだ（+7点）`, 2800); break; }
       case 'stash': { toast(`🗝 ${esc(s.players[e.pid].name)} は札を隠し金庫に伏せた`, 1800); break; }
       case 'hold': { const p = slotPos(e.row); p && FX.popText(p.x, p.y, '取り置き', 'secret'); break; }
       case 'delayed': { if (e.pid === app.me) toast('⏳ 遅れて効く札が効いた', 1800); break; }
-      case 'collapse': { sfx.bad(); toast(`🪨 ${esc(s.players[e.pid].name)} が通路を崩してふさいだ`, 2500); break; }
-      case 'dig': { sfx.step(); toast(`⛏ ${esc(s.players[e.pid].name)} が新しい抜け穴を掘った`, 2500); break; }
+      case 'collapse': { sfx.rocks(); toast(`🪨 ${esc(s.players[e.pid].name)} が通路を崩してふさいだ`, 2500); break; }
+      case 'dig': { sfx.dig(); toast(`⛏ ${esc(s.players[e.pid].name)} が新しい抜け穴を掘った`, 2500); break; }
       case 'shift': { const pp = board.screenPos(s, e.to); FX.popText(pp.x, pp.y - 60, `秘宝（${e.v}点）が転がった`, 'secret'); break; }
       case 'replace': { sfx.card(); const p = slotPos(e.row); p && FX.popText(p.x, p.y, '入れ替え', 'secret'); break; }
     }
@@ -492,7 +521,8 @@ function render() {
   const ts = s.ts || { sk: 0, sw: 0, bt: 0 };
   // 上の帯
   const cur = s.players[s.turn];
-  $('#turninfo').innerHTML = s.over ? 'ゲーム終了' : `第${s.round}ラウンド　<b style="color:${COLORS[s.turn]}">${esc(cur.name)}</b> の番` + (s.log.length ? `<div class="ticker">${esc(E.logText(s.log[s.log.length - 1], me))}</div>` : '');
+  const wm = waitingOnMe(s);
+  $('#turninfo').innerHTML = s.over ? 'ゲーム終了' : `第${s.round}ラウンド　` + (wm && s.turn === me ? '<span class="youturn">あなたの番</span>' : `<b style="color:${COLORS[s.turn]}">${esc(cur.name)}</b> の番` + (wm ? ' <span class="youturn">あなたが選ぶ番</span>' : '')) + (s.log.length ? `<div class="ticker">${esc(E.logText(s.log[s.log.length - 1], me))}</div>` : '');
   $('#rage').innerHTML = '<span class="lbl">竜の怒り</span>' + R.rageTrack.map((v, i) => `<span class="rg ${i === s.rage ? 'on' : ''} ${i < s.rage ? 'past' : ''}">${v}</span>`).join('')
     + (E.dangerCount(s) ? `<span class="dangerbadge" title="列の危険札で、襲撃の玉が増える">危険+${E.dangerCount(s)}</span>` : '');
   const inBag = s.players.map(q => q.bag);
@@ -919,9 +949,9 @@ function showRules() {
   <li><b>昇降機</b>（鉱山・左右に1本ずつ）: 上層と深層を結ぶ通路。通るとき金貨1。</li>
   <li><b>蜘蛛の巣</b>（巣・10本）: 最初に通る人が剣1（剣がなければ足+1）で払う。払った人は<b>巣の点</b>（1〜4・自分にだけ見える）をもらう。払われた巣はだれでもふつうに通れる。</li>
   <li><b>🕸 絹の繭</b>（巣・6部屋）: 剣1で切り開くまで中身（秘密か金貨5）が取れない。開いた繭は、まだ取っていない人ならだれでも取れる。</li>
-  <li><b>女王蜘蛛の蓄え</b>（巣・常設に4枚）: 技8で使う。それぞれ1回だけ（金貨7／回復2と黄金の聖典／足2剣2金貨2／物音−4と黄金の聖典）。</li></ul></div>
+  <li><b>女王蜘蛛の蓄え</b>（巣・常設に4枚）: 技8で使う。それぞれ1回だけ（金貨7／回復2と黄金の聖典／足3剣3金貨4／物音−4と黄金の聖典）。</li></ul></div>
   <div class="rsec" data-pk="ape"><h3>地図「古猿の密林」「古猿の神殿」（拡張「古猿の神殿」）</h3><ul>
-  <li>どちらかの地図を選ぶと拡張が必ず入り、拡張の札が札のプールに加わる（密林22枚・神殿25枚。プールから山札100枚を選ぶ）。どちらの地図でも、市場に<b>時戻しの砂時計</b>（買ったとき竜の袋から自分の玉を3つ取り除く・5点）が2つ加わる。</li>
+  <li>どちらかの地図を選ぶと拡張が必ず入り、拡張の札が札のプールに加わる（密林22枚・神殿25枚。プールから山札100枚を選ぶ）。どちらの地図でも、市場に<b>時戻しの砂時計</b>（金貨5。買ったとき竜の袋から自分の玉を3つ取り除く・8点）が2つ加わる。</li>
   <li><b>からくり部品</b>: 歯車⚙・ばね🌀・油壺🏺の3種類。</li>
   <li><b>密林</b>: 部品は通路に置かれていて、歩いて通ると拾う（瞬間移動では拾えない）。常設の<b>石の番兵</b>（剣3・全部で3回）を倒すと、番兵の部品を1つ選んでもらう。ゲームの終わりに部品は<b>種類ごとに 数×数 点</b>（1つ1点・2つ4点・3つ9点・4つ16点…）。つたの通路（物音+1）がある。</li>
   <li><b>神殿</b>: 最初に部品を3つ配る（中身は本人にだけ見える・点にならない）。<b>歯車の部屋</b>（印つき）は向きによって通れる通路が変わる（暗い通路は閉じている）。同じ印の部品を1つ使うと、自分がいる歯車の部屋か隣の歯車の部屋を好きな向きに回せる（市場の欄のボタン）。<b>竜の襲撃のたびに</b>くじで、ある印の部屋・全部の部屋が1つ回る（回らないこともある）。どの向きでも、入口から戻れなくなることはない。</li></ul></div>
@@ -990,13 +1020,16 @@ function init() {
     if (left && !confirm(`${left}が残っています。手番を終えますか？`)) return;
     act({ t: 'end' });
   };
-  $('#btn-sound').onclick = () => { const on = audio.toggle(); $('#btn-sound').textContent = on ? '🔊' : '🔇'; };
-  $('#btn-sound').textContent = audio.on ? '🔊' : '🔇';
+  const soundLbl = () => { $('#btn-sound').textContent = audio.on ? '🔊' : '🔇'; $('#btn-sound').title = `効果音: ${audio.on ? 'オン' : 'オフ'}（押して切り替え）`; };
+  const bellLbl = () => { $('#btn-bell').textContent = audio.turn ? '🔔' : '🔕'; $('#btn-bell').title = `自分の番の知らせの音: ${audio.turn ? 'オン' : 'オフ'}（押して切り替え。効果音とは別）`; };
+  $('#btn-sound').onclick = () => { const on = audio.toggle(); soundLbl(); toast(on ? '🔊 効果音: オン' : '🔇 効果音: オフ（自分の番の知らせの音は 🔔 で別に切り替え）', 2600); };
+  $('#btn-bell').onclick = () => { const on = audio.toggleTurn(); bellLbl(); toast(on ? '🔔 自分の番の知らせの音: オン' : '🔕 自分の番の知らせの音: オフ', 2200); if (on) audio.bell(); };
+  soundLbl(); bellLbl();
   $('#btn-fast').onclick = () => { FX.setSpeed(FX.speed === 1 ? 2 : 1); $('#btn-fast').classList.toggle('on', FX.speed > 1); };
   $('#btn-log').onclick = () => $('#logwrap').classList.toggle('open');
   $('#btn-help').onclick = showRules;
   $("#btn-deck").onclick = () => showDeck();
   $('#chatin').addEventListener('keydown', e => { if (e.key === 'Enter') { sendChat(e.target.value); e.target.value = ''; } });
-  window.__ryu = { app, E, setAuto(v) { app.auto = v; kickBot(); }, render, enqueue, testDragon() { const s = app.s; s.fx = []; s.players.forEach(p => p.clank += 2); E.dragonAttack(s, 2); enqueue(s, s.fx.slice()); } };
+  window.__ryu = { app, E, sfx, audio, setAuto(v) { app.auto = v; kickBot(); }, render, enqueue, testDragon() { const s = app.s; s.fx = []; s.players.forEach(p => p.clank += 2); E.dragonAttack(s, 2); enqueue(s, s.fx.slice()); } };
 }
 init();

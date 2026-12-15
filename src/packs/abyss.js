@@ -26,7 +26,7 @@ export default {
   ],
   marketAdd: [
     { id: 'purge', name: '札の処分', count: 99, price: 4, service: 'purge', mapOnly: A, desc: '山札・手札・捨て札から1枚を除外する（何度でも）' },
-    { id: 'nk_bag', name: '奈落の背負い袋', count: 2, price: 7, shop: A, as: 'bag', mapOnly: A, desc: '秘宝をもう1つ持てる' },
+    { id: 'nk_bag', name: '奈落の背負い袋', count: 2, price: 5, shop: A, /* 2026.12.16 金貨7 → 5（深層の市場の大きな袋は6で、高くて行きにくいだけだった） */ as: 'bag', mapOnly: A, desc: '秘宝をもう1つ持てる' },
     { id: 'nk_yaku', name: '竜血の秘薬', count: 3, price: 5, shop: A, onBuy: [{ heal: 3 }, { bagBack: 2 }], mapOnly: A, desc: '買ったとき体力3回復・竜の袋から自分の玉を2つ取り除く' },
     { id: 'nk_kaeri', name: '帰り道の巻物', count: 2, price: 6, shop: A, onBuy: [{ bt: 3 }, { ignoreTunnelMonsters: 1 }], mapOnly: A, desc: '買った手番、足+3・通路の牙を無視する' },
     { id: 'nk_kanmuri', name: '奈落の宝冠', count: 2, price: 10, shop: A, vp: 15, mapOnly: A, desc: '持っていると15点' },
@@ -49,7 +49,7 @@ export default {
 
   cards: {
     // 最下層でだけ戦える怪物（常設・数に限りあり）
-    nk_mukade: { name: '奈落の大百足', type: 'monster', sw: 4, reserve: true, limited: true, roomOnly: A, reward: [{ gd: 4 }, { heal: 1 }] },
+    nk_mukade: { name: '奈落の大百足', type: 'monster', sw: 4, reserve: true, limited: true, roomOnly: A, reward: [{ gd: 6 }, { heal: 2 }] }, // 2026.12.16 金貨4・回復1 → 金貨6・回復2（上層でも戦える剣4の怪物と同じ報酬だった）
     nk_kage: { name: '深淵の影騎士', type: 'monster', sw: 6, reserve: true, limited: true, roomOnly: A, reward: [{ gd: 5 }, { tok: 'nk_trophy' }] },
     nk_nushi: { name: '奈落の主', type: 'monster', sw: 9, reserve: true, limited: true, roomOnly: A, reward: [{ gd: 6 }, { tok: 'nk_kubikazari' }] },
     // 最下層でだけ手に入る札（常設・数に限りあり）

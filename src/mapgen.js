@@ -1,4 +1,6 @@
 // ランダム地図の生成と検査。同じ種（seed）からは必ず同じ地図ができる（通信相手も同じ地図を作れる）。
+// そのため、並べ替え（sort）の比べ方の中でくじ（R()）を引かないこと。比べる回数は JS の実装ごとに違う。
+// どの環境でも同じかは tests/mapprint.js で確かめる（Node は tests/test.js、ブラウザはコンソールから）。
 //
 // 形の決め方:
 //   入口（1部屋）→ 上層 4 段 → 深層 6 段。各段 2〜4 部屋を左右にばらして置く。
@@ -248,7 +250,10 @@ export function attempt(R) {
   const onWay = r => deepRooms.filter(d => hop.get(1).get(r.id) + hop.get(r.id).get(d.id) === hop.get(1).get(d.id)).length;
   const mNames = R.shuffle(MARKET_NAMES.slice());
   for (const cands of [upper.filter(r => rowOf(r) >= 2 && rowOf(r) <= 4), deepRooms.filter(r => rowOf(r) === 5)]) {
-    const r = R.shuffle(cands.slice()).sort((a, b) => onWay(b) - onWay(a) + (R() - 0.5) * 4)[0];
+    // 部屋ごとに「道の上にある度合い＋くじ」を先に決めて、いちばん大きい部屋を選ぶ。
+    // 並べ替え（sort）の比べ方の中でくじを引いてはいけない: 比べる回数と順番は JS の実装ごと
+    // （Node とブラウザ、同じブラウザでも最適化の前後）に違うので、くじの減り方がずれて地図が変わってしまう（2026.12.16 に直した）
+    const r = R.shuffle(cands.slice()).map(x => [x, onWay(x) + R() * 4]).reduce((b, x) => (x[1] > b[1] ? x : b))[0];
     r.market = true; r.name = mNames.pop();
   }
   // 40点（ロマン枠）: 必ず最下段。つながる部屋（2つまで）をすべて水晶洞にして、必ず水晶洞を通って入るようにする
@@ -293,24 +298,10 @@ export function attempt(R) {
     if (!rooms.every(r => f.has(r.id) && b.has(r.id)) || rooms.some(r => f0.has(r.id) && !b0.has(r.id))) delete t.oneway;
   }
 
-  // 秘宝: 入口からの足で並べ、近い順に小さい点を置く。互いに隣り合わない。
+  // 秘宝: 点が高いほど深い段に置き、なるべく互いに隣り合わないようにする。
   const dist = dijkstra(m, 1, { key: true });
   const adj = new Map(rooms.map(r => [r.id, new Set()]));
   for (const t of tunnels) { adj.get(t.a).add(t.b); adj.get(t.b).add(t.a); }
-  const place = (cands, values) => {
-    const chosen = [];
-    for (const r of R.shuffle(cands.slice())) {
-      if (chosen.length >= values.length) break;
-      if (chosen.some(c => adj.get(c.id).has(r.id))) continue;
-      chosen.push(r);
-    }
-    // 離して置けないときは隣り合ってもよい
-    for (const r of R.shuffle(cands.slice())) { if (chosen.length >= values.length) break; if (!chosen.includes(r)) chosen.push(r); }
-    if (chosen.length < values.length) return false;
-    chosen.sort((a, b) => dist.get(a.id)[0] - dist.get(b.id)[0] || R() - 0.5);
-    chosen.forEach((r, k) => r.artifact = values[k]);
-    return true;
-  };
   // 秘宝は深層の2段目から下（深層に入って1歩は歩かないと取れない）。40点以外は40点より足2以上近い部屋に
   const d40 = dist.get(r40.id)[0];
   // 点が高いほど深い段に置く: 15 は深層2段目、20 は2〜3段目、25 は3〜4段目、30 は4〜5段目（40 は最下段）

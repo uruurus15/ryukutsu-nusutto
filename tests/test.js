@@ -71,6 +71,8 @@ for (const pk of PACKS) {
     if (JSON.stringify(G.generateMap(k * 104729)) !== JSON.stringify(m)) bad('ランダム地図が同じ種で変わる');
   }
   if (ng) console.log(`ランダム地図 基準外 ${ng}/100`);
+  // どの環境でも同じ地図になるか（指紋・並べ替えの方法に左右されないか。ブラウザでも同じものを確かめられる: tests/mapprint.js）
+  { const r = (await import('./mapprint.js')).checkMapPrints(); for (const p of r.problems) bad('地図の指紋: ' + p); }
   // 地下墓地: 仕掛けの数・同じ種で同じ地図・山札が拡張の100枚に入れ替わる
   for (let k = 1; k <= 60; k++) {
     const m = G.generateCatacomb(k * 7919);
@@ -171,7 +173,7 @@ function invariants(s, tag) {
   });
   const rowN = s.row.filter(Boolean).length;
   if (s.dragon < 0) bad(`${tag}: dragon<0`);
-  const m = maskFor(s, 0); if (m.players[1]?.hand.length) bad('mask');
+  const m = maskFor(s, 0); if (!s.over && m.players[1]?.hand.length) bad('mask'); // 終わったあとは全員の札を見せる（仕様）
 }
 for (let g = 0; g < N; g++) {
   const np = NP[g % NP.length];

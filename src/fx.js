@@ -1,5 +1,6 @@
 // 演出: 竜の炎（canvas パーティクル）、斬撃、ポップアップ、バナー、カードの移動
-const wait = ms => new Promise(r => setTimeout(r, ms));
+// 画面が裏に回っている（別のタブを見ている）ときは待たない。裏のタブはタイマーが大きく遅らされ、自分の番の知らせまで遅れるため
+const wait = ms => typeof document !== 'undefined' && document.hidden ? Promise.resolve() : new Promise(r => setTimeout(r, ms));
 export { wait };
 let layer, cv, ctx, parts = [], running = false;
 export let speed = 1;
@@ -75,6 +76,8 @@ export async function banner(text, cls = '', ms = 1300) {
   const d = el(`<div class="bn-in">${text}</div>`, 'banner ' + cls);
   await W(ms); d.classList.add('out'); await W(300); d.remove();
 }
+// 自分の番になったとき、画面のふちを金色に光らせる
+export function turnFlash() { const d = el('', 'turnflash'); setTimeout(() => d.remove(), 1700); }
 export function slash(x, y, big = false) {
   const d = el('<i></i><i></i><i></i>', 'slash' + (big ? ' big' : ''), x, y);
   sparkle(x, y, 18, 200);

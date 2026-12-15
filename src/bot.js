@@ -1,15 +1,25 @@
 // CPU。dispatch に渡す行動を1つ返す。
-import { defs, card, exits, canMove, moveCost, capacity, adjacent, isDeep, supply, room, canBuy, secretDef, rotateChoices, PART_KINDS, shopAt, itemPrice } from './engine.js';
+import { defs, card, exits, canMove, moveCost, capacity, adjacent, isDeep, supply, room, canBuy, secretDef, rotateChoices, PART_KINDS, shopAt, itemPrice, dangerCount, vpRule, score } from './engine.js';
 const purgeTried = new WeakMap(); // 手番ごとに札の処分をした（しようとした）か
 const rotTried = new WeakMap(); // 手番ごとに歯車を回そうとした回数（s.ts をキーに）
 
 // 体力の上限（判断のしきい値はこれに対する割合で決める）
 const hpMax = s => defs(s).rules.health;
+// 秘宝の値打ち（2026.12.16 ユーザーの希望）: 深い所の高い秘宝ほど上乗せして、CPUもできるだけ深く潜る。
+// 点どおりに比べると、近くの安い秘宝を拾ってすぐ帰るのが得になり、カウントダウンも早く始まって、最下層へ潜りたい人の遊びが損なわれる。
+// 上乗せ = その地図でいちばん安い秘宝との差（基本の地図: 40点 → 65、奈落の大竜窟: 75点 → 120）
+const artMin = new WeakMap();
+function artU(s, v) {
+  const M = defs(s).map; let lo = artMin.get(M);
+  if (lo == null) { lo = Math.min(...M.rooms.filter(r => r.artifact).map(r => r.artifact)); artMin.set(M, lo); }
+  return v + Math.max(0, v - lo);
+}
 
 export function cardValue(s, id, p) {
   const c = card(s, id);
   if (!c) return 0;
   let v = 0;
+  // 足は1.3 → 2.5（2026.12.16。手番に1〜2歩しか動けず、足がいちばん足りない。対戦で確かめた）
   // 列に強い怪物がいるほど剣の価値が上がる
   const swW = 0.8 + 0.15 * s.row.filter(id => id && card(s, id).type === 'monster' && card(s, id).sw >= 3).length;
   // デッキの武器の割合が高いほど「ほかの武器が場にあれば」が当たりやすい
@@ -17,7 +27,7 @@ export function cardValue(s, id, p) {
   const weaponOdds = Math.min(0.9, 0.25 + 1.2 * mine.filter(x => card(s, x)?.tags?.includes('weapon')).length / Math.max(1, mine.length));
   const walk = ops => {
     for (const o of ops || []) {
-      v += (o.sk || 0) * 1 + (o.sw || 0) * swW + (o.bt || 0) * 1.3 + (o.gd || 0) * 0.9 + (o.draw || 0) * 1.4 + (o.heal || 0) * (p.dmg > hpMax(s) * 0.35 ? 1.5 : 0.6);
+      v += (o.sk || 0) * 1 + (o.sw || 0) * swW + (o.bt || 0) * 2.5 + (o.gd || 0) * 0.9 + (o.draw || 0) * 1.4 + (o.heal || 0) * (p.dmg > hpMax(s) * 0.35 ? 1.5 : 0.6);
       v -= (o.cl || 0) * 0.45;
       if (o.tele) v += 1.5;
       if (o.trash) v += 0.6;
@@ -52,8 +62,9 @@ export function cardValue(s, id, p) {
 // 最短経路（足の数＋怪物の重み）
 function plan(s, pid) {
   const p = s.players[pid], M = defs(s).map;
-  const dist = new Map([[p.room, 0]]), prev = new Map();
+  const dist = new Map([[p.room, 0]]), prev = new Map(), raw = new Map([[p.room, 0]]);
   const q = [p.room];
+  const bpt = bootsPerTurn(s, p), cur = s.turn === pid ? (s.ts?.bt || 0) : 0;
   const weight = e => moveCost(e.t, s, pid) + (e.t.mon || 0) * (p.dmg >= hpMax(s) * 0.55 ? 2.5 : 0.9) + (e.t.noise || 0) * 0.4 + (room(s, e.to)?.flooded && !p.items.diving ? 0.5 : 0) + (e.t.curse || 0) * 2.2 + (e.t.web && s.webs?.[e.t.a + '-' + e.t.b] == null && !(s.turn === pid && s.ts?.sw >= 1) ? 0.5 : 0) + (e.t.lift ? 0.6 : 0) - (s.tparts?.[e.i] ? 0.4 : 0);
   while (q.length) {
     q.sort((a, b) => dist.get(a) - dist.get(b));
@@ -64,8 +75,8 @@ function plan(s, pid) {
       if (e.t.blade && !(s.turn === pid && (s.ts?.sw || 0) >= e.t.blade)) continue;
       if (e.to === 0 && !p.artifacts.length) continue;
       if (e.t.lift && p.gold < 1) continue;
-      const d = dist.get(u) + weight(e) + (room(s, e.to)?.crystal ? 0.5 : 0);
-      if (!dist.has(e.to) || d < dist.get(e.to)) { dist.set(e.to, d); prev.set(e.to, { from: u, e }); q.push(e.to); }
+      const c = moveCost(e.t, s, pid), r0 = raw.get(u), d = dist.get(u) + weight(e) + (room(s, e.to)?.crystal ? 0.5 : 0) + (r0 + c <= cur ? 0 : waitPen(c, bpt));
+      if (!dist.has(e.to) || d < dist.get(e.to)) { dist.set(e.to, d); raw.set(e.to, room(s, e.to)?.crystal ? 1e9 : r0 + c); prev.set(e.to, { from: u, e }); q.push(e.to); }
     }
   }
   return { dist, prev };
@@ -76,36 +87,134 @@ function firstStep(pl, target, start) {
   return step;
 }
 
+// ---- 時間と体力の見積もり（2026.12.16）----
+// 深層で力尽きる・時間切れになると0点なのに、以前のCPUは「あと何手番あるか」「1手番に何歩動けるか」を見ていなかった。
+// 1手番に出せる足の見込み: デッキ全体の平均（条件つきの効果は半分、選ぶ効果は8割、引く札の分を足す）
+function bootsPerTurn(s, p) {
+  const all = [...p.deck, ...p.hand, ...p.discard, ...p.play];
+  let b = 0, d = 0;
+  const walk = (ops, w) => { for (const o of ops || []) {
+    b += (o.bt || 0) * w; d += (o.draw || 0) * w;
+    if (o.then) walk(o.then, w * 0.5); if (o.else) walk(o.else, w * 0.5);
+    if (o.choose) b += Math.max(0, ...o.choose.map(c => c.reduce((a, x) => a + (x.bt || 0), 0))) * w * 0.8;
+  } };
+  for (const id of all) walk(card(s, id)?.play, 1);
+  const n = Math.max(1, all.length);
+  return Math.max(0.6, b / n * defs(s).rules.handSize * (1 + d / n));
+}
+// 通れる通路か（plan と同じ扱い: 鍵・剣の門・昇降機）
+function passable(s, pid, e) {
+  const p = s.players[pid];
+  if (e.t.lock && !p.items.key && !s.openLocks?.[e.i] && !(p.picks > 0)) return false;
+  if (e.t.blade && !(s.turn === pid && (s.ts?.sw || 0) >= e.t.blade)) return false;
+  if (e.t.lift && p.gold < 1) return false;
+  return true;
+}
+const stepCost = (s, pid, e, bpt = 9) => { const c = moveCost(e.t, s, pid); return c + (room(s, e.to)?.crystal ? 1 : 0) + waitPen(c, bpt); }; // 水晶洞は入ると止まるので足1つ分の損と見る
+// 1手番に出せる足より高い通路は、足がそろう手番を待つことになる（2026.12.16 足跡の通路の前で何手番も立ち止まっていた）
+function waitPen(c, bpt) { const g = c - Math.max(1, bpt); return g > 0 ? g * 2.5 : 0; }
+// 各部屋から goal（関数）までの足の数（通路を逆向きにたどる）
+function distTo(s, pid, isGoal, bpt = bootsPerTurn(s, s.players[pid])) {
+  const M = defs(s).map, rev = new Map(), d = new Map(), q = [];
+  for (const r of M.rooms) for (const e of exits(s, r.id)) { if (!passable(s, pid, e)) continue; let a = rev.get(e.to); if (!a) rev.set(e.to, a = []); a.push({ from: r.id, w: stepCost(s, pid, e, bpt) }); }
+  for (const id of [0, ...M.rooms.map(r => r.id)]) if (isGoal(id)) { d.set(id, 0); q.push(id); }
+  while (q.length) { q.sort((a, b) => d.get(a) - d.get(b)); const v = q.shift(); for (const { from, w } of rev.get(v) || []) { const nd = d.get(v) + w; if (!d.has(from) || nd < d.get(from)) { d.set(from, nd); q.push(from); } } }
+  return d;
+}
+// いまの部屋から各部屋までの足の数
+function distFromHere(s, pid, bpt = bootsPerTurn(s, s.players[pid])) {
+  const p = s.players[pid], d = new Map([[p.room, 0]]), q = [p.room], raw = new Map([[p.room, 0]]), cur = s.turn === pid ? (s.ts?.bt || 0) : 0;
+  while (q.length) { q.sort((a, b) => d.get(a) - d.get(b)); const u = q.shift(); if (u === 0) continue;
+    for (const e of exits(s, u)) { if (!passable(s, pid, e) || (e.to === 0 && !p.artifacts.length)) continue; const c = moveCost(e.t, s, pid), r0 = raw.get(u), nd = d.get(u) + (r0 + c <= cur ? stepCost(s, pid, e) : stepCost(s, pid, e, bpt)); if (!d.has(e.to) || nd < d.get(e.to)) { d.set(e.to, nd); raw.set(e.to, room(s, e.to)?.crystal ? 1e9 : r0 + c); q.push(e.to); } } }
+  return d;
+}
+// 竜の襲撃1回で自分が受けるダメージの見込み（霊の玉は全員に当たる）
+function hitPerAttack(s, pid, extra = 0) {
+  const R = defs(s).rules, p = s.players[pid];
+  const n = R.rageTrack[s.rage] + extra + dangerCount(s);
+  const tot = s.dragon + (s.ghosts || 0) + s.players.reduce((a, q) => a + q.bag + q.clank, 0);
+  return tot ? n * (p.bag + p.clank + (s.ghosts || 0)) / tot : 0;
+}
+// 残りの手番（いまの手番を含む）。カウントダウン中は確定。まだなら、秘宝を持つほかの人がいちばん早く出口に着く見込み＋カウントダウン
+function timing(s, pid) {
+  const p = s.players[pid], R = defs(s).rules, L = R.countdown.length;
+  const bpt = bootsPerTurn(s, p), mine = s.turn === pid, cur = mine ? (s.ts?.bt || 0) : 0;
+  const toExit = distTo(s, pid, id => id === 0, bpt), toSafe = distTo(s, pid, id => id === 0 || !isDeep(s, id), bpt), fwd = distFromHere(s, pid, bpt);
+  let left = Infinity, cdIn = 0; // cdIn: カウントダウンが始まるまでの手番の見込み
+  if (s.countdown) left = L - s.countdown.step;
+  else { cdIn = Infinity; s.players.forEach((q, j) => { if (j === pid || q.status !== 'in' || !q.artifacts.length) return; const d = toExit.get(q.room); if (d != null) cdIn = Math.min(cdIn, Math.ceil(d / Math.max(1, bootsPerTurn(s, q)) * 1)); }); left = cdIn + L - 1; }
+  const avail = left === Infinity ? Infinity : cur + Math.max(0, left - (mine ? 1 : 0)) * bpt;
+  // 1手番あたりの竜のダメージの見込み: カウントダウン前は襲撃0.6回、カウントダウン中は1.3回（追加の玉つき）。
+  // 道のりの途中でカウントダウンが始まりそうなら、その先は激しいほうで数える
+  const calm = 0.6 * hitPerAttack(s, pid), storm = 1.3 * hitPerAttack(s, pid, s.countdown ? R.countdown[s.countdown.step] ?? 2 : 2);
+  const riskTurns = k => Math.min(k, cdIn) * calm + Math.max(0, k - cdIn) * storm;
+  // そこへ行ってから浅い層へ戻るまでに受けそうなダメージ（ばらつきの分を足す）
+  const riskRaw = rid => { if (!isDeep(s, rid) && !isDeep(s, p.room)) return 0; const k = Math.max(0, Math.ceil(((fwd.get(rid) ?? 99) + (toSafe.get(rid) ?? 99) - cur) / bpt)) + 1; return riskTurns(k); };
+  const riskVia = rid => { const D = riskRaw(rid); return D + 1.3 * Math.sqrt(D); };
+  const perTurn = s.countdown ? storm : calm;
+  return { toExit, toSafe, fwd, bpt, left, cur, avail, perTurn, riskVia, riskRaw, deep: isDeep(s, p.room), exitD: p.artifacts.length ? toExit.get(p.room) ?? 1e9 : 1e9, safeD: toSafe.get(p.room) ?? 1e9 };
+}
+// 近い浅い層の部屋（足の数、同じなら plan の重みで）
+function nearestSafe(s, T, pl) {
+  let b = null, bd = 1e9;
+  for (const [rid, d] of T.fwd) { if (rid === 0 || isDeep(s, rid)) continue; const v = d * 10 + (pl.dist.get(rid) ?? 99) * 0.01; if (v < bd) { bd = v; b = rid; } }
+  return b;
+}
+
 function chooseTarget(s, pid) {
   const p = s.players[pid], R = defs(s).rules;
   const pl = plan(s, pid);
   const hp = R.health - p.dmg;
+  const T = timing(s, pid);
+  // 深層にいて、時間（あと1手番の余裕もない）か体力（浅い層に着くまでに尽きそう）が危ない → 浅い層へ。秘宝を持っていて出口に間に合うなら出口へ
+  if (T.deep && (T.avail - T.safeD < T.bpt * 1.2 || hp - T.riskVia(p.room) <= 2)) {
+    if (p.artifacts.length && T.exitD <= T.avail) return { target: 0, pl, T };
+    const sr = nearestSafe(s, T, pl); if (sr != null) return { target: sr, pl, T };
+  }
+  // 寄り道してよいか: そこへ行ってから浅い層へ戻れる・秘宝があるなら出口に間に合う・体力が持つ
+  const okVia = rid => { const th = T.fwd.get(rid) ?? 1e9;
+    if (th + (T.toSafe.get(rid) ?? 1e9) > T.avail) return false;
+    if (p.artifacts.length && T.exitD <= T.avail && th + (T.toExit.get(rid) ?? 1e9) > T.avail) return false;
+    return hp - T.riskVia(rid) > 2; };
   const danger = (R.rageTrack[s.rage] + (s.countdown ? 2 : 0)) * (p.clank + p.bag + 1) / (s.dragon + 4 + s.players.reduce((a, q) => a + q.bag + q.clank, 0));
-  const wantOut = p.artifacts.length && (p.artifacts.length >= capacity(p) || hp <= hpMax(s) * 0.45 || s.countdown || s.round > 14 || Math.max(...p.artifacts) >= 20);
+  // 背負い袋があって、まだ持てるなら2つ目の秘宝も探す（2026.12.16 以前は20点以上を持つとすぐ帰り、買った袋が無駄になっていた）
+  const wantOut = p.artifacts.length && (p.artifacts.length >= capacity(p) || hp <= hpMax(s) * 0.45 || s.countdown || s.round > 14 || T.avail - T.exitD < T.bpt * 1.5);
   // 地下墓地: 2歩以内の仕掛け（祠・錠前の部屋・蛙の祭壇・泉）には寄り道する
   if (s.revealed && !(wantOut && s.countdown)) {
     let fb = null, fd = wantOut ? 1.5 : 2.5;
     for (const [rid, d] of pl.dist) {
-      if (rid === 0 || rid === p.room || d > fd) continue;
+      if (rid === 0 || rid === p.room || d > fd || !okVia(rid)) continue;
       const rr = room(s, rid), st = s.rooms[rid];
       const f = (rr.shrine && !p.shrines.includes(rid)) || (rr.vault && !st.opened && p.picks > 0) || (rr.idol && s.idols > 0 && !s.ts?.idol) || (rr.spring && p.dmg >= 3 && !p.artifacts.length && !s.countdown) || (rr.altar && !st.altar?.[pid] && (s.ts?.sw || 0) >= (R.altarSw || 2));
       if (f) { fb = rid; fd = d; }
     }
-    if (fb != null) return { target: fb, pl };
+    if (fb != null) return { target: fb, pl, T };
   }
-  if (wantOut) return { target: 0, pl };
+  if (wantOut) return { target: 0, pl, T };
+  // 寄り道の危なさ（2026.12.16）: 「足が間に合う見込み×体力が持つ見込み」が半分未満なら行かない。それ以外は「深層で倒れたら失う点×しくじる見込み」を値打ちから引く
+  const Phi = z => 1 / (1 + Math.exp(-1.702 * z)), kFut = Math.max(0, T.left - (s.turn === pid ? 1 : 0));
+  const pBoots = need => T.left === Infinity ? 1 : need >= 1e8 ? 0 : Phi((T.cur + kFut * T.bpt - need + 0.5) / (Math.sqrt(kFut * T.bpt * 0.6) + 0.35));
+  const atRisk = Math.max(0, score(s, pid).total);
+  const evP = rid => { const th = T.fwd.get(rid) ?? 1e9, pS = pBoots(th + (T.toSafe.get(rid) ?? 1e9)), D = T.riskRaw(rid); return pS * Phi((hp - D - 0.5) / Math.sqrt(D + 0.3)); };
+  const evPen = (rid, v) => { const th = T.fwd.get(rid) ?? 1e9, pS = pBoots(th + (T.toSafe.get(rid) ?? 1e9));
+    return (1 - evP(rid)) * (atRisk + Math.max(0, v)) + (p.artifacts.length && T.exitD <= T.avail ? (1 - pBoots(th + (T.toExit.get(rid) ?? 1e9))) * R.escapeBonus * pS : 0); };
   let best = null, bv = -1e9;
   for (const [rid, d] of pl.dist) {
-    if (rid === 0) continue;
+    if (rid === 0 || evP(rid) < 0.5) continue;
     const st = s.rooms[rid];
     let v = 0;
     if (st.artifact && p.artifacts.length < capacity(p)) {
       const deep = isDeep(s, rid);
-      v += st.artifact * (hp >= hpMax(s) * 0.65 || !deep ? 1 : 0.4) + (p.artifacts.length ? -Math.max(...p.artifacts) * 0.8 : 0);
+      v += artU(s, st.artifact) * (hp >= hpMax(s) * 0.65 || !deep ? 1 : 0.4);
     }
     if (st.secrets.length && !p.took[rid]) v += 3;
     if (room(s, rid).market && p.gold >= R.marketPrice) v += 6;
-    if (room(s, rid).abyssShop && p.gold >= 7 && !p.artifacts.length) v += 6;
+    if (room(s, rid).abyssShop) { // 奈落の商人: 背負い袋（金貨5）・宝冠（金貨10で15点）・帰り道の巻物（金貨6、秘宝を持って出口が遠いとき）
+      const m = s.market;
+      if (p.gold >= 5 && !p.artifacts.length && !p.items.bag && m.nk_bag > 0) v += 6;
+      if (p.gold >= 10 && m.nk_kanmuri > 0) v += 5;
+      if (p.gold >= 6 && p.artifacts.length && m.nk_kaeri > 0 && T.exitD >= T.bpt * 4) v += 4;
+    }
     // 地下墓地の仕掛け
     const rr = room(s, rid);
     if (rr.shrine && !p.shrines?.includes(rid)) v += (p.shrines.length + 1) * 2 + 4;
@@ -116,11 +225,11 @@ function chooseTarget(s, pid) {
     if (rr.vein && s.veins?.[rid] == null && s.turn === pid && (s.ts?.sk || 0) >= rr.vein.cost) v += rr.vein.gold + ((p.veins || 0) < 3 ? 9 : 3);
     if (rr.cocoon && !s.cocoonOpen?.[rid] && s.turn === pid && (s.ts?.sw || 0) >= 1) v += rr.cocoonGold || (rr.secret === 'big' ? 6 : 3);
     if (v <= 0) continue;
-    const sc = v - d * 2.2;
+    const sc = v - d * 2.2 - evPen(rid, v);
     if (sc > bv) { bv = sc; best = rid; }
   }
-  if (best == null) return { target: p.artifacts.length ? 0 : null, pl };
-  return { target: best, pl };
+  if (best == null) return { target: p.artifacts.length ? 0 : null, pl, T };
+  return { target: best, pl, T };
 }
 
 export function botAction(s, pid) {
@@ -167,6 +276,8 @@ export function botAction(s, pid) {
         if (i >= 0) return { zone: 'hand', i };
         i = p.discard.findIndex(c => c === 'gachan');
         if (i >= 0) return { zone: 'discard', i };
+        // 金貨を払う処分（札の処分）: 山札のガチャン！を先に。ガチャン！がもうなければやめる（忍び足に金貨4は損）
+        if (pd.price) return pd.deck && p.deck.includes('gachan') ? { zone: 'deck', id: 'gachan' } : { skip: true };
         i = p.discard.findIndex(c => c === 'shinobi');
         if (i >= 0) return { zone: 'discard', i };
         if (pd.deck) { if (p.deck.includes('gachan')) return { zone: 'deck', id: 'gachan' }; if (p.deck.includes('shinobi')) return { zone: 'deck', id: 'shinobi' }; i = p.hand.findIndex(c => c === 'shinobi'); if (i >= 0) return { zone: 'hand', i }; }
@@ -211,15 +322,27 @@ export function botAction(s, pid) {
         let b = pd.to[0], bd = 1e9; for (const r of pd.to) { const d = distFrom(s, pid, r, target); if (d < bd) { bd = d; b = r; } } return { room: b };
       }
       case 'artifact': {
-        const hp = R.health - p.dmg;
-        return { take: pd.v >= 10 || hp >= 4 || s.round > 6 || true };
+        // 通りがかりの秘宝（2026.12.16）: 取ると持てる数がいっぱいになるのに、もっと高い秘宝を目指しているなら取らない。
+        // 以前は深い秘宝へ向かう途中の部屋の安い秘宝を拾って、そのまま帰っていた
+        if (p.artifacts.length + 1 >= capacity(p)) {
+          const { target } = chooseTarget(s, pid);
+          const a = target != null && target !== p.room && target !== 0 ? s.rooms[target]?.artifact : null;
+          if (a && a > pd.v) return { take: false };
+        }
+        return { take: true };
       }
     }
   }
   if (s.turn !== pid) return null;
   // 隠し金庫: 終盤（カウントダウン中・秘宝を持っている・12ラウンド目以降）なら伏せる
   { const k = p.hand.findIndex(id => card(s, id)?.stash); if (k >= 0 && (s.countdown || p.artifacts.length || s.round >= 12)) return { t: 'stash', i: k }; }
-  if (p.hand.length) return { t: 'play', i: 0 };
+  // 出す順（2026.12.16）: 「ほかの武器・仲間・宝石が場にあれば」の札は、ほかの札を出してから。引く札は先に（引いた札も同じ順で出せる）
+  if (p.hand.length) {
+    const needsTag = ops => (ops || []).some(o => (o.if && ['weapon', 'companion', 'gem'].includes(o.if)) || o.per || needsTag(o.then));
+    let bi = 0, bs = -1;
+    p.hand.forEach((id, i) => { const c = card(s, id), sc = (needsTag(c?.play) ? 0 : 4) + ((c?.play || []).some(o => o.draw) ? 2 : 0) + (c?.tags?.length ? 1 : 0); if (sc > bs) { bs = sc; bi = i; } });
+    return { t: 'play', i: bi };
+  }
   { const id = p.deck.find(x => card(s, x).bottom); if (id) return { t: 'playDeck', id }; }
   // 取っておいた秘密を使う
   for (const id of p.secrets) {
@@ -237,26 +360,41 @@ export function botAction(s, pid) {
     if (can('nk_yaku') && (p.dmg >= 3 || p.bag >= 4)) return { t: 'market', item: 'nk_yaku' };
     if (can('nk_kanmuri')) return { t: 'market', item: 'nk_kanmuri' };
   }
-  // 札の処分（奈落の大竜窟の市場）: 弱い最初の札を1手番1枚
-  if (sh.market && can('purge') && !purgeTried.get(ts) && !s.countdown && [...p.hand, ...p.discard, ...p.deck].some(x => x === 'gachan' || x === 'shinobi')) { purgeTried.set(ts, 1); return { t: 'market', item: 'purge' }; }
+  // 札の処分（奈落の大竜窟の市場）: ガチャン！を1手番1枚、8ラウンドまで（2026.12.16 金貨は点なので、忍び足や終盤の処分は損だった）
+  if (sh.market && can('purge') && !purgeTried.get(ts) && !s.countdown && s.round <= 8 && [...p.hand, ...p.discard, ...p.deck].includes('gachan')) { purgeTried.set(ts, 1); return { t: 'market', item: 'purge' }; }
   // 市場
+  // 時戻しの砂時計（金貨5で8点・自分の玉を3つ戻す）: 袋に自分の玉が2つ以上あれば冠より先に（冠は金貨6なので、この門の外で見る）
+  if (sh.market && can('tokimodoshi') && p.bag >= 2 && !s.countdown) return { t: 'market', item: 'tokimodoshi' };
   if (sh.market && p.gold >= R.marketPrice) {
     if (!p.items.bag && s.market.bag > 0 && p.artifacts.length >= 1 && !s.countdown) return { t: 'market', item: 'bag' };
     if (s.market.diving > 0 && !p.items.diving && !p.artifacts.length && !s.countdown) return { t: 'market', item: 'diving' };
     if (s.market.crown > 0) return { t: 'market', item: 'crown' };
-    if (s.market.tokimodoshi > 0 && p.bag >= 3) return { t: 'market', item: 'tokimodoshi' };
+    if (can('tokimodoshi') && (p.bag >= 2 || !(s.market.crown > 0))) return { t: 'market', item: 'tokimodoshi' }; // 金貨5で8点（冠の次に得）
     if (s.market.gofu > 0 && (p.dmg >= 1 || p.gold >= R.marketPrice + 3)) return { t: 'market', item: 'gofu' };
     if (!p.items.key && s.market.key > 0) return { t: 'market', item: 'key' };
   }
   // 歯車の部屋: 部品を使って回すと目的地へ近くなるなら回す（1手番2回まで）
   if (s.gears && (rotTried.get(ts) || 0) < 2) { const { opts } = rotateChoices(s, pid, true); if (opts.length && bestGear(s, pid, opts) >= 0) { rotTried.set(ts, (rotTried.get(ts) || 0) + 1); return { t: 'rotate' }; } }
   // 移動（足を先に使い切る）
-  const { target, pl } = chooseTarget(s, pid);
+  const { target, pl, T } = chooseTarget(s, pid);
   if (target != null && target !== p.room) {
     const e = firstStep(pl, target, p.room);
     if (e && canMove(s, pid, e).ok) {
+      // 脱出すると、その手番の残りの技・剣はもう使えない → 先に点になる札・怪物を取る（2026.12.16。以前は平均で技4.8を捨てていた）
+      if (e.to === 0) { const b = shopping(s, pid, 0); if (b) return b; }
       const hurt = Math.max(0, (e.t.mon || 0) - ts.sw);
       if (!(hurt && R.health - p.dmg <= hurt + 1)) return { t: 'move', tunnel: e.i };
+    }
+    // その一歩は足りない・危ない → 払える別の一歩で目的地に近づけるなら、そちらへ（2026.12.16）
+    if (e) {
+      const dT = distTo(s, pid, id => id === target, T.bpt), here = dT.get(p.room) ?? 1e9;
+      let bx = null, bd = here;
+      for (const x of exits(s, p.room)) {
+        if (x.i === e.i || !passable(s, pid, x) || !canMove(s, pid, x).ok || (x.to === 0 && !p.artifacts.length)) continue;
+        const hx = Math.max(0, (x.t.mon || 0) - ts.sw); if (hx && R.health - p.dmg <= hx + 1) continue;
+        const v = dT.get(x.to) ?? 1e9; if (v < bd) { bd = v; bx = x; }
+      }
+      if (bx) return { t: 'move', tunnel: bx.i };
     }
   }
   // 鉱脈を掘る（掘るとその手番は歩けないので、動き終わってから）
@@ -269,34 +407,8 @@ export function botAction(s, pid) {
       if (c.type === 'monster' && c.sw === ts.sw + 1) { ts.sw++; const ok = canBuy(s, pid, id, i).ok; ts.sw--; if (ok) return { t: 'spendScale', as: 'sw' }; }
       if (c.type === 'card' && cardValue(s, id, p) >= 2.2) { ts.sk++; const ok = canBuy(s, pid, id, i).ok; ts.sk--; if (ok && !canBuy(s, pid, id, i).ok) return { t: 'spendScale', as: 'sk' }; } }
   }
-  // 怪物退治
-  let bm = null, bmv = 0;
-  s.row.forEach((id, i) => { if (!id) return; const c = card(s, id); if (c.type === 'monster' && canBuy(s, pid, id, i).ok) { const v = c.sw + 1 + (c.danger || 0) * 2; if (v > bmv) { bmv = v; bm = { t: 'buy', row: i }; } } });
-  if (bm) return bm;
-  // 購入
-  let best = null, bv = 0.8;
-  s.row.forEach((id, i) => {
-    if (!id) return; const c = card(s, id);
-    if (c.type === 'monster' || !canBuy(s, pid, id, i).ok) return;
-    let v = c.type === 'device' ? deviceValue(s, pid, c) : cardValue(s, id, p) + c.cost * 0.25;
-    if (v > bv) { bv = v; best = { t: 'buy', row: i }; }
-  });
-  for (const [id, n] of Object.entries(s.reserve)) {
-    if (!(n > 0)) continue; const c = card(s, id);
-    if (c.type === 'monster') continue;
-    if (!canBuy(s, pid, id).ok) continue;
-    const v = (c.type === 'device' ? deviceValue(s, pid, c) : cardValue(s, id, p)) + c.cost * 0.2 - 0.3;
-    if (v > bv) { bv = v; best = { t: 'buy', res: id }; }
-  }
-  // 常設の怪物: 倒せるなかで金貨の多いもの（深層の岩喰い鬼など）。報酬が金貨3以上なら買い物より先に
-  const gdOf = id => (card(s, id).reward || []).reduce((a, o) => a + (o.gd || 0), 0);
-  // 石の番兵（古猿の密林）
-  if (s.guard?.length && s.reserve.banpei > 0 && canBuy(s, pid, 'banpei').ok) return { t: 'buy', res: 'banpei' };
-  // 墓守の王: 呪いが2つ以上あれば剣3で解く
-  if ((p.curses || 0) >= 2 && s.reserve.boshu2 > 0 && canBuy(s, pid, 'boshu2').ok) return { t: 'buy', res: 'boshu2' };
-  const mons = Object.keys(s.reserve).filter(id => card(s, id).type === 'monster' && s.reserve[id] > 0 && canBuy(s, pid, id).ok).sort((a, b) => gdOf(b) - gdOf(a));
-  if (mons.length && (gdOf(mons[0]) >= 3 || !best)) return { t: 'buy', res: mons[0] };
-  if (best) return best;
+  // 怪物退治・購入。終盤（残りの手番で、買った札があまり出せない）は効果を軽く、点を重く見る
+  { const b = shopping(s, pid, lateFactor(s, pid, T)); if (b) return b; }
   // 水没した部屋で手番を始めたら、終わる前に乾いた部屋へ出る（潮騒の洞窟）
   if (ts.wet && room(s, p.room)?.flooded) {
     const e = exits(s, p.room).filter(x => x.to !== 0 && !room(s, x.to)?.flooded && canMove(s, pid, x).ok && !((x.t.mon || 0) > ts.sw))[0];
@@ -304,6 +416,55 @@ export function botAction(s, pid) {
   }
   return { t: 'end' };
 }
+// 怪物退治と購入。lf: 買った札がこのあと出せる見込み（1=ふだん、0=もう出せない＝脱出の直前・最後の手番）
+function shopping(s, pid, lf) {
+  const p = s.players[pid], D = defs(s), R = D.rules, ts = s.ts;
+  const all = [...p.deck, ...p.hand, ...p.discard, ...p.play];
+  // 終盤の値打ち: 効果は lf の分だけ、点（vp・数える点）は満額、買ったときの金貨も点
+  const late = (id, c, v) => {
+    if (lf >= 1) return v;
+    const vp = (c.vp || 0) + (c.vpRule ? vpRule(s, pid, c.vpRule, [...all, id]) : 0);
+    const gold = [...(c.acquire || c.onBuy || []), ...(c.type === 'device' ? c.reward || [] : [])].reduce((a, o) => a + (o.gd || 0), 0);
+    return v * lf + (vp + gold) * (1 - lf);
+  };
+  // 怪物退治
+  let bm = null, bmv = 0;
+  s.row.forEach((id, i) => { if (!id) return; const c = card(s, id); if (c.type === 'monster' && canBuy(s, pid, id, i).ok) { const v = c.sw + 1 + (c.danger || 0) * 2; if (v > bmv) { bmv = v; bm = { t: 'buy', row: i }; } } });
+  if (bm) return bm;
+  // 購入
+  let best = null, bv = 0.8 * lf + 0.5 * (1 - lf);
+  s.row.forEach((id, i) => {
+    if (!id) return; const c = card(s, id);
+    if (c.type === 'monster' || !canBuy(s, pid, id, i).ok) return;
+    let v = late(id, c, (c.type === 'device' ? deviceValue(s, pid, c) : cardValue(s, id, p)) + c.cost * 0.25);
+    if (v > bv) { bv = v; best = { t: 'buy', row: i }; }
+  });
+  for (const [id, n] of Object.entries(s.reserve)) {
+    if (!(n > 0)) continue; const c = card(s, id);
+    if (c.type === 'monster') continue;
+    if (!canBuy(s, pid, id).ok) continue;
+    const v = late(id, c, (c.type === 'device' ? deviceValue(s, pid, c) : cardValue(s, id, p)) + c.cost * 0.2 - 0.3);
+    if (v > bv) { bv = v; best = { t: 'buy', res: id }; }
+  }
+  // 常設の怪物: 倒せるなかで金貨の多いもの（深層の岩喰い鬼など）。報酬が金貨3以上なら買い物より先に
+  // 常設の怪物の値打ち: 金貨＋点の札（影騎士の兜6点・奈落の主の牙飾り15点）＋回復−呪い（2026.12.16 以前は金貨だけで比べていて、点の札を見ていなかった）
+  const gdOf = id => (card(s, id).reward || []).reduce((a, o) => a + (o.gd || 0) + (o.tok ? secretDef(s, o.tok)?.vp || 0 : 0) + (o.heal ? Math.min(o.heal, p.dmg) * 0.8 : 0) - (o.curse || 0) * (R.curseVp || 2), 0);
+  // 石の番兵（古猿の密林）
+  if (s.guard?.length && s.reserve.banpei > 0 && canBuy(s, pid, 'banpei').ok) return { t: 'buy', res: 'banpei' };
+  // 墓守の王: 呪いが2つ以上あれば剣3で解く
+  if ((p.curses || 0) >= 2 && s.reserve.boshu2 > 0 && canBuy(s, pid, 'boshu2').ok) return { t: 'buy', res: 'boshu2' };
+  const mons = Object.keys(s.reserve).filter(id => card(s, id).type === 'monster' && s.reserve[id] > 0 && canBuy(s, pid, id).ok).sort((a, b) => gdOf(b) - gdOf(a));
+  if (mons.length && (gdOf(mons[0]) >= 3 || !best)) return { t: 'buy', res: mons[0] };
+  if (best) return best;
+  return null;
+}
+// 買った札が残りの手番で出せる見込み（0〜1）。残りが分からないときは1
+function lateFactor(s, pid, T) {
+  if (!T || T.left === Infinity) return 1;
+  const p = s.players[pid], n = p.deck.length + p.hand.length + p.discard.length + p.play.length + 1;
+  return Math.max(0, Math.min(1, (T.left - 1) * defs(s).rules.handSize / n));
+}
+
 function deviceValue(s, pid, c) {
   const p = s.players[pid];
   let v = 0;

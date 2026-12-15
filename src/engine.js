@@ -4,7 +4,8 @@ import { compose, mapPack, MAP_GEN } from './packs/index.js';
 
 const cache = new Map();
 export function defs(s) {
-  // genMap: ホストが作った地図（状態に入れて全員に配る。ブラウザごとに作り直すと計算の誤差で地図がずれることがあるため）
+  // genMap: ホストが作った地図（状態に入れて全員に配る）。以前は並べ替えの実装の違いでブラウザごとに地図がずれていた
+  // （2026.12.16 に直した）。版の違う相手とも同じ地図で遊べるように、今も配る
   const k = s.packs.join(',') + '|' + s.mapId + (s.genMap ? '|g' : '');
   if (!cache.has(k)) { if (cache.size > 30) cache.clear(); cache.set(k, compose(s.packs, s.mapId, s.genMap)); }
   return cache.get(k);

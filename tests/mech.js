@@ -623,7 +623,7 @@ const playIds = (s, ids) => { const p = s.players[s.turn]; p.hand = ids.slice();
   ok(!s.pend && p.gold === 1 && !p.deck.includes('gachan') && p.trashed.includes('gachan') && s.market.purge === 99, 'purge from deck');
   // 奈落の商人の品は市場では買えず、商人の部屋で買える
   p.gold = 20; ok(dispatch(s, 0, { t: 'market', item: 'nk_bag' }).err, 'abyss item not at market');
-  p.room = shop.id; dispatch(s, 0, { t: 'market', item: 'nk_bag' }); ok(p.items.bag === 1 && p.gold === 13 && s.market.nk_bag === 1, 'abyss bag counts as bag');
+  p.room = shop.id; dispatch(s, 0, { t: 'market', item: 'nk_bag' }); ok(p.items.bag === 1 && p.gold === 15 && s.market.nk_bag === 1, 'abyss bag counts as bag'); // 金貨5（2026.12.16 に7から下げた）
   ok(dispatch(s, 0, { t: 'market', item: 'crown' }).err, 'no normal items at abyss shop');
   // 最下層の常設: 最下層でだけ・数に限り
   s.ts.sw = 20; p.room = mk.id; ok(dispatch(s, 0, { t: 'buy', res: 'nk_kage' }).err, 'abyss monster only in abyss');
