@@ -32,7 +32,12 @@ export function cardValue(s, id, p) {
       if (o.tele) v += 1.5;
       if (o.trash) v += 0.6;
       if (o.choose) v += 1.6;
-      v += (o.othersCl || 0) * 0.3 + (o.goldBonus || 0) * 0.8 + (o.gemDiscount || 0) * 0.3 + (o.discardDraw ? 0.8 : 0) + (o.replaceRow ? 0.4 : 0)
+      // 捨てて引く: 差し引き n−1 枚多く引ける（1枚 1.4）＋いちばん弱い札（ガチャン！など）を捨てられる分。2026.12.16 まで一律 0.8 で安すぎた
+      // 物音を移す: 1つ移すごとに 自分の物音−1（0.45）＋相手の物音+1（0.3）。物音が場にないと移せないので少し割り引く
+      v += (o.othersCl || 0) * 0.3 + (o.goldBonus || 0) * 0.8 + (o.gemDiscount || 0) * 0.3 + (o.discardDraw ? 1.4 * (o.discardDraw - 1) + 0.8 : 0) + (o.replaceRow ? 0.4 : 0)
+        + (o.passCl || 0) * Math.max(1, s.players.filter(q => q.status === 'in').length - 1) * 0.75 * 0.75
+        // 錠を通れる（鍵束）: 錠は2歩以上の近道。合鍵がなく、まだ開いていない錠があるときだけ。CPU が実際に錠を通るのは出した手番の5〜11%
+        + (o.lockPass && !p?.items?.key && defs(s).map.tunnels.some((t, j) => t.lock && !s.openLocks?.[j]) ? 0.5 : 0)
         + (o.takeAdjacentSecret ? 1.2 : 0) + (o.ignoreCrystal ? 0.4 : 0) + (o.ignoreTunnelMonsters ? 0.5 : 0) + (o.skPerClank || o.skPerClank2 ? 1 : 0)
         + (o.dragonCubesBack || 0) * 0.2 + (o.trashCard || o.trashBurgle ? 0.6 : 0) - (o.dragonAttack ? 2 : 0) - (o.allCl || 0) * 0.2
         + (o.topDeck ? 2.5 : 0) + (o.extraTurn ? 6 : 0) + (o.cycle ? 1.2 : 0) + (o.takeRow ? 4 : 0) + (o.othersDmg || 0) * 0.8
@@ -44,7 +49,13 @@ export function cardValue(s, id, p) {
         + (o.wound || 0) * 1.6 + (o.scale || 0) * 1.1 + (o.glory || 0) * 3 + (o.steal || 0) * 0.8 + (o.mark ? 1.5 : 0) + (o.hold ? 0.7 : 0) + (o.foresee || 0) * 0.15 + (o.scry || 0) * 0.3 + (o.deckGain ? 2.5 : 0)
         + (o.echo ? 0.4 + 1.2 * Math.min(1, mine.filter(x => card(s, x)?.tags?.includes('companion')).length / Math.max(1, mine.length) * 4) : 0) + (o.payday ? 0.4 : 0) + (o.collapse ? 0.7 : 0) + (o.dig ? 1 : 0) + (o.shift ? 0.8 : 0)
         + (o.pick || 0) * (s.revealed ? 0.9 : 0.2) + (o.ghostOut || 0) * ((s.ghosts || 0) > 0 ? 1.3 : 0.3) + (o.reveal ? 0.2 : 0) - (o.addGhost || 0) * 0.3;
-      if (o.then) { const b = v; walk(o.then); v = b + (v - b) * (o.if === 'weapon' ? weaponOdds : o.if === 'flooded' ? 0.35 : o.if === 'cursed' ? ((p?.curses || 0) > 0 ? 0.8 : 0.3) : o.if === 'nocurse' ? ((p?.curses || 0) > 0 ? 0.2 : 0.7) : o.if === 'vein' ? ((p?.veins || 0) > 0 ? 0.95 : 0.4) : o.if === 'parts3' ? (PART_KINDS.reduce((a, k) => a + (p?.parts?.[k] || 0), 0) >= 3 ? 0.95 : 0.4) : 0.55); }
+      // 条件つき: 当たる見込みで then を、外れる見込みで else を数える（2026.12.16 まで else を数えておらず、宝の匂いなどを安く見ていた）
+      if (o.then || o.else) {
+        const odds = o.if === 'weapon' ? weaponOdds : o.if === 'flooded' ? 0.35 : o.if === 'cursed' ? ((p?.curses || 0) > 0 ? 0.8 : 0.3) : o.if === 'nocurse' ? ((p?.curses || 0) > 0 ? 0.2 : 0.7) : o.if === 'vein' ? ((p?.veins || 0) > 0 ? 0.95 : 0.4) : o.if === 'parts3' ? (PART_KINDS.reduce((a, k) => a + (p?.parts?.[k] || 0), 0) >= 3 ? 0.95 : 0.4)
+          : o.if === 'artifact' ? (p?.artifacts?.length ? 0.95 : 0.35) : o.if === 'key' ? (p?.items?.key ? 0.95 : 0.1) : 0.55;
+        if (o.then) { const b = v; walk(o.then); v = b + (v - b) * odds; }
+        if (o.else) { const b = v; walk(o.else); v = b + (v - b) * (1 - odds); }
+      }
       if (o.per) { const b = v; walk(o.per.ops); v = b + (v - b) * (o.per.tag === 'weapon' ? weaponOdds * 1.5 : 0.8); }
     }
   };
@@ -71,7 +82,8 @@ function plan(s, pid) {
     const u = q.shift();
     if (u === 0) continue;
     for (const e of exits(s, u)) {
-      if (e.t.lock && !p.items.key && !s.openLocks?.[e.i] && !(p.picks > 0)) continue;
+      // 錠: 合鍵・開いた錠・解錠針のほか、鍵束を出した手番なら、この手番の足で届く範囲だけ通れる
+      if (e.t.lock && !p.items.key && !s.openLocks?.[e.i] && !(p.picks > 0) && !(s.turn === pid && s.ts?.lockPass && raw.get(u) + moveCost(e.t, s, pid) <= cur)) continue;
       if (e.t.blade && !(s.turn === pid && (s.ts?.sw || 0) >= e.t.blade)) continue;
       if (e.to === 0 && !p.artifacts.length) continue;
       if (e.t.lift && p.gold < 1) continue;
@@ -94,7 +106,7 @@ function bootsPerTurn(s, p) {
   const all = [...p.deck, ...p.hand, ...p.discard, ...p.play];
   let b = 0, d = 0;
   const walk = (ops, w) => { for (const o of ops || []) {
-    b += (o.bt || 0) * w; d += (o.draw || 0) * w;
+    b += (o.bt || 0) * w; d += ((o.draw || 0) + (o.discardDraw ? o.discardDraw - 1 : 0)) * w;
     if (o.then) walk(o.then, w * 0.5); if (o.else) walk(o.else, w * 0.5);
     if (o.choose) b += Math.max(0, ...o.choose.map(c => c.reduce((a, x) => a + (x.bt || 0), 0))) * w * 0.8;
   } };
@@ -102,10 +114,10 @@ function bootsPerTurn(s, p) {
   const n = Math.max(1, all.length);
   return Math.max(0.6, b / n * defs(s).rules.handSize * (1 + d / n));
 }
-// 通れる通路か（plan と同じ扱い: 鍵・剣の門・昇降機）
-function passable(s, pid, e) {
+// 通れる通路か（plan と同じ扱い: 鍵・剣の門・昇降機）。lp: 鍵束の「この手番は錠を通れる」を数えるか（この手番の足で届く通路だけ真にする）
+function passable(s, pid, e, lp = true) {
   const p = s.players[pid];
-  if (e.t.lock && !p.items.key && !s.openLocks?.[e.i] && !(p.picks > 0)) return false;
+  if (e.t.lock && !p.items.key && !s.openLocks?.[e.i] && !(p.picks > 0) && !(lp && s.turn === pid && s.ts?.lockPass)) return false;
   if (e.t.blade && !(s.turn === pid && (s.ts?.sw || 0) >= e.t.blade)) return false;
   if (e.t.lift && p.gold < 1) return false;
   return true;
@@ -116,16 +128,23 @@ function waitPen(c, bpt) { const g = c - Math.max(1, bpt); return g > 0 ? g * 2.
 // 各部屋から goal（関数）までの足の数（通路を逆向きにたどる）
 function distTo(s, pid, isGoal, bpt = bootsPerTurn(s, s.players[pid])) {
   const M = defs(s).map, rev = new Map(), d = new Map(), q = [];
-  for (const r of M.rooms) for (const e of exits(s, r.id)) { if (!passable(s, pid, e)) continue; let a = rev.get(e.to); if (!a) rev.set(e.to, a = []); a.push({ from: r.id, w: stepCost(s, pid, e, bpt) }); }
+  for (const r of M.rooms) for (const e of exits(s, r.id)) { if (!passable(s, pid, e, false)) continue; let a = rev.get(e.to); if (!a) rev.set(e.to, a = []); a.push({ from: r.id, w: stepCost(s, pid, e, bpt) }); }
   for (const id of [0, ...M.rooms.map(r => r.id)]) if (isGoal(id)) { d.set(id, 0); q.push(id); }
   while (q.length) { q.sort((a, b) => d.get(a) - d.get(b)); const v = q.shift(); for (const { from, w } of rev.get(v) || []) { const nd = d.get(v) + w; if (!d.has(from) || nd < d.get(from)) { d.set(from, nd); q.push(from); } } }
+  return d;
+}
+// 部屋 start から各部屋までの足の見込み（入口選び用。この手番の足は数えず、地上へは出ない）
+function costFrom(s, pid, start, bpt = bootsPerTurn(s, s.players[pid])) {
+  const d = new Map([[start, 0]]), q = [start];
+  while (q.length) { q.sort((a, b) => d.get(a) - d.get(b)); const u = q.shift();
+    for (const e of exits(s, u)) { if (e.to === 0 || !passable(s, pid, e, false)) continue; const nd = d.get(u) + stepCost(s, pid, e, bpt); if (!d.has(e.to) || nd < d.get(e.to)) { d.set(e.to, nd); q.push(e.to); } } }
   return d;
 }
 // いまの部屋から各部屋までの足の数
 function distFromHere(s, pid, bpt = bootsPerTurn(s, s.players[pid])) {
   const p = s.players[pid], d = new Map([[p.room, 0]]), q = [p.room], raw = new Map([[p.room, 0]]), cur = s.turn === pid ? (s.ts?.bt || 0) : 0;
   while (q.length) { q.sort((a, b) => d.get(a) - d.get(b)); const u = q.shift(); if (u === 0) continue;
-    for (const e of exits(s, u)) { if (!passable(s, pid, e) || (e.to === 0 && !p.artifacts.length)) continue; const c = moveCost(e.t, s, pid), r0 = raw.get(u), nd = d.get(u) + (r0 + c <= cur ? stepCost(s, pid, e) : stepCost(s, pid, e, bpt)); if (!d.has(e.to) || nd < d.get(e.to)) { d.set(e.to, nd); raw.set(e.to, room(s, e.to)?.crystal ? 1e9 : r0 + c); q.push(e.to); } } }
+    for (const e of exits(s, u)) { const c = moveCost(e.t, s, pid), r0 = raw.get(u); if (!passable(s, pid, e, r0 + c <= cur) || (e.to === 0 && !p.artifacts.length)) continue; const nd = d.get(u) + (r0 + c <= cur ? stepCost(s, pid, e) : stepCost(s, pid, e, bpt)); if (!d.has(e.to) || nd < d.get(e.to)) { d.set(e.to, nd); raw.set(e.to, room(s, e.to)?.crystal ? 1e9 : r0 + c); q.push(e.to); } } }
   return d;
 }
 // 竜の襲撃1回で自分が受けるダメージの見込み（霊の玉は全員に当たる）
@@ -209,11 +228,11 @@ function chooseTarget(s, pid) {
     }
     if (st.secrets.length && !p.took[rid]) v += 3;
     if (room(s, rid).market && p.gold >= R.marketPrice) v += 6;
-    if (room(s, rid).abyssShop) { // 奈落の商人: 背負い袋（金貨5）・宝冠（金貨10で15点）・帰り道の巻物（金貨6、秘宝を持って出口が遠いとき）
+    if (room(s, rid).abyssShop) { // 奈落の商人: 背負い袋（金貨12）・宝冠（金貨10で15点）・深淵の脚甲／竜骨の籠手（金貨8、手番ごとに足+1／剣+2）
       const m = s.market;
-      if (p.gold >= 5 && !p.artifacts.length && !p.items.bag && m.nk_bag > 0) v += 6;
+      if (p.gold >= 12 && !p.artifacts.length && !p.items.bag && m.nk_bag > 0) v += 6;
       if (p.gold >= 10 && m.nk_kanmuri > 0) v += 5;
-      if (p.gold >= 6 && p.artifacts.length && m.nk_kaeri > 0 && T.exitD >= T.bpt * 4) v += 4;
+      if (p.gold >= 8 && ((m.nk_kyakko > 0 && !p.items.nk_kyakko) || (m.nk_kote > 0 && !p.items.nk_kote))) v += 4;
     }
     // 地下墓地の仕掛け
     const rr = room(s, rid);
@@ -237,9 +256,24 @@ export function botAction(s, pid) {
   const pd = s.pend;
   if (pd && pd.pid === pid) {
     switch (pd.kind) {
-      case 'bonus': { // 足 > 剣 > 金 > 技 の順に好む
-        const pref = ['boots', 'toishi', 'coin2', 'kotsu'];
+      case 'bonus': { // 足 > 剣 > 金 > 技 の順に好む。解錠針は、開いていない錠がある地図なら剣の次
+        const lockMap = D.map.tunnels.some((t, j) => t.lock && !s.openLocks?.[j]);
+        const pref = lockMap ? ['boots', 'toishi', 'pick1', 'coin2', 'kotsu'] : ['boots', 'toishi', 'coin2', 'kotsu', 'pick1'];
         let bi = 0; pd.opts.forEach((id, i) => { if (pref.indexOf(id) >= 0 && (pref.indexOf(id) < pref.indexOf(pd.opts[bi]) || pref.indexOf(pd.opts[bi]) < 0)) bi = i; });
+        return { i: bi };
+      }
+      case 'entrance': { // どの入口から潜るか: 近くの秘密（先に選んだ人のほうが近い・同じなら先に動くので取られやすい）と、秘宝までの遠さ・混み具合
+        const bpt = bootsPerTurn(s, p), placed = s.players.map((q, j) => (j !== pid && !q.atGate && q.status === 'in' ? j : -1)).filter(j => j >= 0);
+        const dP = placed.map(j => costFrom(s, pid, s.players[j].room, bpt));
+        const secs = D.map.rooms.filter(r => !r.deep && (s.rooms[r.id]?.secrets || []).length), arts = D.map.rooms.filter(r => s.rooms[r.id]?.artifact);
+        let bi = 0, bv = -Infinity;
+        pd.opts.forEach((e, i) => {
+          const d = costFrom(s, pid, e, bpt); let v = 0;
+          for (const r of secs) { const x = d.get(r.id); if (x == null) continue; let w = 1 / (1 + Math.max(0, x - 2) * 0.6); if (dP.some(dp => (dp.get(r.id) ?? 99) <= x)) w *= 0.25; v += w; }
+          v -= Math.min(99, ...arts.map(r => d.get(r.id) ?? 99)) * 0.05;
+          v -= placed.filter(j => s.players[j].room === e).length * 0.3;
+          if (v > bv) { bv = v; bi = i; }
+        });
         return { i: bi };
       }
       case 'choose': {
@@ -337,10 +371,11 @@ export function botAction(s, pid) {
   // 隠し金庫: 終盤（カウントダウン中・秘宝を持っている・12ラウンド目以降）なら伏せる
   { const k = p.hand.findIndex(id => card(s, id)?.stash); if (k >= 0 && (s.countdown || p.artifacts.length || s.round >= 12)) return { t: 'stash', i: k }; }
   // 出す順（2026.12.16）: 「ほかの武器・仲間・宝石が場にあれば」の札は、ほかの札を出してから。引く札は先に（引いた札も同じ順で出せる）
+  // 捨てて引く札（手形）も先に（手札が空だと何も起きず、ガチャン！を先に出すと捨てる札がなくなる）。物音を移す札は最後に（ほかの札の物音も移せる）
   if (p.hand.length) {
     const needsTag = ops => (ops || []).some(o => (o.if && ['weapon', 'companion', 'gem'].includes(o.if)) || o.per || needsTag(o.then));
-    let bi = 0, bs = -1;
-    p.hand.forEach((id, i) => { const c = card(s, id), sc = (needsTag(c?.play) ? 0 : 4) + ((c?.play || []).some(o => o.draw) ? 2 : 0) + (c?.tags?.length ? 1 : 0); if (sc > bs) { bs = sc; bi = i; } });
+    let bi = 0, bs = -1e9;
+    p.hand.forEach((id, i) => { const c = card(s, id), ops = c?.play || [], sc = ops.some(o => o.passCl) ? -1 : (needsTag(ops) ? 0 : 4) + (ops.some(o => o.draw || o.discardDraw) ? 2 : 0) + (c?.tags?.length ? 1 : 0); if (sc > bs) { bs = sc; bi = i; } });
     return { t: 'play', i: bi };
   }
   { const id = p.deck.find(x => card(s, x).bottom); if (id) return { t: 'playDeck', id }; }
@@ -356,9 +391,10 @@ export function botAction(s, pid) {
   const sh = shopAt(s, pid), can = id => { const m = D.market.find(x => x.id === id); return m && s.market[id] > 0 && p.gold >= itemPrice(s, m); };
   if (sh.abyss) {
     if (can('nk_bag') && !p.items.bag && !s.countdown) return { t: 'market', item: 'nk_bag' };
-    if (can('nk_kaeri') && p.artifacts.length) return { t: 'market', item: 'nk_kaeri' };
+    if (can('nk_kyakko') && !p.items.nk_kyakko) return { t: 'market', item: 'nk_kyakko' };
     if (can('nk_yaku') && (p.dmg >= 3 || p.bag >= 4)) return { t: 'market', item: 'nk_yaku' };
     if (can('nk_kanmuri')) return { t: 'market', item: 'nk_kanmuri' };
+    if (can('nk_kote') && !p.items.nk_kote) return { t: 'market', item: 'nk_kote' };
   }
   // 札の処分（奈落の大竜窟の市場）: ガチャン！を1手番1枚、8ラウンドまで（2026.12.16 金貨は点なので、忍び足や終盤の処分は損だった）
   if (sh.market && can('purge') && !purgeTried.get(ts) && !s.countdown && s.round <= 8 && [...p.hand, ...p.discard, ...p.deck].includes('gachan')) { purgeTried.set(ts, 1); return { t: 'market', item: 'purge' }; }

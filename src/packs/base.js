@@ -97,42 +97,43 @@ export default {
     // ---- ダンジョンの山札 ----
     // 普通のカード
     mihari: { name: '見張りの交代', type: 'card', cost: 3, count: 1, acquire: [{ topDeck: 1 }], play: [{ sk: 2 }, { cl: -1 }] },
-    yoban: { name: '夜番の合図', type: 'card', cost: 3, count: 1, acquire: [{ topDeck: 1 }], play: [{ sk: 1 }, { bt: 1 }, { cl: -1 }] },
+    yoban: { name: '夜番の合図', type: 'card', cost: 3, count: 1, acquire: [{ topDeck: 1 }], play: [{ sk: 1 }, { bt: 1 }, { othersCl: 2 }] }, // 2026.12.16 物音−1 → ほかの全員に物音+2（洞窟の案内人・坑道の道案内と同じ値段・同じ効果で、仲間の上乗せがないだけの下位互換だった）
     taimatsu: { name: '物見の松明', type: 'card', cost: 3, count: 1, acquire: [{ topDeck: 1 }], play: [{ sk: 2 }, { gd: 1 }] },
     nageknife: { name: '投げナイフ', type: 'card', cost: 3, count: 1, tags: ['weapon'], play: [{ sw: 1 }, { bt: 1 }, { cl: -1 }] },
     fukiya: { name: '吹き矢', type: 'card', cost: 3, count: 1, tags: ['weapon'], play: [{ sw: 1 }, { sk: 1 }, { cl: -1 }] },
-    tsubute: { name: 'つぶて袋', type: 'card', cost: 3, count: 1, tags: ['weapon'], play: [{ sw: 2 }, { cl: 1 }] },
+    tsubute: { name: 'つぶて袋', type: 'card', cost: 3, count: 1, tags: ['weapon'], play: [{ sw: 2 }, { cl: -1 }] }, // 2026.12.16 物音+1 → −1（小石を投げて気をそらす。常設の用心棒（金貨2・剣2）より高くて物音が出る下位互換だった。−2 だと地下墓地の棺の蓋が下位互換になる）
     kemuri: { name: '煙玉', type: 'card', cost: 4, count: 1, play: [{ bt: 1 }, { sk: 1 }, { cl: -2 }] },
     kirikobin: { name: '霧の小瓶', type: 'card', cost: 4, count: 1, play: [{ bt: 2 }, { cl: -2 }] },
     uwasa: { name: '抜け穴の噂', type: 'card', cost: 3, count: 1, play: [{ bt: 1 }, { draw: 1 }] },
     rakugaki: { name: '古い落書き', type: 'card', cost: 3, count: 1, play: [{ sk: 1 }, { draw: 1 }] },
     mimisumasu: { name: '耳をすます', type: 'card', cost: 3, count: 1, play: [{ draw: 1 }, { cl: -2 }] },
-    suzu: { name: '鈴つきの外套', type: 'card', cost: 2, count: 1, play: [{ sk: 2 }, { cl: 2 }] },
-    ogoe: { name: '大声の喧嘩', type: 'card', cost: 2, count: 1, play: [{ sw: 2 }, { cl: 2 }] },
+    suzu: { name: '鈴つきの外套', type: 'card', cost: 2, count: 1, play: [{ sk: 2 }, { bt: 1 }, { cl: 3 }] }, // 2026.12.16 技2・物音+2 → 技2・足1・物音+3（常設の抜き足の稽古より1安いかわりにうるさい札に。技2だけでは弱く、ほとんど買われなかった。物音+2 のままだと旅の仲間の太鼓持ちの道化が下位互換になる）
+    ogoe: { name: '大声の喧嘩', type: 'card', cost: 2, count: 1, play: [{ sw: 2 }, { sk: 1 }, { cl: 2 }] }, // 2026.12.16 技+1（常設の用心棒と同じ値段・同じ剣で物音が出るだけの下位互換だった。剣3 だと剣と牙の鬨の声が下位互換になる）
     ashioto: { name: '足音の鳴る長靴', type: 'card', cost: 2, count: 1, play: [{ bt: 2 }, { cl: 2 }] },
     tebukuro: { name: '盗賊の手袋', type: 'card', cost: 4, count: 1, play: [{ sk: 1 }, { gd: 2 }, { cl: -1 }] },
     nukitori: { name: '抜き取り名人', type: 'card', cost: 4, count: 1, play: [{ bt: 1 }, { gd: 2 }, { cl: -1 }] },
     tate: { name: '竜鱗の盾', type: 'card', cost: 5, count: 1, fire: true, tags: ['weapon'], play: [{ sw: 2 }, { heal: 1 }] },
-    nioi: { name: '宝の匂い', type: 'card', cost: 3, count: 1, play: [{ if: 'artifact', then: [{ sk: 3 }], else: [{ sk: 1 }, { bt: 1 }] }] },
+    nioi: { name: '宝の匂い', type: 'card', cost: 3, count: 1, play: [{ sk: 1 }, { bt: 1 }, { if: 'artifact', then: [{ sk: 2 }] }] }, // 2026.12.16 秘宝あり技3（足なし）/なし技1・足1 → 技1・足1、秘宝があればさらに技+2（ユーザーの指定: 足を減らさない）
     kehai: { name: '宝の気配', type: 'card', cost: 3, count: 1, play: [{ if: 'artifact', then: [{ bt: 2 }, { sk: 1 }], else: [{ sk: 1 }, { bt: 1 }] }] },
     kagewatari: { name: '影渡り', type: 'card', cost: 6, count: 1, play: [{ tele: 1 }, { sk: 1 }, { cl: -2 }] },
     nanatsu: { name: '七つ道具', type: 'card', cost: 4, count: 1, play: [{ choose: [[{ sk: 2 }], [{ sw: 2 }], [{ bt: 2 }]] }, { cl: -1 }] },
     zatsunou: { name: '旅の雑嚢', type: 'card', cost: 4, count: 1, play: [{ choose: [[{ gd: 2 }], [{ heal: 1 }], [{ draw: 1 }]] }, { cl: -1 }] },
-    sokonuke: { name: '底抜けの勇気', type: 'card', cost: 5, count: 1, fire: true, tags: ['weapon'], play: [{ sw: 4 }, { cl: 3 }] },
+    sokonuke: { name: '底抜けの勇気', type: 'card', cost: 5, count: 1, fire: true, tags: ['weapon'], play: [{ sw: 5 }, { cl: 3 }] }, // 2026.12.16 剣4 → 5（捨て身の突撃を剣4にしたので、高いぶん剣の多い札に）
     muteppo: { name: '無鉄砲の突撃', type: 'card', cost: 5, count: 1, fire: true, tags: ['weapon'], play: [{ sw: 3 }, { sk: 2 }, { cl: 3 }] },
     yomigaeri: { name: '捨て身の覚悟', type: 'card', cost: 2, count: 1, play: [{ sk: 1 }, { trash: 1 }] },
     nisuteru: { name: '荷を捨てる', type: 'card', cost: 2, count: 1, play: [{ bt: 1 }, { trash: 1 }] },
     shinkai: { name: '深層の囁き', type: 'card', cost: 4, count: 1, play: [{ sk: 1 }, { if: 'deep', then: [{ sk: 2 }, { bt: 1 }] }] },
     fukamikan: { name: '深みの勘', type: 'card', cost: 4, count: 1, play: [{ sk: 1 }, { if: 'deep', then: [{ bt: 2 }, { cl: -1 }] }] },
-    kusari: { name: '鎖鎌', type: 'card', cost: 4, count: 1, tags: ['weapon'], play: [{ sw: 2 }, { bt: 1 }] },
-    shikomizue: { name: '仕込み杖', type: 'card', cost: 4, count: 1, tags: ['weapon'], play: [{ sw: 2 }, { sk: 1 }] },
+    // 2026.12.16 鎖鎌・仕込み杖に「ほかの武器が場にあれば」を付けた（見習いの射手・鍛冶屋の見習いの「ほかの仲間が場にあれば」と同じ数。武器の印しか違わない下位互換だった）
+    kusari: { name: '鎖鎌', type: 'card', cost: 4, count: 1, tags: ['weapon'], play: [{ sw: 2 }, { bt: 1 }, { if: 'weapon', then: [{ sw: 1 }] }] },
+    shikomizue: { name: '仕込み杖', type: 'card', cost: 4, count: 1, tags: ['weapon'], play: [{ sw: 2 }, { sk: 1 }, { if: 'weapon', then: [{ sk: 1 }] }] },
     oneten: { name: '一攫千金', type: 'card', cost: 6, count: 1, fire: true, play: [{ gd: 3 }, { draw: 1 }] },
     hayagake: { name: '早駆けの靴', type: 'card', cost: 5, count: 1, play: [{ bt: 3 }] },
-    yokaze: { name: '夜風のマント', type: 'card', cost: 5, count: 1, play: [{ bt: 2 }, { cl: -2 }] },
+    yokaze: { name: '夜風のマント', type: 'card', cost: 5, count: 1, play: [{ bt: 2 }, { sk: 1 }, { cl: -2 }] }, // 2026.12.16 技+1（霧の小瓶と同じ効果なのに金貨1高い下位互換だった）
     shinmai: { name: '慎重な一歩', type: 'card', cost: 2, count: 1, play: [{ sk: 1 }, { cl: -2 }] },
-    ikihisome: { name: '息をひそめる', type: 'card', cost: 2, count: 1, play: [{ cl: -3 }] },
+    ikihisome: { name: '息をひそめる', type: 'card', cost: 2, count: 1, play: [{ passCl: 1 }] }, // 2026.12.16 物音−3 → 自分の物音を、ダンジョンにいるほかの全員に1つずつ移す（ユーザーの指定。物音を消すだけで動けず、手札で余りやすかった）
     ookami: { name: '狼煙', type: 'card', cost: 3, count: 1, fire: true, arrive: [{ allCl: 2 }], play: [{ sk: 3 }, { cl: 2 }] },
-    kagi: { name: '盗っ人の鍵束', type: 'card', cost: 4, count: 1, play: [{ sk: 1 }, { if: 'key', then: [{ gd: 2 }], else: [{ bt: 1 }] }] },
+    kagi: { name: '盗っ人の鍵束', type: 'card', cost: 4, count: 1, play: [{ sk: 2 }, { bt: 1 }, { if: 'key', then: [{ gd: 2 }], else: [{ lockPass: 1 }] }] }, // 2026.12.16 技1・（合鍵があれば金貨2、なければ足1）→ 技2・足1、合鍵があれば金貨+2、なければこの手番は錠のかかった通路も通れる（錠はかかったまま）。合鍵がないと常設の抜き足の稽古より弱かった。足2 はユーザーの方針で不可（基本で危険なしの4金に足2は強すぎる）。錠を通れる案はユーザーが選んだ
     // 普通のカード（追加分: 体力20・物音2倍の数値）
     suishowatari: { name: '水晶渡り', type: 'card', cost: 4, count: 1, play: [{ bt: 2 }, { cl: 2 }, { ignoreCrystal: 1 }] },
     tegata: { name: '盗賊ギルドの手形', type: 'card', cost: 2, count: 1, play: [{ discardDraw: 2 }] },
@@ -146,7 +147,7 @@ export default {
     kagenui: { name: '影縫いの歩法', type: 'card', cost: 5, count: 1, play: [{ bt: 2 }, { ignoreTunnelMonsters: 1 }, { cl: 2 }] },
     irekawari: { name: 'すり替えの札', type: 'card', cost: 2, count: 1, play: [{ sk: 1 }, { replaceRow: 1 }] },
     shahon: { name: '写本師の筆', type: 'card', cost: 2, count: 1, play: [{ choose: [[{ gd: 2 }], [{ buyCard: { id: 'seiten', price: 6, n: 1 } }]] }] },
-    totsugeki: { name: '捨て身の突撃', type: 'card', cost: 3, count: 1, tags: ['weapon'], play: [{ sw: 3 }, { dmg: 2 }] },
+    totsugeki: { name: '捨て身の突撃', type: 'card', cost: 3, count: 1, tags: ['weapon'], play: [{ sw: 4 }, { dmg: 1 }] }, // 2026.12.16 剣3・自分に2ダメージ → 剣4・1ダメージ（使うたびに体力の1/8を失うわりに剣が少なく、列に出ても15%しか買われなかった）
     // 仲間
     chizushi: { name: 'ほら吹き地図師', type: 'card', cost: 4, count: 1, tags: ['companion'], play: [{ bt: 1 }, { sk: 2 }, { if: 'companion', then: [{ draw: 1 }] }] },
     monoshiri: { name: '物知りの坑夫', type: 'card', cost: 4, count: 1, tags: ['companion'], play: [{ sw: 1 }, { sk: 2 }, { if: 'companion', then: [{ draw: 1 }] }] },

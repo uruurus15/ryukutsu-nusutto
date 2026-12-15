@@ -84,7 +84,7 @@ TUN_ICON.curse = '<circle class="bg" r="22"/><g fill="#fff"><path d="M-11,-4 A11
 TUN_ICON.web = '<circle class="bg" r="22"/><g fill="none" stroke="#fff" stroke-width="2.2"><path d="M0,-17 V17 M-17,0 H17 M-12,-12 L12,12 M12,-12 L-12,12"/><path d="M0,-6 L6,0 L0,6 L-6,0 Z M0,-12 L12,0 L0,12 L-12,0 Z"/></g>';
 TUN_ICON.lift = '<rect class="bg" x="-20" y="-20" width="40" height="40" rx="6"/><g fill="#fff"><path d="M-7,-4 L0,-13 L7,-4 Z"/><path d="M-7,4 L0,13 L7,4 Z"/></g>';
 TUN_ICON.noise = '<circle class="bg" r="22"/><g fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"><path d="M-12,-5 L-6,-5 L1,-12 L1,12 L-6,5 L-12,5 Z" fill="#fff" stroke-width="1.5"/><path d="M6,-7 Q11,0 6,7"/><path d="M11,-12 Q19,0 11,12"/></g>';
-const TUN_TIP = { web: '蜘蛛の巣: 通るとき剣1（なければ足+1）で払う。払った人は隠れた点（1〜4）をもらい、以後はだれでもふつうに通れる', lift: '昇降機: 通るとき金貨1を払う', curse: '呪いの通路: 歩いて通ると呪い1（1つにつき−2点）。瞬間移動なら呪われない', water: '水路: 足が余分に1つ要る（潜水具か「泳ぐ」効果があれば要らない）', noise: '物音の通路: 通ると物音+（数）。瞬間移動なら鳴らない', foot: '足+: この通路は足が余分に1つ要る', mon: '牙（怪物）: 1つにつき剣1で払う。足りないと1ダメージ', lock: '錠: 合鍵を持っていないと通れない', blade: '剣の門: この手番の剣が3ないと通れない（剣は減らない）' };
+const TUN_TIP = { web: '蜘蛛の巣: 通るとき剣1（なければ足+1）で払う。払った人は隠れた点（1〜4）をもらい、以後はだれでもふつうに通れる', lift: '昇降機: 通るとき金貨1を払う', curse: '呪いの通路: 歩いて通ると呪い1（1つにつき−2点）。瞬間移動なら呪われない', water: '水路: 足が余分に1つ要る（潜水具か「泳ぐ」効果があれば要らない）', noise: '物音の通路: 通ると物音+（数）。瞬間移動なら鳴らない', foot: '足+: この通路は足が余分に1つ要る', mon: '牙（怪物）: 1つにつき剣1で払う。足りないと1ダメージ', lock: '錠: 合鍵を持っていないと通れない（地下墓地・奈落の大竜窟では解錠針でも開けられ、開いた錠は以後だれでも通れる。鍵束を使った手番も通れる）', blade: '剣の門: この手番の剣が3ないと通れない（剣は減らない）' };
 export class Board {
   constructor(el, onRoom) {
     this.el = el; this.onRoom = onRoom; this.built = null;
@@ -110,7 +110,8 @@ export class Board {
     }
     // 通路
     const tunnels = M.tunnels.map((tn, i) => ({ ...tn, i, A: R.get(tn.a), B: R.get(tn.b) }));
-    tunnels.push({ a: M.start, b: 0, i: -1, A: R.get(M.start), B: { x: ex.x, y: ex.y } });
+    const EXS = exitSpots(M);
+    EXS.forEach(({ e, x, y, out }) => { if (out) tunnels.push({ a: e, b: 0, i: -1, A: R.get(e), B: { x, y } }); else t += `<path d="M${x},${y} L${R.get(e).x},${R.get(e).y}" class="entline"/>`; });
     (s.dug || []).forEach((d, k) => tunnels.push({ a: d.a, b: d.b, i: 1000 + k, A: R.get(d.a), B: R.get(d.b), dug: true }));
     const tpath = tn => { if (!tn.portal && !tn.lift) return `M${tn.A.x},${tn.A.y} L${tn.B.x},${tn.B.y}`; const mx = (tn.A.x + tn.B.x) / 2, my = (tn.A.y + tn.B.y) / 2, dx = tn.B.x - tn.A.x, dy = tn.B.y - tn.A.y; return `M${tn.A.x},${tn.A.y} Q${mx - dy * 0.25},${my + dx * 0.25} ${tn.B.x},${tn.B.y}`; };
     for (const tn of tunnels) t += `<path d="${tpath(tn)}" class="tun-under ${tn.portal ? 'portal' : ''}" data-tun="${tn.i}" data-ta="${tn.a}" data-tb="${tn.b}"/>`;
@@ -144,7 +145,10 @@ export class Board {
       }
     }
     // 地上
-    t += `<g class="exit" transform="translate(${ex.x},${ex.y})" data-room="0"><rect x="-80" y="-26" width="160" height="44" rx="22"/><text y="5">☀ 地上へ脱出</text></g>`;
+    if (M.entrances) for (const { e, x, y, out } of EXS) t += out
+      ? `<g class="exit" transform="translate(${x},${y})" data-room="0" data-ent="${e}"><title>${M.exitAt ? '出口: 地上へ出られるのはこの入口だけ' : 'この入口から地上へ（どの入口からでも出られる）'}</title><rect x="-62" y="-26" width="124" height="44" rx="22"/><text y="5">☀ 地上へ</text></g>`
+      : `<g class="exit noexit" transform="translate(${x},${y})"><title>入るだけの入口: ここから潜れるが、地上へは出られない（出られるのは「☀ 地上へ」の出口だけ）</title><rect x="-62" y="-26" width="124" height="44" rx="22"/><text y="5">⬇ 入るだけ</text></g>`;
+    else t += `<g class="exit" transform="translate(${ex.x},${ex.y})" data-room="0"><rect x="-80" y="-26" width="160" height="44" rx="22"/><text y="5">☀ 地上へ脱出</text></g>`;
     // 部屋
     for (const r of M.rooms) {
       const cls = ['room', r.deep ? 'deep' : '', r.abyss ? 'abyss' : '', r.flooded ? 'flooded' : '', r.crystal ? 'crystal' : '', r.market || r.abyssShop ? 'market' : '', r.entrance ? 'entrance' : ''].join(' ');
@@ -169,10 +173,12 @@ export class Board {
       <image href="${img('board')}" x="0" y="0" width="${M.w}" height="${M.h}" preserveAspectRatio="none" opacity="0.85"/>
       ${t}</svg>`;
     this.svg = this.el.querySelector('svg');
-    this.el.querySelectorAll('[data-room]').forEach(g => g.addEventListener('click', () => this.onRoom?.(+g.dataset.room)));
+    this.el.querySelectorAll('[data-room]').forEach(g => g.addEventListener('click', () => this.onRoom?.(+g.dataset.room, g.dataset.ent ? +g.dataset.ent : undefined)));
   }
-  pos(s, roomId) {
+  // via: 地上なら、どの入口の「地上へ」か（入口が複数の地図。なければ、入口を選ぶ前に待つ場所＝左の2つの「地上へ」のあいだ）
+  pos(s, roomId, via) {
     const M = defs(s).map;
+    if (roomId === 0 && M.entrances) { const sp = exitSpots(M), o = via && sp.find(q => q.e === via); return o || { x: (sp[0].x + sp[1].x) / 2, y: sp[0].y }; }
     if (roomId === 0) return M.exit;
     return M.rooms.find(r => r.id === roomId);
   }
@@ -203,7 +209,9 @@ export class Board {
       g.classList.toggle('reach', !!hl.rooms?.has(r.id));
       g.classList.toggle('teleto', !!hl.tele?.has(r.id));
     }
-    this.svg.querySelector('.exit').classList.toggle('reach', !!hl.rooms?.has(0));
+    this.svg.querySelectorAll('.exit').forEach(el => el.classList.toggle('reach', !!hl.rooms?.has(0) && (!el.dataset.ent || +el.dataset.ent === s.players[me]?.room)));
+    // 入口選び: 選べる入口を光らせる
+    this.svg.querySelectorAll('.room.entrance').forEach(g => g.classList.toggle('pickme', !!hl.entrance?.has(+g.dataset.room)));
     // 霧: 両端が見えている通路だけ描く。片方だけなら先の見えない点線（印は隠す）
     if (s.revealed || this.fogged) {
       this.fogged = !!s.revealed;
@@ -237,18 +245,21 @@ export class Board {
     for (const k of Object.keys(s.blocked || {})) this.svg.querySelectorAll(`[data-tun="${k}"]`).forEach(el => el.classList.add('blocked'));
     // 解錠針で開いた錠
     for (const k of Object.keys(s.openLocks || {})) this.svg.querySelectorAll(`.ti.lock[data-ti="${k}"]`).forEach(el => el.classList.add('opened'));
+    // 盗っ人の鍵束を出した手番: 自分の画面でだけ、錠を金色にして「いまは通れる」と見せる
+    this.svg.querySelectorAll('.ti.lock').forEach(el => el.classList.toggle('keyring', !!(s.turn === me && s.ts?.lockPass)));
     // コマ
     const pw = this.svg.querySelector('#pawns');
     const byRoom = new Map();
-    s.players.forEach((p, i) => { if (p.status === 'out') return; const k = p.status === 'escaped' ? 0 : p.room; (byRoom.get(k) || byRoom.set(k, []).get(k)).push(i); });
+    const MM = defs(s).map, spots = MM.entrances ? exitSpots(MM) : null;
+    s.players.forEach((p, i) => { if (p.status === 'out') return; const k = p.status === 'escaped' ? (spots && p.exitVia ? 'x' + p.exitVia : 0) : p.atGate ? 0 : p.room; (byRoom.get(k) || byRoom.set(k, []).get(k)).push(i); });
     let ph = '';
     for (const [rid, list] of byRoom) {
-      const r = this.pos(s, rid);
+      const r = typeof rid === 'string' ? spots.find(o => 'x' + o.e === rid) : this.pos(s, rid);
       list.forEach((i, j) => {
         const ang = (j / Math.max(1, list.length)) * Math.PI * 2 - Math.PI / 2;
         const rad = list.length > 1 ? 30 : 0;
         let x = r.x + Math.cos(ang) * rad, y = r.y - 18 + Math.sin(ang) * rad * 0.6;
-        if (rid === 0) { x = r.x + (j - (list.length - 1) / 2) * 40; y = r.y - 6; }
+        if (rid === 0 || typeof rid === 'string') { x = r.x + (j - (list.length - 1) / 2) * 40; y = r.y - 6; }
         ph += `<g class="pawn ${i === s.turn ? 'cur' : ''}" data-p="${i}" style="transform:translate(${x}px,${y}px)"><ellipse rx="18" ry="6" cy="30" class="pshadow"/><image href="${img('p' + i)}" x="-24" y="-32" width="48" height="64"/><circle r="7" cx="16" cy="-24" fill="${COLORS[i]}" stroke="#fff" stroke-width="2"/></g>`;
       });
     }
@@ -264,15 +275,15 @@ export class Board {
     for (const [k, g] of old) if (!seen.has(k)) g.remove();
   }
   // 画面座標（演出用）
-  screenPos(s, roomId) {
-    const r = this.pos(s, roomId);
+  screenPos(s, roomId, via) {
+    const r = this.pos(s, roomId, via);
     const pt = this.svg.createSVGPoint(); pt.x = r.x; pt.y = r.y;
     const m = this.svg.getScreenCTM(); const q = pt.matrixTransform(m);
     return { x: q.x, y: q.y };
   }
   tunnelPos(s, ti) {
     const M = defs(s).map; const tn = ti < 0 ? { a: M.start, b: 0 } : ti >= 1000 ? s.dug[ti - 1000] : M.tunnels[ti];
-    const A = this.pos(s, tn.a), B = this.pos(s, tn.b);
+    const A = this.pos(s, tn.a), B = this.pos(s, tn.b, tn.a);
     const pt = this.svg.createSVGPoint(); pt.x = (A.x + B.x) / 2; pt.y = (A.y + B.y) / 2;
     const q = pt.matrixTransform(this.svg.getScreenCTM()); return { x: q.x, y: q.y };
   }
@@ -295,6 +306,11 @@ export function reachable(s, me) {
 const TOKEN_NAME = { mask: '黄金の王の仮面', idol: '黄金の蛙', medal: '剣聖の勲章', web: '蜘蛛の巣の点' };
 export function secretName(s, id) { return secretDef(s, id)?.name || TOKEN_NAME[id] || id; }
 // 秘密トークンの効果の説明（HTML）。d は秘密の定義
+// 入口ごとの「地上へ」の位置（入口が1つなら地図の exit）
+export function exitSpots(M) {
+  if (!M.entrances) return [{ e: M.start, x: M.exit.x, y: M.exit.y }];
+  return M.entrances.map((e, k) => ({ e, x: M.exits?.[k]?.x ?? M.rooms.find(r => r.id === e).x, y: M.exits?.[k]?.y ?? 40, out: !M.exitAt || M.exitAt === e }));
+}
 export function secretDesc(d) {
   const out = [];
   if (d.use) out.push(d.keep ? `取っておき、好きな手番に使う: ${opsText(d.use)}` : `見つけたらすぐ: ${opsText(d.use)}`);
@@ -308,6 +324,7 @@ export function secretDesc(d) {
 export function invHTML(s, q, hide = false) {
   const D = defs(s), chips = [];
   const chip = (im, label, tip, cls = '') => chips.push(`<span class="inv ${cls}" title="${esc(tip)}"><img src="${img(im)}">${label}</span>`);
+  if (!D.map.catacomb && q.picks > 0) chip('t_pick', `解錠針 <b>${q.picks}</b>`, '解錠針: 錠の通路を1本使って開ける（開いた錠は、以後だれでも通れる）', 'pick');
   if (D.map.catacomb) {
     chip('t_pick', `解錠針 <b>${q.picks || 0}</b>`, '解錠針: 錠前の部屋（宝箱・書庫・牢）に入ると1本使って開ける。錠の通路も1本で開く', 'pick');
     if (q.shrines?.length) chips.push(`<span class="inv shrine" title="印を置いた灯籠の祠の数（次の祠で金貨${q.shrines.length + 1}）">🏮 祠 <b>${q.shrines.length}</b></span>`);

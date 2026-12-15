@@ -64,7 +64,7 @@ function dijkstra(m, from, { key = false, reverse = false, crystal = 0 } = {}) {
     adj.get(a).push({ to: b, c: c + (cr.has(reverse ? a : b) ? crystal : 0), mon });
     if (!t.oneway) adj.get(b).push({ to: a, c: c + (cr.has(reverse ? b : a) ? crystal : 0), mon });
   }
-  const dist = new Map([[from, [0, 0]]]), done = new Set();
+  const dist = new Map((Array.isArray(from) ? from : [from]).map(f => [f, [0, 0]])), done = new Set(); // from は部屋 id か、その配列（入口が複数の地図）
   for (;;) {
     let u = null, du = null;
     for (const [k, d] of dist) if (!done.has(k) && (!du || d[0] < du[0] || (d[0] === du[0] && d[1] < du[1]))) { u = k; du = d; }
@@ -77,16 +77,18 @@ function dijkstra(m, from, { key = false, reverse = false, crystal = 0 } = {}) {
   }
   return dist; // id → [足, 牙]
 }
+// 地図の入口（入口が複数の地図は entrances、ふつうは start）。距離はいちばん近い入口から測る
+export const startOf = m => m.entrances || m.start;
 // 足+を無視した最短の部屋数
-function dijkstraHops(m, to) { const z = { ...m, tunnels: m.tunnels.map(t => ({ ...t, foot: 0, mon: 0 })) }; return dijkstra(z, m.start, { key: true }).get(to)[0]; }
+function dijkstraHops(m, to) { const z = { ...m, tunnels: m.tunnels.map(t => ({ ...t, foot: 0, mon: 0 })) }; return dijkstra(z, startOf(m), { key: true }).get(to)[0]; }
 // 錠の通路を使うと、秘宝へ行く道か秘宝から出口へ戻る道が足いくつ短くなるか（いちばん縮むもの）。
 // その錠がないと行けない部屋は「近道」ではないので数えない。
 // 水晶洞の足止めは足2相当として数える（錠で水晶洞を避けられるなら近道）。
 export function lockSaving(m, lock) {
   const o = { key: true, crystal: 2 };
-  const f = dijkstra(m, m.start, o), b = dijkstra(m, m.start, { ...o, reverse: true });
+  const f = dijkstra(m, startOf(m), o), b = dijkstra(m, startOf(m), { ...o, reverse: true });
   const m2 = { ...m, tunnels: m.tunnels.filter(x => x !== lock) };
-  const f2 = dijkstra(m2, m.start, o), b2 = dijkstra(m2, m.start, { ...o, reverse: true });
+  const f2 = dijkstra(m2, startOf(m), o), b2 = dijkstra(m2, startOf(m), { ...o, reverse: true });
   let best = 0;
   for (const r of m.rooms.filter(x => x.artifact)) {
     if (f2.has(r.id)) best = Math.max(best, f2.get(r.id)[0] - f.get(r.id)[0]);
@@ -97,8 +99,9 @@ export function lockSaving(m, lock) {
 const avg = a => a.reduce((x, y) => x + y, 0) / (a.length || 1);
 export const _dij = (...a) => dijkstra(...a);
 export function analyze(m) {
-  const fwd = dijkstra(m, m.start), back = dijkstra(m, m.start, { reverse: true });
-  const fwdK = dijkstra(m, m.start, { key: true }), backK = dijkstra(m, m.start, { key: true, reverse: true });
+  const S = startOf(m), ents = new Set(m.entrances || []);
+  const fwd = dijkstra(m, S), back = dijkstra(m, S, { reverse: true });
+  const fwdK = dijkstra(m, S, { key: true }), backK = dijkstra(m, S, { key: true, reverse: true });
   const arts = m.rooms.filter(r => r.artifact);
   const deepArts = arts.filter(r => r.deep);
   const d = r => fwd.get(r.id) || fwdK.get(r.id) || [99, 99];
@@ -110,7 +113,7 @@ export function analyze(m) {
   for (const r of arts) side[r.x < W / 2 ? 0 : 1] += r.artifact;
   const deepIds = new Set(m.rooms.filter(r => r.deep).map(r => r.id));
   return {
-    rooms: m.rooms.length,
+    rooms: m.rooms.length - Math.max(0, ents.size - 1), // 入口が複数でも、ふえた入口は数えない
     firstArt: d(near(arts))[0],
     firstDeepArt: d(near(deepArts))[0],
     bestArt: d(best)[0],
@@ -130,7 +133,7 @@ export function analyze(m) {
     // 40点の秘宝: 合鍵なしでは水晶洞を通らずに入れないか（一方通行を守って）。40点がない地図では null
     gate40: (() => { const r = m.rooms.find(x => x.artifact === 40); if (!r) return null;
       const z = { ...m, tunnels: m.tunnels.filter(t => { const A = m.rooms.find(x => x.id === t.a), B = m.rooms.find(x => x.id === t.b); return !((A.crystal && A !== r) || (B.crystal && B !== r)); }) };
-      return !dijkstra(z, m.start).has(r.id); })(),
+      return !dijkstra(z, S).has(r.id); })(),
     // 最下段で 40点の部屋と通路でつながっていない部屋（行っても何もない部屋）。0 でなければだめ
     deadBottom: (() => { const r = m.rooms.find(x => x.artifact === 40); if (!r) return 0; const maxY = Math.max(...m.rooms.map(x => x.y));
       return m.rooms.filter(x => x !== r && x.y > maxY - 80 && !m.tunnels.some(t => (t.a === x.id && t.b === r.id) || (t.b === x.id && t.a === r.id))).length; })(),
@@ -151,7 +154,7 @@ export function analyze(m) {
     sideBalance: Math.min(...side) / Math.max(...side, 1),
     descents: m.tunnels.filter(t => deepIds.has(t.a) !== deepIds.has(t.b)).length,
     maxDegree: Math.max(...deg.values()),
-    leaves: [...deg.values()].filter(v => v <= 1).length,
+    leaves: [...deg].filter(([id, v]) => v <= 1 && !ents.has(id)).length, // 入口が複数の地図の入口は行き止まりに数えない
   };
 }
 // TARGET から外れた項目の一覧（空なら合格）
@@ -181,18 +184,28 @@ export function problems(a) {
 }
 
 // ---------------- 作る ----------------
-export function attempt(R) {
+// opts.ents: 入口の数（省略なら1）。2・3 のときは 0段目に入口を左から並べ、1段目に入口ごとの部屋を1つずつ置く
+// （入口どうしは1段目では横につながない）。ents = 1 のときは、くじの引き方も含めて今までとまったく同じ地図になる
+const ENT_X = { 2: [0.28, 0.72], 3: [0.17, 0.5, 0.83] };
+export const ENT_NAMES = { 2: ['左の入口', '右の入口'], 3: ['左の入口', 'まん中の入口', '右の入口'] };
+export function attempt(R, opts = {}) {
+  const NE = opts.ents > 1 ? opts.ents : 1, isEnt = id => id <= NE, ENTS = Array.from({ length: NE }, (_, k) => k + 1);
+  const mk = () => (NE > 1 ? { rooms, tunnels, start: 1, entrances: ENTS } : { rooms, tunnels, start: 1 });
   let rooms = [], rows = [], id = 1;
   for (let tries = 0; tries < 60; tries++) {
   rooms = []; rows = []; id = 1;
   ROW_Y.forEach((y, ri) => {
-    const n = R.int(...ROW_N[ri]);
     const row = [];
+    if (NE > 1 && ri <= 1) {
+      // 入口（0段目）と、その下の入口ごとの部屋（1段目。入口の少し左か右）
+      for (let k = 0; k < NE; k++) row.push(ri === 0 ? Math.round(W * ENT_X[NE][k] + (R() - 0.5) * 80) : Math.round(rows[0][k].x + (R() < 0.5 ? -1 : 1) * (90 + R() * 50)));
+    }
+    else { const n = R.int(...ROW_N[ri]);
     if (n === 1) row.push(W / 2);
     else {
       const span = (W - 160) / n;
       for (let k = 0; k < n; k++) row.push(Math.round(80 + span * (k + 0.5) + (R() - 0.5) * span * 0.4));
-    }
+    } }
     rows.push(row.map(x => {
       const r = { id: id++, x: Math.max(70, Math.min(W - 70, x)), y: Math.round(y + (ri ? (R() - 0.5) * 30 : 0)) };
       if (y > DEPTH_Y) r.deep = true;
@@ -211,6 +224,7 @@ export function attempt(R) {
   // 段と段を交差なしでつなぐ
   for (let ri = 0; ri + 1 < rows.length; ri++) {
     const A = rows[ri], B = rows[ri + 1];
+    if (NE > 1 && ri === 0) { for (let k = 0; k < NE; k++) link(A[k], B[k]); continue; }
     let i = 0, j = 0; link(A[0], B[0]);
     while (i < A.length - 1 || j < B.length - 1) {
       if (i === A.length - 1) j++;
@@ -223,7 +237,7 @@ export function attempt(R) {
   }
   // 同じ段の隣どうし
   const deg = r => tunnels.filter(t => t.a === r.id || t.b === r.id).length;
-  rows.forEach((row, ri) => { if (ri) for (let k = 0; k + 1 < row.length; k++) if (R() < (ri < 5 ? 0.3 : 0.4) && deg(row[k]) < 4 && deg(row[k + 1]) < 4) link(row[k], row[k + 1]); });
+  rows.forEach((row, ri) => { if (ri && !(NE > 1 && ri === 1)) for (let k = 0; k + 1 < row.length; k++) if (R() < (ri < 5 ? 0.3 : 0.4) && deg(row[k]) < 4 && deg(row[k + 1]) < 4) link(row[k], row[k + 1]); });
   const level = t => Math.max(rooms[t.a - 1].y, rooms[t.b - 1].y);
   // 新しい通路を引けるか: ほかの通路と交差せず、ほかの部屋の近くを通らない
   const segX = (p, q, r, s) => { const o = (a, b, c) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)); return o(p, q, r) * o(p, q, s) < 0 && o(r, s, p) * o(r, s, q) < 0; };
@@ -240,14 +254,16 @@ export function attempt(R) {
   }
   // 部屋の種類
   const free = r => !r.entrance && !r.market && !r.crystal && !r.artifact;
-  rooms[0].entrance = true; rooms[0].name = '入口の広間';
-  const upper = rooms.filter(r => !r.deep && r.id !== 1), deepRooms = rooms.filter(r => r.deep);
+  if (NE > 1) ENTS.forEach((e, k) => { rooms[e - 1].entrance = true; rooms[e - 1].name = ENT_NAMES[NE][k]; });
+  else { rooms[0].entrance = true; rooms[0].name = '入口の広間'; }
+  const upper = rooms.filter(r => !r.deep && !isEnt(r.id)), deepRooms = rooms.filter(r => r.deep);
   const rowOf = r => ROW_Y.findIndex(y => Math.abs(y - r.y) < 60);
   // 市場 2: 上層の中ほどに1つ、深層の最上段に1つ。深層へ向かう最短の道の上にある部屋ほど選ばれやすい
   const hop = new Map(rooms.map(r => [r.id, new Map()]));
   { const adj0 = new Map(rooms.map(r => [r.id, []])); for (const t2 of tunnels) { adj0.get(t2.a).push(t2.b); adj0.get(t2.b).push(t2.a); }
     for (const r of rooms) { const d = hop.get(r.id); d.set(r.id, 0); const q = [r.id]; while (q.length) { const u = q.shift(); for (const v of adj0.get(u)) if (!d.has(v)) { d.set(v, d.get(u) + 1); q.push(v); } } } }
-  const onWay = r => deepRooms.filter(d => hop.get(1).get(r.id) + hop.get(r.id).get(d.id) === hop.get(1).get(d.id)).length;
+  const h0 = x => Math.min(...ENTS.map(e => hop.get(e).get(x)));
+  const onWay = r => deepRooms.filter(d => h0(r.id) + hop.get(r.id).get(d.id) === h0(d.id)).length;
   const mNames = R.shuffle(MARKET_NAMES.slice());
   for (const cands of [upper.filter(r => rowOf(r) >= 2 && rowOf(r) <= 4), deepRooms.filter(r => rowOf(r) === 5)]) {
     // 部屋ごとに「道の上にある度合い＋くじ」を先に決めて、いちばん大きい部屋を選ぶ。
@@ -266,7 +282,7 @@ export function attempt(R) {
   // 40点への特別な道: 最下段のほかの部屋は、40点からの一方通行（帰り道）か、40点への錠（合鍵で水晶洞を避ける近道）で必ず40点とつなぐ。
   // 最下段に相手がいなければ、ひとつ上の段から選ぶ。少なくとも1本は作る。
   {
-    const m0 = { rooms, tunnels, start: 1 };
+    const m0 = mk();
     const bottom = others40(r40);
     const pool = bottom.length ? bottom : R.shuffle(rows[rows.length - 2].filter(r => !nb(r40).includes(r) && !r.market));
     let made = 0;
@@ -285,21 +301,21 @@ export function attempt(R) {
   R.shuffle(upper.filter(r => rowOf(r) >= 2 && free(r))).slice(0, 1).forEach(r => r.crystal = true);
   R.shuffle(deepRooms.filter(free)).slice(0, Math.max(0, 3 - deepRooms.filter(r => r.crystal).length)).forEach(r => r.crystal = true);
 
-  const m = { rooms, tunnels, start: 1 };
+  const m = mk();
   // 一方通行: 1〜2本（下り向き）
-  const plain = t => t.a !== 1 && t.b !== 1 && !t.lock && !t.oneway && !t.special;
+  const plain = t => !isEnt(t.a) && !isEnt(t.b) && !t.lock && !t.oneway && !t.special;
   const ow = R.int(1, 2);
   for (const t of R.shuffle(tunnels.filter(t => plain(t) && rooms[t.a - 1].y !== rooms[t.b - 1].y))) {
     if (tunnels.filter(x => x.oneway).length >= ow) break;
     if (rooms[t.a - 1].y > rooms[t.b - 1].y) [t.a, t.b] = [t.b, t.a]; // 上→下
     t.oneway = true;
-    const f = dijkstra(m, 1, { key: true }), b = dijkstra(m, 1, { key: true, reverse: true });
-    const f0 = dijkstra(m, 1), b0 = dijkstra(m, 1, { reverse: true });
+    const f = dijkstra(m, ENTS, { key: true }), b = dijkstra(m, ENTS, { key: true, reverse: true });
+    const f0 = dijkstra(m, ENTS), b0 = dijkstra(m, ENTS, { reverse: true });
     if (!rooms.every(r => f.has(r.id) && b.has(r.id)) || rooms.some(r => f0.has(r.id) && !b0.has(r.id))) delete t.oneway;
   }
 
   // 秘宝: 点が高いほど深い段に置き、なるべく互いに隣り合わないようにする。
-  const dist = dijkstra(m, 1, { key: true });
+  const dist = dijkstra(m, ENTS, { key: true });
   const adj = new Map(rooms.map(r => [r.id, new Set()]));
   for (const t of tunnels) { adj.get(t.a).add(t.b); adj.get(t.b).add(t.a); }
   // 秘宝は深層の2段目から下（深層に入って1歩は歩かないと取れない）。40点以外は40点より足2以上近い部屋に
@@ -318,9 +334,12 @@ export function attempt(R) {
   for (const zone of [t2 => level(t2) < DEPTH_Y && level(t2) > 300, t2 => level(t2) > DEPTH_Y]) {
     for (const t2 of R.shuffle(tunnels.filter(x => plain(x) && zone(x)))) {
       if (lockSaving(m, t2) < 2) continue;
+      const pre = dijkstra(m, ENTS);
       t2.lock = true;
-      const f0 = dijkstra(m, 1), b0 = dijkstra(m, 1, { reverse: true });
+      const f0 = dijkstra(m, ENTS), b0 = dijkstra(m, ENTS, { reverse: true });
       if (rooms.some(r => f0.has(r.id) && !b0.has(r.id))) { delete t2.lock; continue; } // 閉じ込めになるなら置かない
+      // 錠でしか入れない部屋を作らない（2026.12.16 盗っ人の鍵束は錠を開けずに通るので、そこで足が尽きると出られなくなる）
+      if (rooms.some(r => pre.has(r.id) && !f0.has(r.id))) { delete t2.lock; continue; }
       break;
     }
   }
@@ -330,7 +349,7 @@ export function attempt(R) {
   R.shuffle(rooms.filter(r => !r.entrance && !r.market && !r.secret && !r.artifact)).slice(0, 12).forEach(r => r.secret = 'small');
 
   // 通路の「足+」「牙」: 形はそのままで、基準に収まるまで振り直す
-  const open = tunnels.filter(t => t.a !== 1 && t.b !== 1 && !t.lock); // 入口の通路と錠の通路はまっさら
+  const open = tunnels.filter(t => !isEnt(t.a) && !isEnt(t.b) && !t.lock); // 入口の通路と錠の通路はまっさら
   const weighted = () => { const w = open.map(t => (level(t) > DEPTH_Y ? 1.6 : 1)); let x = R() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < open.length; i++) { x -= w[i]; if (x <= 0) return open[i]; } return open[open.length - 1]; };
   for (let k = 0; k < 40; k++) {
     for (const t2 of open) { delete t2.foot; delete t2.mon; }
@@ -341,11 +360,11 @@ export function attempt(R) {
   return m;
 }
 
-export function generateMap(seed) {
+export function generateMap(seed, opts = {}) {
   const R = rng(seed);
   let best = null, bestN = 1e9;
   for (let k = 0; k < MAX_TRY; k++) {
-    const m = attempt(R);
+    const m = attempt(R, opts);
     if (!m) continue;
     const p = problems(analyze(m));
     if (p.length < bestN) { best = m; bestN = p.length; }
@@ -355,6 +374,8 @@ export function generateMap(seed) {
   return {
     id: 'random:' + (seed >>> 0), name: 'ランダム', w: W, h: H, depthY: DEPTH_Y, exit: { x: W / 2, y: 40 }, start: 1,
     rooms: best.rooms, tunnels: best.tunnels,
+    // 入口が複数: entrances = 入口の部屋（左から）、exits = それぞれの「地上へ」の位置
+    ...(best.entrances ? { entrances: best.entrances, exits: best.entrances.map(e => ({ x: best.rooms[e - 1].x, y: 40 })) } : {}),
   };
 }
 
@@ -440,8 +461,8 @@ export function generateCatacomb(seed) {
 // ふつうのランダム地図に、剣の祭壇 3（上層1・深層2）と剣の門 3（上層1・深層2）を置く。
 //   剣の祭壇: 剣2を払って3つから1つ選ぶ（1人1部屋1回）。剣の門: 剣3がないと通れない（剣は減らない）。
 //   剣の門は錠と同じく、使うと秘宝か出口までの道が足2以上短くなる通路だけに置き、剣がなくても帰れる（閉じ込めなし）ようにする。
-export function generateBlade(seed) {
-  const base = generateMap(seed);
+export function generateBlade(seed, opts = {}) {
+  const base = generateMap(seed, opts);
   const R = rng((seed ^ 0x8B1ADE5) >>> 0);
   const rooms = base.rooms.map(r => ({ ...r })), tunnels = base.tunnels.map(t => ({ ...t }));
   const rowOf = r => ROW_Y.reduce((bi, y, i) => Math.abs(y - r.y) < Math.abs(ROW_Y[bi] - r.y) ? i : bi, 0);
@@ -455,14 +476,14 @@ export function generateBlade(seed) {
   };
   putAltar(rooms.filter(r => !r.deep && rowOf(r) >= 2), 1);
   putAltar(rooms.filter(r => r.deep && r.artifact !== 40), 2);
-  const m = { rooms, tunnels, start: 1 };
-  const plain = t => t.a !== 1 && t.b !== 1 && !t.lock && !t.oneway && !t.special && !t.portal && !t.blade;
+  const m = { rooms, tunnels, start: 1, ...(base.entrances ? { entrances: base.entrances } : {}) }, S = startOf(m);
+  const plain = t => !rooms[t.a - 1].entrance && !rooms[t.b - 1].entrance && !t.lock && !t.oneway && !t.special && !t.portal && !t.blade;
   const level = t => Math.max(rooms[t.a - 1].y, rooms[t.b - 1].y);
-  const arts0 = () => { const f0 = dijkstra(m, 1); return rooms.filter(r => r.artifact && f0.has(r.id)).length; };
+  const arts0 = () => { const f0 = dijkstra(m, S); return rooms.filter(r => r.artifact && f0.has(r.id)).length; };
   const before = arts0();
   const tryGate = t => {
     t.blade = 3; const keepMon = t.mon; delete t.mon;
-    const f0 = dijkstra(m, 1), b0 = dijkstra(m, 1, { reverse: true });
+    const f0 = dijkstra(m, S), b0 = dijkstra(m, S, { reverse: true });
     if (rooms.some(r => f0.has(r.id) && !b0.has(r.id)) || arts0() < before) { delete t.blade; if (keepMon) t.mon = keepMon; return false; }
     return true;
   };

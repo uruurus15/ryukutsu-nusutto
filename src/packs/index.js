@@ -69,8 +69,8 @@ export function compose(packIds, mapId, fixedMap) {
     if (p.starter) out.starter = p.starter;
     if (p.reserve) out.reserve = opts.has('opt:oldreserve') && p.reserveClassic ? p.reserveClassic : p.reserve;
     if (p.reserveAdd) out.reserve = [...out.reserve, ...p.reserveAdd.filter(r => mapOk(r.mapOnly, kind))];
-    // 初期デッキの入れ替え [[元, 新, 枚数]]
-    for (const [from, to, n] of p.starterSwap || []) out.starter = out.starter.map(([c, k]) => c === from ? [c, k - n] : [c, k]).filter(([, k]) => k > 0).concat([[to, n]]);
+    // 初期デッキの入れ替え [[元, 新, 枚数, その地図だけ（省略ならどの地図でも）]]
+    for (const [from, to, n, only] of p.starterSwap || []) if (mapOk(only, kind)) out.starter = out.starter.map(([c, k]) => c === from ? [c, k - n] : [c, k]).filter(([, k]) => k > 0).concat([[to, n]]);
     if (p.market) out.market = p.market;
     if (p.marketAdd) out.market = [...out.market, ...p.marketAdd.filter(m => mapOk(m.mapOnly, kind))];
     for (const k of ['small', 'big', 'prisoner', 'abyss']) if (p.secrets?.[k]) out.secrets[k] = mergeById(out.secrets[k], p.secrets[k]);
@@ -95,6 +95,42 @@ export function compose(packIds, mapId, fixedMap) {
     for (let i = 0; i < (c.count || 1); i++) out.deck.push(c.id);
   }
   return out;
+}
+// ロビーのカード一覧: 拡張（または基本）の札を「ダンジョンの山札」「常設」「最初のデッキ」「効果で手に入る札」に分ける。
+// どの札もどれか1つにだけ入る（tests/mech.js）。項目は [札のid, 枚数（1以下・0 は枚数を出さない、99 以上は ∞）, 注記]
+export function packCardList(pid) {
+  const P = PACK_BY_ID[pid]; if (!P) return null;
+  const D = compose(pid === 'base' ? [] : [pid], 'ryukutsu');
+  const mapName = k => GEN_MAPS.find(m => m.id === k)?.name.replace(/（.*$/, '') || k;
+  const onlyOn = k => (k ? `地図「${[].concat(k).map(mapName).join('」「')}」だけ` : '');
+  const all = Object.entries(P.cards || {});
+  const ord = { card: 0, device: 1, monster: 2 }, val = c => (c.type === 'monster' ? c.sw : c.cost) ?? 0;
+  const sorted = list => list.slice().sort((a, b) => (ord[a[1].type] ?? 0) - (ord[b[1].type] ?? 0) || val(a[1]) - val(b[1]) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  const sections = [], add = (title, note, items) => items.length && sections.push({ title, note, items });
+  let intro = '';
+  // ダンジョンの山札の札（compose が山札に入れる札と同じ: 最初のデッキ・常設・書庫・雇われ面の札は除く）
+  const deck = sorted(all.filter(([, c]) => !c.starter && !c.reserve && !c.tome && !c.hired));
+  const n = deck.reduce((t, [, c]) => t + (c.count || 1), 0), fire = deck.reduce((t, [, c]) => t + (c.fire ? c.count || 1 : 0), 0);
+  const deckNote = pid === 'base' ? '拡張を入れないときのダンジョンの山札（どれも1枚ずつ）。'
+    : packGroup(pid) === 'map' ? (P.addDeck ? 'この拡張の地図では、基本の山札にこの札が加わる（多ければ100枚を選ぶ）。ほかの地図でも札だけ混ぜられる（「だけ」の札は除く）。' : 'この拡張の地図では、ダンジョンの山札がこの札に入れ替わる。ほかの地図でも札だけ混ぜられる（「だけ」の札は除く）。')
+    : '入れると札のプールに加わる（多ければ100枚を選ぶ）。' + (deck.length && deck.every(([, c]) => c.noStart) ? '最初の列には並ばない。' : '');
+  if (!deck.length && pid !== 'base') intro = 'ダンジョンの山札は基本の山札のまま（この拡張に山札の札はない）。';
+  add(`ダンジョンの山札（${deck.length}種・${n}枚${fire ? `・竜の紋章 ${fire}枚` : ''}）`, deckNote, deck.map(([id, c]) => [id, c.count || 1, onlyOn(c.cata ? 'catacomb' : c.mapOnly)]));
+  // 常設（いつでも買える・戦える）
+  const resOf = id => (P.reserve || []).concat(P.reserveAdd || []).find(r => r.card === id), classic = id => (P.reserveClassic || []).find(r => r.card === id);
+  add('常設（いつでも買える・戦える）', '', sorted(all.filter(([, c]) => c.reserve)).map(([id]) => {
+    const r = resOf(id) || classic(id);
+    return [id, r?.count || 0, [!resOf(id) && classic(id) ? '設定「従来の常設セット」のとき' : P.reserveClassic && !classic(id) ? '設定「従来の常設セット」では出ない' : '', onlyOn(r?.mapOnly)].filter(Boolean).join('・')];
+  }));
+  // 最初のデッキ（基本は10枚の中身、拡張は入れ替わる札）
+  if (pid === 'base') add('最初のデッキ（10枚）', '', (P.starter || []).map(([id, k]) => [id, k, '']));
+  else add('最初のデッキに入る札', '', all.filter(([, c]) => c.starter).map(([id]) => {
+    const w = (P.starterSwap || []).find(x => x[1] === id);
+    return [id, w ? w[2] : 0, w ? [`最初のデッキの「${D.cards[w[0]]?.name || w[0]}」${w[2]}枚と入れ替え`, onlyOn(w[3])].filter(Boolean).join('・') : ''];
+  }));
+  // 効果で手に入る札（書庫の禁書・雇われ面）
+  add('効果で手に入る札', '', all.filter(([, c]) => c.tome || c.hired).map(([id, c]) => [id, 0, c.tome ? '解錠針で書庫を開けると手に入る' : '雇える怪物を雇うと手に入る']));
+  return { name: pid === 'base' ? '基本' : P.name, intro, sections };
 }
 // 基本の山札（100枚・紋章22枚）とくらべて、遊び方が大きく変わりそうな点を挙げる
 export function deckWarnings(packIds, mapId) {

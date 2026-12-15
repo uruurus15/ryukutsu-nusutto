@@ -63,6 +63,16 @@ input, select { background: #0e0a12; color: var(--text); border: 1px solid var(-
 .pkgrp-map { border-left: 4px solid #6fb3ff; } .pkgrp-cards { border-left: 4px solid #7ddc8a; } .pkgrp-small { border-left: 4px solid #e2a8ff; }
 .pack.pk-map { border-left: 3px solid #6fb3ff; } .pack.pk-cards { border-left: 3px solid #7ddc8a; } .pack.pk-small { border-left: 3px solid #e2a8ff; }
 .pack .pkmap { display: block; margin-left: 24px; font-style: normal; font-size: .8em; color: #9cc8ff; }
+/* ロビーのカード一覧（基本と各拡張） */
+.pkcards { padding: 2px 8px; font-size: .78em; }
+.pkgrp-base .pkcards { float: right; margin-left: 8px; }
+.pack .pkcards-row { display: block; text-align: right; margin-top: 2px; }
+.pkgrp-base { border-left: 4px solid #ffd98a; }
+.modal-box.pkcardlist { width: 980px; }
+.pkcardlist h3 { margin: 16px 0 4px; color: #ffd98a; }
+.pkcardlist .pkhint { margin: 0 0 8px; font-size: .85em; opacity: .8; }
+.pkcardlist .pkc { position: relative; }
+.pkcardlist .pknote { display: block; font-size: .75em; color: #9cc8ff; margin-top: 2px; }
 .pbtns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
 
 /* ゲーム画面 */
@@ -113,6 +123,8 @@ input, select { background: #0e0a12; color: var(--text); border: 1px solid var(-
 .room .crys { fill: #3ad0ff33; stroke: #7af0ff; stroke-width: 3; }
 .room .halo { fill: transparent; }
 .room.reach .halo { fill: #ffd34a55; stroke: #ffd34a; stroke-width: 4; animation: halo 1s infinite alternate; }
+.room.entrance.pickme .halo { fill: #8fe0a055; stroke: #b8ffb0; stroke-width: 5; animation: halo .8s infinite alternate; } /* 入口選び（奈落の大竜窟） */
+.room.entrance.pickme { cursor: pointer; }
 .room.teleto .halo { fill: #b46aff66; stroke: #d6a0ff; stroke-width: 4; animation: halo .8s infinite alternate; }
 @keyframes halo { from { opacity: .5 } to { opacity: 1 } }
 .rname { font-size: 17px; font-weight: 700; text-anchor: middle; fill: #ffe9c0; paint-order: stroke; stroke: #000; stroke-width: 4px; font-family: var(--font); pointer-events: none; }
@@ -128,6 +140,10 @@ input, select { background: #0e0a12; color: var(--text); border: 1px solid var(-
 .exit text { font-size: 20px; font-weight: 900; text-anchor: middle; fill: #fff; font-family: var(--font); }
 .exit.reach rect { fill: #5ac05a; animation: halo .8s infinite alternate; }
 .exit { cursor: pointer; }
+.exit.noexit { cursor: default; }
+.exit.noexit rect { fill: #4a4038; stroke: #a89880; stroke-dasharray: 8 5; }
+.exit.noexit text { fill: #d8cbb8; font-size: 17px; }
+.entline { stroke: #a89880; stroke-width: 4; stroke-dasharray: 10 8; fill: none; opacity: .7; }
 .pawn { transition: transform .55s cubic-bezier(.5,-0.4,.4,1.4); pointer-events: none; }
 .pawn .pshadow { fill: #0008; }
 .pawn.cur image { filter: drop-shadow(0 0 6px #ffd34a); }
@@ -376,6 +392,7 @@ body.myturn footer.me { animation: myturnglow 2.6s ease-in-out infinite; }
 .feat.f-haunted text { font-size: 30px; }
 .feat.opened { opacity: .35; } .feat.opened .flock { display: none; }
 .ti.lock.opened { opacity: .3; }
+.ti.lock.keyring .bg { fill: #a8801e; stroke: #ffe08a; } /* 盗っ人の鍵束を出した手番（自分の画面だけ）: いまは通れる */
 .bc.ghost { background: #e8f1ff; color: #1b2233; }
 .picks { white-space: nowrap; }
 .maphint { display: block; color: var(--gold); margin-top: 4px; }

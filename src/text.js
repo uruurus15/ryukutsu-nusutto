@@ -33,6 +33,8 @@ export function opsText(ops, nm = x => x) {
     if (o.rage) out.push(o.rage < 0 ? `竜の怒り−${-o.rage}` : `竜の怒り+${o.rage}`);
     if (o.allCl) out.push(`全員 ${IC.cl}+${o.allCl}`);
     if (o.othersCl) out.push(`自分以外の全員 ${IC.cl}+${o.othersCl}`);
+    if (o.passCl) out.push(`自分の物音を、ダンジョンにいるほかの全員に${o.passCl}つずつ移す`);
+    if (o.lockPass) out.push('この手番は、錠のかかった通路も通れる');
     if (o.dragonAttack) out.push('<b>竜が襲ってくる</b>');
     if (o.dragonCubesBack) out.push(`竜の袋に黒玉を${o.dragonCubesBack}個戻す`);
     if (o.tele) out.push('隣の部屋へ瞬間移動');

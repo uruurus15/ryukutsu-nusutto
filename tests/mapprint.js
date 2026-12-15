@@ -7,7 +7,7 @@
 // 地図の作り方をわざと変えたときは、Node で mapPrints().all を出して EXPECTED を書き換える。
 import { MAP_GEN } from '../src/packs/index.js';
 
-export const EXPECTED = 1400809783;
+export const EXPECTED = 4104848803; // 2026.12.16 奈落の大竜窟: 最下層を網の目＋錠・剣の門・一方通行（入口2〜3・秘宝4つ・2つ目の秘宝は寄り道足4）、地上へは出口1つだけ＋出口の関所。ほかの地図は120個ずつ同じと確かめた
 const SEEDS = [1, 12345, 4173424048];
 const hash = s => { let x = 0; for (let i = 0; i < s.length; i++) x = (Math.imul(x, 31) + s.charCodeAt(i)) >>> 0; return x; };
 

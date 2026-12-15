@@ -599,12 +599,71 @@ const playIds = (s, ids) => { const p = s.players[s.turn]; p.hand = ids.slice();
   }
   ok(bad === 0 && blocks > 100 && digs === 20, 'random collapse (device, 2pts each) and random dig: ' + [bad, blocks, digs]);
 }
+{ // 奈落の大竜窟の最初のデッキ: 忍び足1枚が命綱（この地図だけ）。命綱は秘宝を持てば足2、なければ技1・足1
+  const has = (s, pid, id) => [...s.players[pid].deck, ...s.players[pid].hand].filter(x => x === id).length;
+  const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], mapId: 'abyss:77', seed: 5, shuffleOrder: false });
+  ok([0, 1].every(i => s.players[i].deck.length + s.players[i].hand.length === 10 && has(s, i, 'nk_inochizuna') === 1 && has(s, i, 'shinobi') === 5), 'abyss starter: 1 inochizuna, 5 shinobi');
+  const s2 = newGame({ players: [{ name: 'A' }, { name: 'B' }], mapId: 'random:77', seed: 5, packs: ['abyss'], shuffleOrder: false });
+  ok(has(s2, 0, 'nk_inochizuna') === 0 && has(s2, 0, 'shinobi') === 6, 'abyss pack on another map: starter unchanged');
+  const s3 = newGame({ players: [{ name: 'A' }, { name: 'B' }], mapId: 'abyss:77', seed: 5, packs: ['blade'], shuffleOrder: false });
+  ok(has(s3, 0, 'nk_inochizuna') === 1 && has(s3, 0, 'tanto') === 1 && has(s3, 0, 'shinobi') === 4, 'abyss + blade: inochizuna and tanto');
+  while (s.pend && ['bonus', 'entrance'].includes(s.pend.kind)) dispatch(s, s.pend.pid, { i: 0 }); // 開始ボーナス・入口選び（入口は最初のもの）
+  const p = s.players[s.turn], t0 = { ...s.ts }; play(s, 'nk_inochizuna');
+  ok(s.ts.sk === t0.sk + 1 && s.ts.bt === t0.bt + 1, 'inochizuna without artifact: sk1 bt1');
+  p.artifacts.push(50); const t1 = { ...s.ts }; play(s, 'nk_inochizuna');
+  ok(s.ts.sk === t1.sk && s.ts.bt === t1.bt + 2, 'inochizuna with artifact: bt2');
+}
+{ // 鎖鎌・仕込み杖: ほかの武器が場にあれば上乗せ（見習いの射手・鍛冶屋の見習いの仲間と同じ数）
+  let { s } = fresh(); play(s, 'kusari'); ok(s.ts.sw === 2 && s.ts.bt === 1, 'kusari alone: sw2 bt1');
+  ({ s } = fresh()); play(s, 'tsubute', 'kusari'); ok(s.ts.sw === 2 + 3, 'kusari after a weapon: +1 sword: ' + s.ts.sw);
+  ({ s } = fresh()); play(s, 'shikomizue'); ok(s.ts.sw === 2 && s.ts.sk === 1, 'shikomizue alone: sw2 sk1');
+  ({ s } = fresh()); play(s, 'kusari', 'shikomizue'); ok(s.ts.sk === 2 && s.ts.sw === 2 + 2, 'shikomizue after a weapon: +1 skill (kusari alone gets none)');
+  ({ s } = fresh()); play(s, 'yojinbo', 'kusari'); ok(s.ts.sw === 2 + 2, 'companion does not count as weapon');
+}
+{ // 盗っ人の鍵束: 技2・足1。合鍵があれば金貨2、なければこの手番は錠のかかった通路も通れる（錠は開かない・解錠針も使わない）
+  const E5 = await import('../src/engine.js');
+  let { s, p } = fresh(); const M = E5.defs(s).map, li = M.tunnels.findIndex(t => t.lock && !t.oneway && !t.lift && !t.portal), T = M.tunnels[li];
+  ok(li >= 0, 'test map has a lock');
+  const edge = () => ({ t: T, i: li, to: T.b });
+  p.room = T.a; s.ts.bt = 9; s.ts.sw = 9;
+  ok(!E5.canMove(s, 0, edge()).ok && !!dispatch(s, 0, { t: 'move', tunnel: li }).err, 'lock blocks without key');
+  const g = p.gold; play(s, 'kagi');
+  ok(s.ts.sk === 2 && s.ts.bt === 10 && p.gold === g && s.ts.lockPass, 'kagi without key: sk2 bt1 + lockPass');
+  ok(E5.canMove(s, 0, edge()).ok, 'kagi: lock passable this turn');
+  dispatch(s, 0, { t: 'move', tunnel: li }); if (s.pend) s.pend = null;
+  ok(p.room === T.b && !s.openLocks?.[li], 'kagi: walked through, lock stays locked for others');
+  ({ s, p } = fresh()); p.items.key = 1; const g2 = p.gold; play(s, 'kagi');
+  ok(s.ts.sk === 2 && s.ts.bt === 1 && p.gold === g2 + 2 && !s.ts.lockPass, 'kagi with key: sk2 bt1 gold2, no lockPass');
+  ({ s, p } = fresh()); p.picks = 1; p.room = T.a; s.ts.bt = 9; s.ts.sw = 9; play(s, 'kagi'); dispatch(s, 0, { t: 'move', tunnel: li }); if (s.pend) s.pend = null;
+  ok(p.room === T.b && p.picks === 1 && !s.openLocks?.[li], 'kagi: a lockpick is not used up');
+  ({ s, p } = fresh()); play(s, 'kagi'); p.hand = []; dispatch(s, 0, { t: 'end' });
+  ok(s.turn === 1 && !s.ts.lockPass, 'lockPass ends with the turn: turn ' + s.turn);
+  s.ts.bt = 9; s.players[1].room = T.a; ok(!E5.canMove(s, 1, { t: T, i: li, to: T.b }).ok, 'next player still blocked by the lock');
+}
+{ // 宝の匂い: 技1・足1、秘宝があればさらに技2
+  let { s, p } = fresh(); play(s, 'nioi'); ok(s.ts.sk === 1 && s.ts.bt === 1, 'nioi without artifact: sk1 bt1');
+  ({ s, p } = fresh()); p.artifacts.push(20); play(s, 'nioi'); ok(s.ts.sk === 3 && s.ts.bt === 1, 'nioi with artifact: sk3 bt1');
+}
+{ // 息をひそめる: 自分の物音を、ダンジョンにいるほかの全員に1つずつ移す（次の席から。物音が足りなければそこまで。相手の立方体が尽きていれば移さない）
+  const E4 = await import('../src/engine.js');
+  const three = () => { const s = newGame({ players: [{ name: 'A' }, { name: 'B' }, { name: 'C' }], packs: ['testmech'], mapId: 'ryukutsu', seed: 7, shuffleOrder: false }); if (s.pend?.kind === 'bonus') s.pend = null; s.players.forEach(q => { q.hand = []; q.deck = []; q.discard = []; q.clank = 0; }); return s; };
+  let s = three(); let [a, b, c] = s.players; a.clank = 3; play(s, 'ikihisome');
+  ok(a.clank === 1 && b.clank === 1 && c.clank === 1, 'passCl: 3 clank → 1 each to B and C: ' + [a.clank, b.clank, c.clank]);
+  s = three(); [a, b, c] = s.players; a.clank = 1; play(s, 'ikihisome');
+  ok(a.clank === 0 && b.clank === 1 && c.clank === 0, 'passCl: only 1 clank → next seat gets it');
+  s = three(); [a, b, c] = s.players; const neg = s.ts.neg; play(s, 'ikihisome');
+  ok(a.clank === 0 && b.clank === 0 && c.clank === 0 && s.ts.neg === neg, 'passCl: no clank → nothing, no clank credit');
+  s = three(); [a, b, c] = s.players; a.clank = 3; b.status = 'escaped'; play(s, 'ikihisome');
+  ok(a.clank === 2 && b.clank === 0 && c.clank === 1, 'passCl: escaped player skipped');
+  s = three(); [a, b, c] = s.players; a.clank = 3; b.clank = E4.defs(s).rules.cubesPerPlayer - b.dmg - b.bag; play(s, 'ikihisome');
+  ok(E4.supply(s, b) === 0 && a.clank === 2 && c.clank === 1 && b.clank === E4.defs(s).rules.cubesPerPlayer - b.dmg - b.bag, 'passCl: recipient without cubes gets none, clank stays');
+}
 { // 奈落の大竜窟: 地図・霧・市場（隣の部屋から・札の処分）・奈落の商人・最下層の常設
   const E3 = await import('../src/engine.js');
   const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], mapId: 'abyss:77', seed: 5, shuffleOrder: false });
-  if (s.pend?.kind === 'bonus') s.pend = null;
+  while (s.pend && ['bonus', 'entrance'].includes(s.pend.kind)) dispatch(s, s.pend.pid, { i: 0 }); // 開始ボーナス・入口選び（入口は最初のもの）
   const M = E3.defs(s).map, p = s.players[0], arts = M.rooms.filter(r => r.artifact).map(r => r.artifact).sort((a, b) => a - b);
-  ok(arts.join() === '30,35,40,50,60,75', 'abyss arts ' + arts);
+  ok(arts.join() === '30,35,40,50,55,65,75', 'abyss arts ' + arts); // 2026.12.16 最下層の秘宝は4つ
   ok(M.rooms.filter(r => r.market).length === 1 && M.rooms.find(r => r.market).deep && !M.rooms.find(r => r.market).abyss, 'one deep market only');
   const ab = M.rooms.filter(r => r.abyss), shop = ab.find(r => r.abyssShop);
   ok(shop && shop.y === Math.max(...M.rooms.map(r => r.y)), 'abyss shop is the deepest room');
@@ -623,14 +682,122 @@ const playIds = (s, ids) => { const p = s.players[s.turn]; p.hand = ids.slice();
   ok(!s.pend && p.gold === 1 && !p.deck.includes('gachan') && p.trashed.includes('gachan') && s.market.purge === 99, 'purge from deck');
   // 奈落の商人の品は市場では買えず、商人の部屋で買える
   p.gold = 20; ok(dispatch(s, 0, { t: 'market', item: 'nk_bag' }).err, 'abyss item not at market');
-  p.room = shop.id; dispatch(s, 0, { t: 'market', item: 'nk_bag' }); ok(p.items.bag === 1 && p.gold === 15 && s.market.nk_bag === 1, 'abyss bag counts as bag'); // 金貨5（2026.12.16 に7から下げた）
+  p.room = shop.id; dispatch(s, 0, { t: 'market', item: 'nk_bag' }); ok(p.items.bag === 1 && p.gold === 8 && s.market.nk_bag === 1, 'abyss bag counts as bag'); // 金貨12（2026.12.16 7→5→12）
   ok(dispatch(s, 0, { t: 'market', item: 'crown' }).err, 'no normal items at abyss shop');
+  // 2026.12.16: 帰り道の巻物は廃止。深淵の脚甲（足+1）・竜骨の籠手（剣+2）: 金貨8・人数分・1人1つまで・買った手番には効かず、次の手番から手番ごとに効く
+  ok(!('nk_kaeri' in s.market) && s.market.nk_kyakko === 2 && s.market.nk_kote === 2, 'kyakko/kote per player, no kaeri');
+  { p.gold = 20; const bt0 = s.ts.bt, sw0 = s.ts.sw;
+    dispatch(s, 0, { t: 'market', item: 'nk_kyakko' }); ok(p.items.nk_kyakko === 1 && p.gold === 12 && s.ts.bt === bt0, 'kyakko: gold 8, no foot on the buying turn');
+    ok(dispatch(s, 0, { t: 'market', item: 'nk_kyakko' }).err && p.gold === 12, 'kyakko: one per player');
+    dispatch(s, 0, { t: 'market', item: 'nk_kote' }); ok(p.items.nk_kote === 1 && p.gold === 4 && s.ts.sw === sw0, 'kote: gold 8, no sword on the buying turn (both kinds allowed)');
+    p.hand = []; dispatch(s, 0, { t: 'end' }); if (s.pend) dispatch(s, s.pend.pid, { skip: true });
+    let g = 0; while (s.turn !== 0 && g++ < 20) { const q = s.players[s.turn]; q.hand = []; dispatch(s, s.turn, { t: 'end' }); if (s.pend) dispatch(s, s.pend.pid, { skip: true }); }
+    ok(s.turn === 0 && s.ts.bt === 1 && s.ts.sw === 2, 'kyakko/kote work at the start of each turn: bt ' + s.ts.bt + ' sw ' + s.ts.sw);
+    ok(E3.card(s, 'nk_tomoshibi').vp === 2 && E3.card(s, 'nk_hiken').vp === 3, 'tomoshibi 2 VP, hiken 3 VP'); }
   // 最下層の常設: 最下層でだけ・数に限り
   s.ts.sw = 20; p.room = mk.id; ok(dispatch(s, 0, { t: 'buy', res: 'nk_kage' }).err, 'abyss monster only in abyss');
   p.room = shop.id; dispatch(s, 0, { t: 'buy', res: 'nk_kage' }); ok(s.reserve.nk_kage === 1 && p.vpTokens.some(t => t.id === 'nk_trophy'), 'abyss monster fought');
   // ほかの地図には出ない
   const s2 = newGame({ players: [{ name: 'A' }, { name: 'B' }], packs: ['abyss'], seed: 5 });
   ok(!('nk_kage' in s2.reserve) && !('purge' in s2.market) && !s2.revealed, 'abyss stuff stays on its map');
+}
+{ // 奈落の大竜窟の入口（2026.12.16）: 入口は2つか3つ。開始ボーナスのあと、スタートプレイヤーから順に入口を選ぶ（同じ入口でもよい）。
+  // 地上へ出られるのは入口の1つ「出口」（exitAt）だけで、出口の下に関所がある
+  const E6 = await import('../src/engine.js'), B6 = await import('../src/bot.js'), V6 = await import('../src/view.js');
+  const G6 = await import('../src/mapgen.js');
+  const cnt = {};
+  for (let k = 0; k < 24; k++) {
+    const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], mapId: 'abyss:' + (1000 + k * 7919), seed: 5, shuffleOrder: false });
+    const M = E6.defs(s).map, E = M.entrances || [], bad = [];
+    cnt[E.length] = (cnt[E.length] || 0) + 1;
+    if (!(E.length === 2 || E.length === 3)) bad.push('ents ' + E.length);
+    if (M.rooms.filter(r => r.entrance).map(r => r.id).join() !== E.join()) bad.push('entrance flags');
+    if (V6.exitSpots(M).length !== E.length) bad.push('exit spots');
+    if (!E.includes(M.exitAt)) bad.push('exitAt ' + M.exitAt);
+    for (const r of M.rooms) if (exits(s, r.id).some(x => x.to === 0) !== (r.id === M.exitAt)) bad.push('exit ' + r.id); // 地上へは出口からだけ
+    if (V6.exitSpots(M).filter(q => q.out).map(q => q.e).join() !== String(M.exitAt)) bad.push('exit pill');
+    // 関所: 入口のすぐ下の段から2段目への通路。出口の真下の部屋は 錠1本・険しい登り道（足+2・両向き）1本・残りは下りの一方通行。
+    // ほかの入口の下は、入口からと2段目への通路が下りの一方通行（入るだけ）
+    { const by = new Map(M.rooms.map(r => [r.id, r])), other = (t, id) => t.a === id ? t.b : t.a;
+      for (const e of E) {
+        const t0 = M.tunnels.filter(t => t.a === e || t.b === e); const g = other(t0[0], e);
+        const down = M.tunnels.filter(t => (t.a === g || t.b === g) && by.get(other(t, g)).y > by.get(g).y + 60);
+        if (t0.length !== 1) bad.push('entrance tunnels ' + e);
+        if (e === M.exitAt) {
+          if (t0[0].oneway) bad.push('exit tunnel one-way');
+          if (down.filter(t => t.lock).length !== 1 || down.filter(t => t.foot === 2 && !t.oneway && !t.lock).length !== 1 || down.length < 2) bad.push('gate shape');
+          if (down.some(t => !t.lock && t.foot !== 2 && !(t.oneway && t.a === g))) bad.push('gate one-way');
+        } else if (!(t0[0].oneway && t0[0].a === e) || !down.every(t => t.oneway && t.a === g)) bad.push('enter-only ' + e);
+      } }
+    // 最下層の秘宝: 4つ（50・55・65・75）。最下層は網の目（輪がある）で、秘宝は袋小路に置かない（通路2本以上）・隣り合わない。
+    // 秘宝どうしの近道は錠・剣の門・一方通行でふさぐ（どれも1つ以上）。鍵・剣なし: どの入口からも4つに行けて、行ける部屋からは帰れる。
+    // 2つ目の秘宝の寄り道（2つを取って帰る道 − 遠い方を1つ取って帰る道）は、どの組でも鍵・剣なしで足3以上（たいていは足4以上）、
+    // 合鍵・剣3があっても足1以上。秘宝は最下層の2・3段目（2026.12.16 袋小路の版から作り直し）
+    const bot = M.rooms.filter(r => r.abyss && r.artifact), deg = id => M.tunnels.filter(t => t.a === id || t.b === id).length;
+    if (bot.map(r => r.artifact).sort((a, b) => a - b).join() !== '50,55,65,75') bad.push('arts ' + bot.map(r => r.artifact));
+    if (!bot.every(r => deg(r.id) >= 2)) bad.push('artifact in a dead end');
+    for (const a of bot) for (const b of bot) if (a.id < b.id && M.tunnels.some(t => (t.a === a.id && t.b === b.id) || (t.a === b.id && t.b === a.id))) bad.push('arts adjacent');
+    const abR = new Set(M.rooms.filter(r => r.abyss).map(r => r.id)), inner = M.tunnels.filter(t => abR.has(t.a) && abR.has(t.b));
+    if (inner.length - abR.size + 1 < 1) bad.push('no loop in the bottom');
+    for (const kd of ['lock', 'blade', 'oneway']) if (!inner.some(t => t[kd])) bad.push('no ' + kd);
+    const S6 = G6.startOf(M), back = G6.dijkstra(M, M.exitAt, { reverse: true });
+    for (const e of E) { const fe = G6.dijkstra(M, e); if (!bot.every(r => fe.has(r.id))) bad.push('entrance ' + e + ' misses an artifact'); for (const id of fe.keys()) if (!back.has(id)) bad.push('trap ' + id); }
+    for (const key of [false, true]) {
+      const fw = G6.dijkstra(M, S6, { key }), bw = G6.dijkstra(M, M.exitAt, { key, reverse: true }), rt = r => fw.get(r.id)[0] + bw.get(r.id)[0];
+      let marg = 1e9;
+      for (const a of bot) { const fa = G6.dijkstra(M, a.id, { key }); for (const b of bot) if (a !== b) marg = Math.min(marg, fw.get(a.id)[0] + fa.get(b.id)[0] + bw.get(b.id)[0] - Math.max(rt(a), rt(b))); }
+      if (marg < (key ? 1 : 3)) bad.push((key ? 'keyed' : 'keyless') + ' second artifact on the way ' + marg);
+    }
+    if (bot.some(r => Math.abs(r.y - 1935) > 60 && Math.abs(r.y - 2080) > 60)) bad.push('artifact row ' + bot.map(r => r.y));
+    // 始まり: 全員が地上で待ち、スタートプレイヤーから選ぶ
+    if (s.pend?.kind !== 'entrance' || s.pend.pid !== s.order[0] || s.pend.opts.join() !== E.join()) bad.push('pend ' + JSON.stringify(s.pend));
+    if (!s.players.every(q => q.atGate)) bad.push('atGate');
+    for (const r of M.rooms.slice(0, 14)) if (E6.wallDests(s, r.id).some(x => x <= 0)) bad.push('wall ' + r.id); // 抜け穴の先に地上は入らない
+    ok(!bad.length, `abyss entrances map ${k}: ${bad.join(' ')}`);
+  }
+  ok(cnt[2] > 0 && cnt[3] > 0, 'abyss: both 2 and 3 entrances appear ' + JSON.stringify(cnt));
+  // 2人: スタートプレイヤーから。ほかの行動はできない。同じ入口でもよい
+  let s = newGame({ players: [{ name: 'A' }, { name: 'B' }], mapId: 'abyss:77', seed: 5, shuffleOrder: false });
+  let E = E6.defs(s).map.entrances, L = E[E.length - 1];
+  ok(dispatch(s, 1, { i: 0 }).err && dispatch(s, 0, { t: 'play', i: 0 }).err, 'entrance: only the start player, only a pick');
+  dispatch(s, 0, { i: E.length - 1 });
+  ok(s.players[0].room === L && !s.players[0].atGate && s.pend?.kind === 'entrance' && s.pend.pid === 1 && s.players[1].atGate, 'entrance: P0 picked, P1 next');
+  dispatch(s, 1, { i: E.length - 1 });
+  ok(s.players[1].room === L && !s.pend && s.turn === 0, 'entrance: same entrance allowed, then the first turn');
+  ok(s.log.some(l => String(l.t ?? l).includes(E6.room(s, L).name)), 'entrance: logged');
+  // 地上へは出口からだけ（秘宝が要る）。どこから出たかを覚える
+  const XA = E6.defs(s).map.exitAt, NX = E.find(e => e !== XA);
+  const pe = s.players[0]; pe.room = NX; s.ts.bt = 5;
+  ok(!exits(s, NX).some(x => x.to === 0), 'no exit from an enter-only entrance');
+  const up = exits(s, XA).find(x => x.to === 0); pe.room = XA;
+  ok(up && !E6.canMove(s, 0, up).ok, 'exit needs an artifact');
+  pe.artifacts.push(50); dispatch(s, 0, { t: 'move', tunnel: up.i });
+  ok(pe.status === 'escaped' && pe.exitVia === XA, 'escape from the exit: ' + pe.status + ' via ' + pe.exitVia);
+  // 3人: 開始ボーナス（3番手）に解錠針がある → そのあとスタートプレイヤーから入口
+  s = newGame({ players: [{ name: 'A' }, { name: 'B' }, { name: 'C' }], mapId: 'abyss:77', seed: 5, shuffleOrder: false });
+  ok(s.pend?.kind === 'bonus' && s.pend.pid === s.order[2] && s.pend.opts.includes('pick1'), 'abyss 3p: bonus first, lockpick offered');
+  const c3 = s.players[s.order[2]]; dispatch(s, s.pend.pid, { i: s.pend.opts.indexOf('pick1') });
+  ok(c3.picks === 1 && c3.atGate, 'pick1 bonus: 1 lockpick');
+  ok(V6.invHTML(s, c3).includes('解錠針'), 'lockpick shown in inventory on abyss');
+  ok(s.pend?.kind === 'entrance' && s.pend.pid === s.order[0] && s.pend.next.join() === s.order.slice(1).join(), 'abyss 3p: then entrance from the start player');
+  for (let k = 0; k < 3; k++) dispatch(s, s.pend.pid, { i: k % s.pend.opts.length });
+  ok(!s.pend && s.players.every(q => !q.atGate && E6.defs(s).map.entrances.includes(q.room)), 'abyss 3p: everyone picked');
+  // ほかの地図: 開始ボーナスに解錠針はなく、入口選びもない
+  s = newGame({ players: [{ name: 'A' }, { name: 'B' }, { name: 'C' }], mapId: 'random:77', seed: 5, packs: ['abyss'], shuffleOrder: false });
+  ok(s.pend?.kind === 'bonus' && !s.pend.opts.includes('pick1') && !s.players.some(q => q.atGate), 'pick1 and entrance pick only on the abyss map');
+  dispatch(s, s.pend.pid, { i: 0 }); ok(!s.pend, 'single entrance: play starts after the bonus');
+  // CPU: 開始ボーナスと入口を選ぶ
+  s = newGame({ players: [{ name: 'A', cpu: true }, { name: 'B', cpu: true }, { name: 'C', cpu: true }, { name: 'D', cpu: true }], mapId: 'abyss:77', seed: 5, shuffleOrder: false });
+  let guard = 0, err = null; while (s.pend && guard++ < 12 && !err) err = dispatch(s, s.pend.pid, B6.botAction(s, s.pend.pid)).err;
+  ok(!err && !s.pend && s.players.every(q => !q.atGate && E6.defs(s).map.entrances.includes(q.room)), 'CPU picks bonus and entrance: ' + (err || s.players.map(q => q.room)));
+}
+{ // 秘宝の絵: どの地図の秘宝の点にも絵がある（2026.12.16 最下層に55・65を足したとき、絵がなく表示が欠けた）
+  const fs = await import('node:fs'), E7 = await import('../src/engine.js'), P7 = await import('../src/packs/index.js'), miss = new Set();
+  for (const kind of Object.keys(P7.MAP_GEN)) for (let k = 0; k < 6; k++) {
+    const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], mapId: kind + ':' + (300 + k * 7919), seed: 5 });
+    for (const r of E7.defs(s).map.rooms) if (r.artifact && !fs.existsSync(new URL(`../assets/img/art_${r.artifact}.webp`, import.meta.url))) miss.add(r.artifact);
+  }
+  ok(!miss.size && Object.keys(P7.MAP_GEN).includes('abyss'), 'artifact pictures exist; missing: ' + [...miss]);
 }
 { // 蜘蛛の巣: 剣1（なければ足+1）で払い、点をもらう。持ち物の表示が落ちない
   const E4 = await import('../src/engine.js'), V4 = await import('../src/view.js');
@@ -642,6 +809,25 @@ const playIds = (s, ids) => { const p = s.players[s.turn]; p.hand = ids.slice();
   ok(html.includes('蜘蛛の巣の点'), 'web token renders: ' + html.slice(0, 60));
   s = mk(); s.players[0].room = t.a; s.ts.bt = 2; s.ts.sw = 0; dispatch(s, 0, { t: 'move', tunnel: ti }); ok(s.players[0].room === t.b && s.ts.bt === 0, 'web: no sword costs foot');
   s = mk(); s.players[0].room = t.a; s.ts.bt = 1; s.ts.sw = 0; ok(dispatch(s, 0, { t: 'move', tunnel: ti }).err, 'web: blocked with 1 foot');
+}
+{ // ロビーのカード一覧（2026.12.16）: どの拡張の札も一覧のどこかに1回だけ出る。山札の枚数は、その地図で実際に山札に入る枚数と同じ
+  const IX = await import('../src/packs/index.js');
+  for (const P of IX.PACKS.filter(p => !p.id.startsWith('test'))) {
+    const L = IX.packCardList(P.id), ids = L.sections.flatMap(x => x.items.map(i => i[0]));
+    const own = Object.keys(P.cards || {}), dup = ids.filter((x, i) => ids.indexOf(x) !== i);
+    const miss = own.filter(id => !ids.includes(id)), extra = ids.filter(id => !own.includes(id));
+    ok(!miss.length && !dup.length && !extra.length && L.sections.every(x => x.items.length), `cardlist ${P.id}: miss ${miss} dup ${dup} extra ${extra}`);
+  }
+  const deckItems = pid => IX.packCardList(pid).sections.find(x => x.title.startsWith('ダンジョンの山札'))?.items || [];
+  ok(deckItems('base').reduce((t, i) => t + i[1], 0) === 100 && IX.compose([], 'ryukutsu').deck.length === 100, 'cardlist base deck 100');
+  for (const m of IX.GEN_MAPS.filter(m => m.pack)) {
+    const P = IX.PACK_BY_ID[m.pack];
+    const want = (P.addDeck ? 100 : 0) + deckItems(m.pack).filter(([id]) => IX.mapOk(P.cards[id].cata ? 'catacomb' : P.cards[id].mapOnly, m.id)).reduce((t, i) => t + i[1], 0);
+    const got = IX.compose([m.pack], m.id + ':1').deck.length;
+    ok(got === want, `cardlist ${m.id}: deck ${got} vs list ${want}`);
+  }
+  ok(IX.packCardList('abyss').intro.includes('基本の山札のまま'), 'cardlist abyss intro');
+  ok(IX.packCardList('base').sections.find(x => x.title.startsWith('常設')).items.find(i => i[0] === 'chizu')[2].includes('従来の常設セット'), 'cardlist base classic reserve note');
 }
 console.log(`${n - fails}/${n} OK`);
 process.exit(fails ? 1 : 0);
