@@ -18,8 +18,9 @@ const A = 'abyss';
 export default {
   id: 'abyss',
   name: '拡張「奈落の最下層」',
-  desc: '【テスト中】深層のさらに下に霧の最下層がある長い地図。入口は2つか3つで、どこから潜るかを順に選ぶ。地上へ出られるのはそのうち1つの出口だけで、出口の下には関所（下りの一方通行・錠の近道・険しい登り道）がある。秘宝は30点以上だけで、最下層には50〜75点の秘宝が4つ（最下層は網の目で、秘宝どうしの近道は錠・剣の門・一方通行でふさがれている）。ダンジョンの山札は奈落専用の100枚（全部1枚ずつ・基本より一回り強い）。最初のデッキの忍び足1枚が命綱になる。市場は深層に1つ（隣の部屋からも使え、札の処分もできる）。最下層の怪物・札・秘密と、いちばん奥の奈落の商人。剣の祭壇と剣の門もある。',
-  starterSwap: [['shinobi', 'nk_inochizuna', 1, A]],
+  desc: '【テスト中】深層のさらに下に霧の最下層がある長い地図。入口は2つか3つで、どこから潜るかを順に選ぶ。地上へ出られるのはそのうち1つの出口だけで、出口の下には関所（下りの一方通行・錠の近道・険しい登り道）がある。秘宝は30点以上だけで、最下層には50〜75点の秘宝が4つ（最下層は網の目で、秘宝どうしの近道は錠・剣の門・一方通行でふさがれている）。ダンジョンの山札は奈落専用の100枚（全部1枚ずつ・基本より一回り強い）。最初のデッキの忍び足1枚が命綱に、抜き足1枚が短刀（剣1）になる。市場は深層に1つ（隣の部屋からも使え、札の処分もできる）。最下層の怪物・札・秘密と、いちばん奥の奈落の商人。剣の祭壇と剣の門もある。',
+  // 2026.12.16v 抜き足1枚 → 短刀（ユーザーの指定。剣と牙の坑道の短刀と同じ働き。id は別にして、両方入れても重ならない）
+  starterSwap: [['shinobi', 'nk_inochizuna', 1, A], ['nukiashi', 'nk_tanto', 1, A]],
 
   rules: { altarSw: 2, medalVp: 5, bladeGate: 3 },
   reserveAdd: [
@@ -169,6 +170,7 @@ export default {
     nr_d_ogonnoizumi: { name: '黄金の泉', type: 'device', cost: 5, count: 1, mapOnly: A, fire: true, reward: [{ gd: 5 }, { cl: 2 }] },
     nr_d_ido: { name: '奈落の井戸', type: 'device', cost: 4, count: 1, mapOnly: A, reward: [{ takeAdjacentSecret: 1 }, { bt: 1 }] },
     // 最初のデッキ（この地図だけ、忍び足1枚と入れ替え）。行きは技、秘宝を取った後は登るための足になる
+    nk_tanto: { name: '短刀', type: 'card', cost: 0, starter: true, tags: ['weapon'], art: 'tanto', play: [{ sw: 1 }] },
     nk_inochizuna: { name: '命綱', type: 'card', cost: 0, starter: true, play: [{ bt: 1 }, { if: 'artifact', then: [{ bt: 1 }], else: [{ sk: 1 }] }] },
     // 最下層でだけ戦える怪物（常設・数に限りあり）
     nk_mukade: { name: '奈落の大百足', type: 'monster', sw: 4, reserve: true, limited: true, roomOnly: A, reward: [{ gd: 6 }, { heal: 2 }] }, // 2026.12.16 金貨4・回復1 → 金貨6・回復2（上層でも戦える剣4の怪物と同じ報酬だった）

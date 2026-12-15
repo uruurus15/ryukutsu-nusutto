@@ -602,11 +602,11 @@ const playIds = (s, ids) => { const p = s.players[s.turn]; p.hand = ids.slice();
 { // 奈落の大竜窟の最初のデッキ: 忍び足1枚が命綱（この地図だけ）。命綱は秘宝を持てば足2、なければ技1・足1
   const has = (s, pid, id) => [...s.players[pid].deck, ...s.players[pid].hand].filter(x => x === id).length;
   const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], mapId: 'abyss:77', seed: 5, shuffleOrder: false });
-  ok([0, 1].every(i => s.players[i].deck.length + s.players[i].hand.length === 10 && has(s, i, 'nk_inochizuna') === 1 && has(s, i, 'shinobi') === 5), 'abyss starter: 1 inochizuna, 5 shinobi');
+  ok([0, 1].every(i => s.players[i].deck.length + s.players[i].hand.length === 10 && has(s, i, 'nk_inochizuna') === 1 && has(s, i, 'shinobi') === 5 && has(s, i, 'nk_tanto') === 1 && has(s, i, 'nukiashi') === 1), 'abyss starter: 1 inochizuna, 5 shinobi, 1 tanto, 1 nukiashi');
   const s2 = newGame({ players: [{ name: 'A' }, { name: 'B' }], mapId: 'random:77', seed: 5, packs: ['abyss'], shuffleOrder: false });
   ok(has(s2, 0, 'nk_inochizuna') === 0 && has(s2, 0, 'shinobi') === 6, 'abyss pack on another map: starter unchanged');
   const s3 = newGame({ players: [{ name: 'A' }, { name: 'B' }], mapId: 'abyss:77', seed: 5, packs: ['blade'], shuffleOrder: false });
-  ok(has(s3, 0, 'nk_inochizuna') === 1 && has(s3, 0, 'tanto') === 1 && has(s3, 0, 'shinobi') === 4, 'abyss + blade: inochizuna and tanto');
+  ok(has(s3, 0, 'nk_inochizuna') === 1 && has(s3, 0, 'tanto') === 1 && has(s3, 0, 'nk_tanto') === 1 && has(s3, 0, 'shinobi') === 4 && has(s3, 0, 'nukiashi') === 1, 'abyss + blade: inochizuna and tanto');
   while (s.pend && ['bonus', 'entrance'].includes(s.pend.kind)) dispatch(s, s.pend.pid, { i: 0 }); // 開始ボーナス・入口選び（入口は最初のもの）
   const p = s.players[s.turn], t0 = { ...s.ts }; play(s, 'nk_inochizuna');
   ok(s.ts.sk === t0.sk + 1 && s.ts.bt === t0.bt + 1, 'inochizuna without artifact: sk1 bt1');
