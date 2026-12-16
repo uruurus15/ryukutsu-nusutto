@@ -43,6 +43,7 @@ export default {
   secrets: {
     small: [
       { id: 'medal', name: '剣聖の勲章', count: 0, vp: 5, bonusOnly: true },
+      // 影騎士の兜・奈落の主の牙飾りは 2026.12.16w から出ない（金貨に置き換え）。前の版の保存データのために定義だけ残す
       { id: 'nk_trophy', name: '影騎士の兜', count: 0, vp: 6, bonusOnly: true },
       { id: 'nk_kubikazari', name: '奈落の主の牙飾り', count: 0, vp: 15, bonusOnly: true },
       // 開始ボーナスだけ（3・4番手）: 錠の通路を1本開けられる（開いた錠は以後だれでも通れる）
@@ -174,8 +175,8 @@ export default {
     nk_inochizuna: { name: '命綱', type: 'card', cost: 0, starter: true, play: [{ bt: 1 }, { if: 'artifact', then: [{ bt: 1 }], else: [{ sk: 1 }] }] },
     // 最下層でだけ戦える怪物（常設・数に限りあり）
     nk_mukade: { name: '奈落の大百足', type: 'monster', sw: 4, reserve: true, limited: true, roomOnly: A, reward: [{ gd: 6 }, { heal: 2 }] }, // 2026.12.16 金貨4・回復1 → 金貨6・回復2（上層でも戦える剣4の怪物と同じ報酬だった）
-    nk_kage: { name: '深淵の影騎士', type: 'monster', sw: 6, reserve: true, limited: true, roomOnly: A, reward: [{ gd: 5 }, { tok: 'nk_trophy' }] },
-    nk_nushi: { name: '奈落の主', type: 'monster', sw: 9, reserve: true, limited: true, roomOnly: A, reward: [{ gd: 6 }, { tok: 'nk_kubikazari' }] },
+    nk_kage: { name: '深淵の影騎士', type: 'monster', sw: 6, reserve: true, limited: true, roomOnly: A, reward: [{ gd: 10 }] }, // 2026.12.16w 金貨5＋影騎士の兜（6点）→ 金貨10（札の面に点が出ていなかったので金貨にまとめた）
+    nk_nushi: { name: '奈落の主', type: 'monster', sw: 9, reserve: true, limited: true, roomOnly: A, reward: [{ gd: 20 }] }, // 2026.12.16w 金貨6＋奈落の主の牙飾り（15点）→ 金貨20
     // 最下層でだけ手に入る札（常設・数に限りあり）
     nk_tomoshibi: { name: '深淵の灯火', type: 'card', cost: 5, reserve: true, roomOnly: A, vp: 2, play: [{ sk: 3 }, { draw: 1 }] }, // 2026.12.16 2点を付けた
     nk_hiken: { name: '奈落の秘剣', type: 'card', cost: 6, reserve: true, roomOnly: A, tags: ['weapon'], vp: 3, play: [{ sw: 4 }, { sk: 2 }, { cl: -1 }] }, // 2026.12.16 3点を付けた

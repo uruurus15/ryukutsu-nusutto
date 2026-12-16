@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>竜窟のぬすっと — 効果音の試聴</title>
+<style>
+  body { margin: 0; background: #14101c; color: #eee; font-family: system-ui, "Hiragino Sans", "Yu Gothic UI", sans-serif; }
+  main { max-width: 880px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { font-size: 22px; color: #ffd34a; margin: 0 0 6px; }
+  h2 { font-size: 16px; color: #ffd34a; margin: 26px 0 8px; border-bottom: 1px solid #ffd34a55; padding-bottom: 4px; }
+  p.note { color: #bbb; font-size: 13px; margin: 4px 0; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
+  button { background: #2c2440; color: #fff; border: 1px solid #6a5a9a; border-radius: 8px; padding: 6px 12px; font-size: 14px; cursor: pointer; }
+  button:hover { background: #3c3060; }
+  button.play { width: 44px; font-size: 16px; }
+  button.n { padding: 6px 9px; }
+  .row { display: grid; grid-template-columns: 190px 150px 1fr auto; gap: 10px; align-items: center; padding: 7px 8px; border-radius: 8px; }
+  .row:nth-child(odd) { background: #1d1729; }
+  .row.on { outline: 2px solid #ff7a5a; background: #3a1f24; }
+  .key { font-family: ui-monospace, Consolas, monospace; color: #9fd0ff; font-size: 13px; }
+  .name { font-weight: 700; }
+  .when { color: #ccc; font-size: 13px; }
+  label.mark { font-size: 13px; color: #ffb09a; white-space: nowrap; cursor: pointer; }
+  .ns { display: flex; gap: 4px; }
+  #picked { width: 100%; box-sizing: border-box; min-height: 70px; background: #0d0a14; color: #fff; border: 1px solid #6a5a9a; border-radius: 8px; padding: 8px; font-size: 14px; }
+  input[type=range] { width: 160px; }
+  .new { font-size: 11px; background: #ff7a5a; color: #000; border-radius: 4px; padding: 0 5px; vertical-align: middle; }
+  button.oldb { margin-top: 4px; font-size: 12px; padding: 3px 9px; background: #1e2a33; border-color: #4a6a80; }
+  @media (max-width: 640px) { .row { grid-template-columns: auto 1fr; } .when, label.mark { grid-column: 2; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>効果音の試聴</h1>
+  <p class="note">ゲームで鳴る効果音を1つずつ聞けます。同じ音でも鳴らすたびに少しずつ違う音になります（ゲームと同じ）。何度か押して聞いてください。</p>
+  <p class="note">「新」の付いた音（竜の咆哮・炎・直撃・空振り、金貨、物音）は 2026.12.17 に作り直しました。「前の音」で聞き比べられます。</p>
+  <p class="note">気になった音は「気になる」に印を付けると、下の欄に名前がたまります。そのまま貼り付けて送ってください。</p>
+  <div class="bar">
+    <button id="all">▶ 全部を順に流す</button>
+    <button id="stop">■ 止める</button>
+    <span class="note">音量</span><input id="vol" type="range" min="0" max="1" step="0.05" value="0.5">
+  </div>
+  <div id="list"></div>
+  <h2>気になる音</h2>
+  <textarea id="picked" readonly placeholder="「気になる」に印を付けると、ここに並びます"></textarea>
+</main>
+<script type="module">
+// 古い audio.js を覚えていても新しい音を聞けるよう、毎回読み直す（ゲームより小さなページなので）
+const { _synth, _old } = await import('./src/audio.js?t=' + Date.now());
+
+// [キー, 名前, いつ鳴るか, 数つき（1〜4）]
+const GROUPS = [
+  ['手番の中でよく鳴る音', [
+    ['card', '札を出す', '札を場に出したとき。列の札を入れ替えたときも'],
+    ['buy', '札を手に入れる', 'ダンジョンの列や常設の札を買ったとき'],
+    ['device', '仕掛けを使う', '仕掛け（技で使う札）を使ったとき'],
+    ['step', '足音', '部屋を移動したとき・入口から潜ったとき'],
+    ['clank', '物音（ガチャン！）', '物音を立てたとき。数（1〜4）で長さが変わる。高い「ちゃりっ」を弱め、終わりを短く、底を少し太くした（「前の音」は数2）', true, true],
+    ['coin', '金貨', '金貨が増えた・減ったとき。ゲームのコイン取得風「チャリーン」（2026.12.17 に選んだ候補B1）。枚数に関係なく1回。市場・採掘の音の中の金貨も同じ', false, true],
+    ['slash', '剣', '怪物を倒したとき。通路の怪物を剣で撃退したとき'],
+    ['hurt', 'ダメージ', '自分や誰かがダメージを受けたとき（竜の襲撃で当たったときも、直撃の音と一緒に鳴る）'],
+    ['market', '市場で買う', '市場・奈落の商人で品を買ったとき'],
+    ['bad', 'できない', 'できない操作をしたとき（足りない・その部屋ではできないなど）'],
+  ]],
+  ['出来事の音', [
+    ['secret', '秘密を見つける', '秘密を拾ったとき。開始ボーナス、剣聖の勲章、金庫、仮面、蛙の像、凱旋、予告状なども'],
+    ['treasure', '秘宝', '秘宝を手に入れたとき'],
+    ['rage', '竜の怒り', '竜の怒りが上がったとき'],
+    ['escape', '脱出', '地上へ脱出したとき'],
+    ['ko', '気絶', '体力が尽きて気絶したとき'],
+    ['bell', '手番の知らせ', '自分の番になったとき（🔔 のボタンで別に切り替え。画面が裏でも鳴る）'],
+  ]],
+  ['竜の襲撃の音（咆哮 → 炎 → 袋から引いた玉ごとに直撃か空振り）', [
+    ['roar', '竜の咆哮', '竜の襲撃の始まり（竜の絵が出たとき）。声帯と口の響きで作った生き物の声（「前の音」は 2026.12.16 までの咆哮）', false, true],
+    ['fire', '炎を吐く', '咆哮のあと、竜が炎を吐いたとき（画面がゆれる）', false, true],
+    ['hit', '直撃', '袋から引いた玉が誰かの色だったとき（霊の玉で全員に当たったときも）', false, true],
+    ['thud', '空振り', '袋から引いた玉が黒玉（空振り）だったとき。小さく丸い「ぽふっ」に変えた（前は「ことっ」）', false, true],
+  ]],
+  ['地図・拡張だけで鳴る音', [
+    ['ghost', '霊の玉', '地下墓地: 竜の袋に霊の玉が入ったとき'],
+    ['rocks', '崩れる', '崩れゆく竜窟: 通路を崩してふさいだとき'],
+    ['dig', '掘る', '抜け穴を掘ったとき'],
+    ['mine', '採掘', 'ドワーフの鉱山: 鉱脈を掘って金貨を得たとき'],
+  ]],
+  ['いまは使っていない音（作ってあるが、ゲームでは鳴らない）', [
+    ['click', '小さな木の音', '使っていない'],
+  ]],
+];
+// 前の音（2026.12.16 まで）: 咆哮・炎はその場で鳴らす作り、直撃は hit_old
+const OLDPLAY = { roar: () => { ac(); _old.roar(true); return 1.5; }, fire: () => { ac(); _old.fire(true); return 1.5; }, hit: () => playKey('hit_old'), thud: () => playKey('thud_old'), coin: () => playKey('coin_old', 1), clank: () => playKey('clank_old', 2) };
+
+let ctx = null, gain = null, stopAll = false;
+const playing = new Set();
+function ac() {
+  if (!ctx) { ctx = new AudioContext(); gain = ctx.createGain(); gain.gain.value = +document.getElementById('vol').value; gain.connect(ctx.destination); }
+  if (ctx.state === 'suspended') ctx.resume();
+  return ctx;
+}
+document.getElementById('vol').oninput = e => { if (gain) gain.gain.value = +e.target.value; };
+// 鳴らす。戻り値は音の長さ（秒）
+function playKey(key, n) {
+  const c = ac(), x = _synth(key, n, c.sampleRate), b = c.createBuffer(1, x.length, c.sampleRate);
+  b.getChannelData(0).set(x);
+  const s = c.createBufferSource(); s.buffer = b; s.connect(gain); s.start();
+  playing.add(s); s.onended = () => playing.delete(s);
+  return x.length / c.sampleRate;
+}
+
+const picked = new Map();
+function showPicked() { document.getElementById('picked').value = [...picked.values()].join('\n'); }
+const order = [];
+const list = document.getElementById('list');
+for (const [title, items] of GROUPS) {
+  const h = document.createElement('h2'); h.textContent = title; list.append(h);
+  const box = document.createElement('div');
+  for (const [key, name, when, withN, hasOld, alt] of items) {
+    const row = document.createElement('div'); row.className = 'row';
+    const btn = withN
+      ? `<span class="ns">${[1, 2, 3, 4].map(n => `<button class="n" data-n="${n}" title="数 ${n}">▶${n}</button>`).join('')}</span>`
+      : `<button class="play" title="鳴らす">▶</button>`;
+    row.innerHTML = `${btn}<div><div class="name">${name}${hasOld ? ' <span class="new">新</span>' : ''}</div><div class="key">${key}</div></div><div class="when">${when}${hasOld || alt ? '<div>' + (alt ? [1, 2, 3].map(n => '<button class="oldb altb" data-n="' + n + '">▶ 候補B ' + n + '</button> ').join('') : '') + (hasOld ? '<button class="oldb old1">▶ 前の音</button>' : '') + '</div>' : ''}</div><label class="mark"><input type="checkbox"> 気になる</label>`;
+    row.querySelectorAll('button:not(.oldb)').forEach(b => b.onclick = () => playKey(key, b.dataset.n ? +b.dataset.n : 1));
+    if (hasOld) row.querySelector('.old1').onclick = () => OLDPLAY[key]();
+    if (alt) row.querySelectorAll('.altb').forEach(b => b.onclick = () => playKey(alt, +b.dataset.n));
+    row.querySelector('input').onchange = e => { row.classList.toggle('on', e.target.checked); if (e.target.checked) picked.set(key, `${name}（${key}）: ${when}`); else picked.delete(key); showPicked(); };
+    box.append(row);
+    if (withN) for (const n of [1, 2, 3, 4]) order.push([key, n, row]); else order.push([key, 1, row]);
+  }
+  list.append(box);
+}
+document.getElementById('all').onclick = async () => {
+  stopAll = false;
+  for (const [key, n, row] of order) {
+    if (stopAll) break;
+    row.scrollIntoView({ block: 'center', behavior: 'smooth' }); row.style.background = '#2f3a20';
+    const d = playKey(key, n);
+    await new Promise(r => setTimeout(r, Math.max(0.6, d) * 1000 + 450));
+    row.style.background = '';
+  }
+};
+document.getElementById('stop').onclick = () => { stopAll = true; for (const s of playing) try { s.stop(); } catch {} };
+</script>
+</body>
+</html>

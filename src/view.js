@@ -149,15 +149,28 @@ export class Board {
       ? `<g class="exit" transform="translate(${x},${y})" data-room="0" data-ent="${e}"><title>${M.exitAt ? '出口: 地上へ出られるのはこの入口だけ' : 'この入口から地上へ（どの入口からでも出られる）'}</title><rect x="-62" y="-26" width="124" height="44" rx="22"/><text y="5">☀ 地上へ</text></g>`
       : `<g class="exit noexit" transform="translate(${x},${y})"><title>入るだけの入口: ここから潜れるが、地上へは出られない（出られるのは「☀ 地上へ」の出口だけ）</title><rect x="-62" y="-26" width="124" height="44" rx="22"/><text y="5">⬇ 入るだけ</text></g>`;
     else t += `<g class="exit" transform="translate(${ex.x},${ex.y})" data-room="0"><rect x="-80" y="-26" width="160" height="44" rx="22"/><text y="5">☀ 地上へ脱出</text></g>`;
+    // 市場の隣の部屋（rules.marketReach の地図）: 通路1本で市場へ行ける部屋。ここからも市場を使える。
+    // 盤面では、いつでも通れる通路の先だけ印を付ける（錠・水路・昇降機・ワープの先と水晶洞は、持ち物しだい・使えないので付けない）
+    const mReach = new Set();
+    if (defs(s).rules.marketReach) for (const mr of M.rooms.filter(r => r.market)) {
+      for (const t of [...M.tunnels, ...(s.dug || [])]) {
+        if (t.a !== mr.id && t.b !== mr.id) continue;
+        const o = t.a === mr.id ? t.b : t.a, ro = M.rooms.find(r => r.id === o);
+        if (!ro || ro.market || ro.crystal || ro.flooded || t.lock || t.lift || t.portal || t.water || t.gear) continue;
+        mReach.add(o);
+      }
+    }
     // 部屋
     for (const r of M.rooms) {
-      const cls = ['room', r.deep ? 'deep' : '', r.abyss ? 'abyss' : '', r.flooded ? 'flooded' : '', r.crystal ? 'crystal' : '', r.market || r.abyssShop ? 'market' : '', r.entrance ? 'entrance' : ''].join(' ');
+      const cls = ['room', mReach.has(r.id) ? 'mreach' : '', r.deep ? 'deep' : '', r.abyss ? 'abyss' : '', r.flooded ? 'flooded' : '', r.crystal ? 'crystal' : '', r.market || r.abyssShop ? 'market' : '', r.entrance ? 'entrance' : ''].join(' ');
       t += `<g class="${cls}" data-room="${r.id}" transform="translate(${r.x},${r.y})">
         <circle class="halo" r="50"/>
+        ${mReach.has(r.id) ? '<circle class="mring" r="43"/>' : ''}
         ${r.crystal ? '<polygon class="crys" points="0,-46 40,-20 40,22 0,46 -40,22 -40,-20"/>' : ''}
         <circle class="rbg" r="36"/>
         <g class="rc"></g>
         ${featHTML(r)}
+        ${mReach.has(r.id) ? '<g class="mrchip" transform="translate(36,30)"><title>市場の隣: この部屋からも市場を使える</title><circle r="15"/><text y="6">市</text></g>' : ''}
         ${r.name ? `<text class="rname" y="58">${r.name}</text>` : ''}
         ${r.crystal ? '<text class="rname crysname" y="58">水晶洞</text>' : ''}
       </g>`;
@@ -338,7 +351,7 @@ export function invHTML(s, q, hide = false) {
   for (const v of q.crowns) chip('t_crown', `冠 <b>${v}</b>点`, `竜王の冠 ${v}点`);
   if (q.parts) { const hn = q.parts.hidden ?? (hide && s.gears && !s.over ? PART_KINDS.reduce((a, k) => a + (q.parts[k] || 0), 0) : null); if (hn != null) { if (hn) chips.push(`<span class="inv part" title="からくり部品（中身は本人にだけ見える）">⚙ 部品 ×${hn}</span>`); } else for (const k of PART_KINDS) if (q.parts[k]) chips.push(`<span class="inv part" title="からくり部品「${PART_NAME[k]}」${D.map.jungle ? `（種類ごとに 数×数 点）` : '（同じ印の歯車の部屋を回すのに使う）'}">${PART_ICON[k]} ${PART_NAME[k]} <b>${q.parts[k]}</b></span>`); }
   if (q.veins) chips.push(`<span class="inv vein" title="掘った鉱脈の数（多い順に15／8／4点）">⛏ 鉱脈 <b>${q.veins}</b></span>`);
-  if (q.wounds) chips.push(`<span class="inv wound" title="竜に付けた傷（全員の合計3つごとに襲撃の玉−1。終わりに多い順に6／3点）">🗡 竜の傷 <b>${q.wounds}</b></span>`);
+  if (q.wounds) chips.push(`<span class="inv wound" title="竜に付けた傷（全員の合計3つごとに竜の攻撃回数−1。終わりに多い順に6／3点）">🗡 竜の傷 <b>${q.wounds}</b></span>`);
   if (q.scales) chip('t_scale', `竜鱗 <b>${q.scales}</b>`, '竜鱗: 手番中いつでも1枚を技・剣・足のどれか1に替えられる。終わりに1枚1点', 'scale');
   if (q.stashed?.length) chips.push(`<span class="inv stash" title="隠し金庫に伏せた札（終わりに点）">🗝 金庫 ×${q.stashed.length}${hide ? '' : `（<b>${q.stashed.reduce((a, id) => a + (card(s, id)?.stash || 0), 0)}</b>点）`}</span>`);
   if (q.delayed?.length) chips.push(`<span class="inv delay" title="次の手番の始めに効く札">⏳ 次の手番に ×${q.delayed.length}</span>`);

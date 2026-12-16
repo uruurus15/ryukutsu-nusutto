@@ -77,7 +77,7 @@ export function opsText(ops, nm = x => x) {
     if (o.othersDraw) out.push(`<span class="bad">ほかの全員が${o.othersDraw}枚引く</span>`);
     if (o.endFire) out.push(`<b class="bad">手番の終わりに竜が火を吐く</b>`);
     if (o.medal) out.push('「剣聖の勲章」');
-    if (o.wound) out.push(`<span class="kw" title="竜に傷: 全員の傷の合計3つごとに、竜の襲撃で引く玉が1つ減る。終わりに傷のいちばん多い人に6点、次に多い人に3点">竜に傷</span>を${o.wound}つ付ける`);
+    if (o.wound) out.push(`<span class="kw" title="竜に傷: 全員の傷の合計3つごとに、竜の攻撃回数が1減る。終わりに傷のいちばん多い人に6点、次に多い人に3点">竜に傷</span>を${o.wound}つ付ける`);
     if (o.scale) out.push(`<span class="kw" title="竜鱗: 持ち越せる資源。自分の手番中いつでも1枚を技・剣・足のどれか1に替えられる（技・剣・足の横のボタン）。残せば終わりに1枚1点">竜鱗</span>+${o.scale}<small>（技・剣・足に替えられる／残せば1点）</small>`);
     if (o.glory) out.push('「英雄の凱旋」（5点）');
     if (o.tok === 'horn') out.push('「凱旋の響き」（3点）');
@@ -119,7 +119,7 @@ export function cardText(c, nm = x => x) {
   const lim = [c.deepOnly ? '深層でのみ' : '', c.crystalOnly ? '水晶洞でのみ' : '', c.roomOnly === 'flooded' ? '水没した部屋でのみ' : '', c.roomOnly === 'wander' ? '墓守の王と同じ区画にいるときだけ' : '', c.roomOnly === 'abyss' ? '最下層でのみ' : ''].filter(Boolean).join('・');
   if (lim) parts.push(`<div class="limit">${lim}${c.type === 'monster' ? '戦える' : '手に入る'}</div>`);
   if (c.bottom) parts.push('<div class="limit">山札の底に沈む。山札から手番中いつでも出せる</div>');
-  if (c.danger) parts.push(`<div class="danger">危険${c.danger}: 列にある間、襲撃の玉+${c.danger}</div>`);
+  if (c.danger) parts.push(`<div class="danger">危険${c.danger}: 列にある間、竜の攻撃回数+${c.danger}</div>`);
   if (c.arrive) parts.push(`<div class="arrive">登場時: ${opsText(c.arrive, nm)}</div>`);
   if (c.hire) parts.push(`<div class="limit">雇える: 金貨${c.hire.gold}を払うと「${nm(c.hire.as)}」が仲間になる（剣は要らない・報酬はなし）</div>`);
   if (c.hired) parts.push('<div class="limit">雇われ面（怪物を雇ったときだけ手に入る）</div>');

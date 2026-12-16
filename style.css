@@ -119,6 +119,10 @@ input, select { background: #0e0a12; color: var(--text); border: 1px solid var(-
 .room .rbg { fill: #2b2230; stroke: #c9a97a; stroke-width: 4; }
 .room.deep .rbg { fill: #3a1a18; stroke: #e06a3a; }
 .room.market .rbg { fill: #4a3a10; stroke: #ffd34a; }
+/* 市場の隣の部屋（ここからも市場を使える）: 金の点線の輪と右下の小さな「市」 */
+.room .mring { fill: none; stroke: #ffd34a; stroke-width: 3; stroke-dasharray: 7 6; opacity: 0.85; pointer-events: none; }
+.room .mrchip circle { fill: #4a3a10; stroke: #ffd34a; stroke-width: 2; }
+.room .mrchip text { font-size: 17px; font-weight: 900; text-anchor: middle; fill: #ffd34a; font-family: var(--font); }
 .room.entrance .rbg { fill: #20402a; stroke: #8fe0a0; }
 .room .crys { fill: #3ad0ff33; stroke: #7af0ff; stroke-width: 3; }
 .room .halo { fill: transparent; }

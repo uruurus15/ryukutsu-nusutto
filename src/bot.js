@@ -484,7 +484,7 @@ function shopping(s, pid, lf) {
     if (v > bv) { bv = v; best = { t: 'buy', res: id }; }
   }
   // 常設の怪物: 倒せるなかで金貨の多いもの（深層の岩喰い鬼など）。報酬が金貨3以上なら買い物より先に
-  // 常設の怪物の値打ち: 金貨＋点の札（影騎士の兜6点・奈落の主の牙飾り15点）＋回復−呪い（2026.12.16 以前は金貨だけで比べていて、点の札を見ていなかった）
+  // 常設の怪物の値打ち: 金貨＋点の札（2026.12.16w から影騎士・奈落の主は金貨だけ）＋回復−呪い（2026.12.16 以前は金貨だけで比べていて、点の札を見ていなかった）
   const gdOf = id => (card(s, id).reward || []).reduce((a, o) => a + (o.gd || 0) + (o.tok ? secretDef(s, o.tok)?.vp || 0 : 0) + (o.heal ? Math.min(o.heal, p.dmg) * 0.8 : 0) - (o.curse || 0) * (R.curseVp || 2), 0);
   // 石の番兵（古猿の密林）
   if (s.guard?.length && s.reserve.banpei > 0 && canBuy(s, pid, 'banpei').ok) return { t: 'buy', res: 'banpei' };

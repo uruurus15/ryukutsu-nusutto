@@ -440,7 +440,7 @@ export function dragonAttack(s, extra = 0) {
     }
   }
   fx(s, { k: 'dragon', n, draws, danger });
-  if (cut && base > 0) log(s, `竜の傷で、引く玉が${base - n}つ減った`);
+  if (cut && base > 0) log(s, `竜の傷で、竜の攻撃回数が${base - n}減った`);
   log(s, `竜の襲撃！ ${n}個引いた → ${draws.map(d => d === -1 ? '黒' : d === -2 ? '霊' : pn(s, d)).join('・') || 'なし'}`);
   for (const d of draws) {
     if (d >= 0) { if (s.players[d].status === 'in') damage(s, d, 1, 'dragon'); }
@@ -448,7 +448,7 @@ export function dragonAttack(s, extra = 0) {
   }
 }
 
-// 列にある「危険」札の合計（竜の襲撃で引く玉が増える）
+// 列にある「危険」札の合計（竜の攻撃回数が増える）
 export function dangerCount(s) { return s.row.reduce((a, id) => a + (id ? card(s, id).danger || 0 : 0), 0); }
 
 // ---------------- 購入の条件・費用 ----------------

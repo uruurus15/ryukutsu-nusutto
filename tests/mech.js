@@ -439,11 +439,11 @@ function sm(packs, seed = 81) {
   return s;
 }
 const playIds = (s, ids) => { const p = s.players[s.turn]; p.hand = ids.slice(); for (const _ of ids) dispatch(s, s.turn, { t: 'play', i: 0 }); };
-{ // 竜狩り: 傷で襲撃の玉が減る・順位点・竜鱗・帰還の時
+{ // 竜狩り: 傷で竜の攻撃回数が減る・順位点・竜鱗・帰還の時
   const s = sm(['ryugari']), p = s.players[0];
   playIds(s, ['ryusou']); ok(p.wounds === 1 && s.ts.sw === 2, 'wound+sword');
   p.wounds = 3; s.rage = 3; s.dragon = 30; const base = E2.defs(s).rules.rageTrack[3];
-  dragonAttack(s, 0); ok(/引く玉が1つ減った/.test(s.log.join('\n')), 'wound cuts draws (' + base + ')');
+  dragonAttack(s, 0); ok(/竜の攻撃回数が1減った/.test(s.log.join('\n')), 'wound cuts draws (' + base + ')');
   s.players[1].wounds = 1; ok(E2.woundBonus(s, 0) === 6 && E2.woundBonus(s, 1) === 3, 'wound rank 6/3');
   p.scales = 1; const sk = s.ts.sk; dispatch(s, 0, { t: 'spendScale', as: 'sk' }); ok(s.ts.sk === sk + 1 && p.scales === 0, 'spend scale');
   ok(dispatch(s, 1, { t: 'spendScale', as: 'sk' }).err, 'no scale off-turn');
@@ -696,7 +696,7 @@ const playIds = (s, ids) => { const p = s.players[s.turn]; p.hand = ids.slice();
     ok(E3.card(s, 'nk_tomoshibi').vp === 2 && E3.card(s, 'nk_hiken').vp === 3, 'tomoshibi 2 VP, hiken 3 VP'); }
   // 最下層の常設: 最下層でだけ・数に限り
   s.ts.sw = 20; p.room = mk.id; ok(dispatch(s, 0, { t: 'buy', res: 'nk_kage' }).err, 'abyss monster only in abyss');
-  p.room = shop.id; dispatch(s, 0, { t: 'buy', res: 'nk_kage' }); ok(s.reserve.nk_kage === 1 && p.vpTokens.some(t => t.id === 'nk_trophy'), 'abyss monster fought');
+  p.room = shop.id; const g0 = p.gold; dispatch(s, 0, { t: 'buy', res: 'nk_kage' }); ok(s.reserve.nk_kage === 1 && p.gold === g0 + 10 && !p.vpTokens.some(t => t.id === 'nk_trophy'), 'abyss monster fought: gold 10');
   // ほかの地図には出ない
   const s2 = newGame({ players: [{ name: 'A' }, { name: 'B' }], packs: ['abyss'], seed: 5 });
   ok(!('nk_kage' in s2.reserve) && !('purge' in s2.market) && !s2.revealed, 'abyss stuff stays on its map');
