@@ -898,6 +898,10 @@ const playIds = (s, ids) => { const p = s.players[s.turn]; p.hand = ids.slice();
     const p = s.players[0]; p.deck = ['jk_monomane']; p.discard = p.discard.filter(x => x !== 'jk_monomane'); p.hand = []; dispatch(s, 0, { t: 'end' });
     ok(s.mirror.shown && s.fx.some(e => e.k === 'mirror') && V.cardHTML(s, 'jk_monomane').includes('ものまね'), 'revealed when drawn into hand');
   }
+  { // いたずら箱だけの山札でも、鏡は別の札に化ける（2026.12.17 化けずに出ていた）
+    let none = 0; for (const [m, packs] of [['random', ['joke', 'opt:nobase']], ['abyss', ['joke']], ['catacomb', ['joke', 'opt:nobase']]]) for (let k = 0; k < 10; k++) { const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], packs, mapId: m, seed: 40 + k }); if (!s.mirror || s.mirror.as.startsWith('jk_')) none++; }
+    ok(none === 0, 'mirror always has a disguise (' + none + ')');
+  }
   { // 全部に竜の紋章。この拡張を入れると山札は紋章の比率をそろえない（ほかの拡張と混ぜて多くの種で、20〜24枚の外にも出る）
     ok(Object.keys(E2.defs(J()).cards).filter(id => id.startsWith('jk_')).every(id => E2.defs(J()).cards[id].fire), 'all joke cards have the emblem');
     let out = 0; for (let k = 0; k < 60; k++) { const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], packs: ['joke', 'party', 'veteran'], seed: 900 + k }); const f = s.deck.concat(s.row.filter(Boolean)).filter(id => card(s, id).fire).length; if (f < 20 || f > 24) out++; }

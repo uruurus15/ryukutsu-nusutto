@@ -100,7 +100,12 @@ export function newGame({ players, packs = [], mapId = 'random', seed = Date.now
   s.deck = buildDeck(s, D.deck);
   if (D.cards.jk_monomane) { // ものまねの鏡が化ける札: 竜の紋章つきのふつうの札（鏡も紋章つき。費用2〜5・条件や特別な働きのないもの）
     const NG = ['deepOnly', 'crystalOnly', 'roomOnly', 'starter', 'vote', 'react', 'arrive', 'acquire', 'onBuy', 'upkeep', 'hire', 'hired', 'bottom', 'stash', 'delay', 'guard', 'danger', 'tome', 'migrate', 'talk', 'disguise'];
-    const cand = [...new Set(D.deck)].filter(id => { const c = D.cards[id]; return c && c.type === 'card' && c.fire && c.cost >= 2 && c.cost <= 5 && !NG.some(k => c[k]) && !id.startsWith('jk_'); }).sort();
+    const ok = (id, fire) => { const c = D.cards[id]; return c && c.type === 'card' && (!fire || c.fire) && c.cost >= 2 && c.cost <= 5 && !NG.some(k => c[k]) && !id.startsWith('jk_'); };
+    // 山札の中から。いたずら箱だけの山札などで見つからなければ、このゲームの札全部（基本の札も）から（2026.12.17 化けずに出ていた）
+    let cand = [...new Set(D.deck)].filter(id => ok(id, true)).sort();
+    const all = Object.keys(D.cards).filter(id => !D.cards[id].mapOnly); // 地図専用の札はこの地図の山札にあるときだけ
+    if (!cand.length) cand = all.filter(id => ok(id, true)).sort();
+    if (!cand.length) cand = all.filter(id => ok(id, false)).sort();
     if (cand.length) s.mirror = { as: cand[Math.floor(rnd(s) * cand.length)], shown: false };
   }
   s.ddiscard = [];

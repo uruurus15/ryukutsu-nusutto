@@ -217,7 +217,7 @@ export function generateAbyss(seed, tries = 0) {
     const m = abyssAttempt(base, rng(((seed + tries) ^ 0xAB1550 ^ Math.imul(k + 1, 0x9E3779B1)) >>> 0), k >= 30 ? (k >= 50 ? 2 : 1) : 0);
     if (m) return { ...base, id: 'abyss:' + (seed >>> 0), name: '奈落の大竜窟', abyssMap: true, fog: 'abyss', h: AB_ROW[3] + 110, abyssY: ABYSS_Y, ...m,
       // 3・4番手の開始ボーナスに「解錠針」を足す（この地図だけ。どの入口から潜るかの選び方が広がる）
-      rules: { marketReach: 1, countdown: [1, 1, 2, 2, 3, 3, null], startBonus: ['boots', 'kotsu', 'toishi', 'coin2', 'pick1'] } };
+      rules: { marketReach: 1, startBonus: ['boots', 'kotsu', 'toishi', 'coin2', 'pick1'] } };
   }
   // それでも作れなければ、隣の種の土台で作る（地図の id は元の種のまま）
   if (tries < 20) return generateAbyss(seed, tries + 1);
