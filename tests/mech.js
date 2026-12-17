@@ -902,6 +902,23 @@ const playIds = (s, ids) => { const p = s.players[s.turn]; p.hand = ids.slice();
     let none = 0; for (const [m, packs] of [['random', ['joke', 'opt:nobase']], ['abyss', ['joke']], ['catacomb', ['joke', 'opt:nobase']]]) for (let k = 0; k < 10; k++) { const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], packs, mapId: m, seed: 40 + k }); if (!s.mirror || s.mirror.as.startsWith('jk_')) none++; }
     ok(none === 0, 'mirror always has a disguise (' + none + ')');
   }
+  { // 自動操縦の兜は前の弱いCPU（bot_old.js）で動かす。前のCPUの手が通らなければ今のCPU（app.js autopilotAction と同じ手順）
+    const OB = await import('../src/bot_old.js');
+    const auto = (s, who) => { const n = s.ts.autoSteps = (s.ts.autoSteps || 0) + 1; if (n <= 80) try { const a = OB.botAction(s, who); if (a && !dispatch(JSON.parse(JSON.stringify(s)), who, a).err) return a; } catch {} return B6.botAction(s, who); };
+    let turns = 0, stuck = 0, oldUsed = 0, fb = 0;
+    for (const [m, packs] of [['random', ['joke']], ['abyss', ['joke']], ['catacomb', ['joke']], ['tide', ['joke', 'party']], ['temple', ['joke', 'yohei']], ['lair', ['joke', 'tozoku']]]) for (let g = 0; g < 4; g++) {
+      const s = newGame({ players: [{ name: 'a', cpu: true }, { name: 'b', cpu: true }, { name: 'c', cpu: true }], packs, mapId: m, seed: 700 + g });
+      let steps = 0;
+      while (!s.over && steps++ < 30000) {
+        const pid = s.pend ? s.pend.pid : s.turn;
+        if (!s.pend && s.players[pid].hand.length && !s.ts.autopilot && s.players[pid].status === 'in' && steps % 7 === 0) { s.players[pid].hand.push('jk_jidou'); dispatch(s, pid, { t: 'play', i: s.players[pid].hand.length - 1 }); if (s.ts.autopilot) turns++; continue; }
+        let a; if (s.ts.autopilot && pid === s.turn) { const before = s.ts.autoSteps || 0; a = auto(s, pid); if ((s.ts.autoSteps || 0) > 80) fb++; else oldUsed++; } else a = B6.botAction(s, pid);
+        const r = dispatch(s, pid, a); if (r.err) { stuck++; break; }
+      }
+      if (!s.over) stuck++;
+    }
+    ok(turns > 20 && !stuck, 'autopilot with the old CPU finishes (' + turns + ' autopilot turns, ' + stuck + ' stuck, ' + fb + ' fallbacks)');
+  }
   { // 全部に竜の紋章。この拡張を入れると山札は紋章の比率をそろえない（ほかの拡張と混ぜて多くの種で、20〜24枚の外にも出る）
     ok(Object.keys(E2.defs(J()).cards).filter(id => id.startsWith('jk_')).every(id => E2.defs(J()).cards[id].fire), 'all joke cards have the emblem');
     let out = 0; for (let k = 0; k < 60; k++) { const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], packs: ['joke', 'party', 'veteran'], seed: 900 + k }); const f = s.deck.concat(s.row.filter(Boolean)).filter(id => card(s, id).fire).length; if (f < 20 || f > 24) out++; }

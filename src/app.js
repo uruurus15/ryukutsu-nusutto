@@ -1,6 +1,7 @@
 // 竜窟のぬすっと — 画面・進行・通信
 import * as E from './engine.js';
 import { botAction } from './bot.js';
+import { botAction as oldBotAction } from './bot_old.js'; // 自動操縦の兜だけが使う、2026.12.16s の改良より前の弱いCPU
 import { PACKS, PACK_BY_ID, allMaps, mapPack, OPTIONS, isOpt, deckWarnings, packGroup, packMaps, packCardList } from './packs/index.js';
 import { Board, TUN_SVG, cardHTML, cardLine, invHTML, secretDesc, nameOf, reachable, COLORS, COLOR_NAMES, img, esc, secretName } from './view.js';
 import { IC, opsText } from './text.js';
@@ -340,6 +341,16 @@ function isBot(i) {
   if (seat.kind === 'human' && !seat.online && i !== app.me && Date.now() - (app.offSince[i] || 0) > 20000) return true;
   return false;
 }
+// 自動操縦の兜: 前の弱いCPU（bot_old.js）で動かす。前のCPUが知らない新しい場面で、出した手が通らない（エラー・例外）ときや、
+// 同じ手番で手数が多すぎるときは、今のCPUの手にする（止まらないように）
+function autopilotAction(s, who) {
+  const n = s.ts.autoSteps = (s.ts.autoSteps || 0) + 1;
+  if (n <= 80) try {
+    const a = oldBotAction(s, who);
+    if (a && !E.dispatch(JSON.parse(JSON.stringify(s)), who, a).err) return a;
+  } catch (e) { console.warn('自動操縦（前のCPU）', e); }
+  return botAction(s, who);
+}
 function kickBot() {
   // ゲストの自動操作（__ryu.setAuto(true)。検証用・離席時用）: 受け取った状態から自分の手を決めて送る
   if (app.mode === 'guest') {
@@ -362,7 +373,7 @@ function kickBot() {
   if (app.busy || app.queue.length) { app.botTimer = setTimeout(kickBot, 200); return; }
   app.botTimer = setTimeout(() => {
     if (app.busy || app.queue.length) return kickBot();
-    const a = botAction(app.s, who);
+    const a = app.s.ts?.autopilot && who === app.s.turn && app.lobby.seats[who]?.kind !== 'cpu' ? autopilotAction(app.s, who) : botAction(app.s, who);
     if (a) doAction(who, a, true);
   }, (app.s.pend ? 500 : 420) / FX.speed);
 }
@@ -993,7 +1004,7 @@ function showRules() {
   <li data-pk="hoshiyomi"><b>星詠みの塔</b>: <b>星読み</b>は自分の山札の上を見て、好きな札を捨て札にする（中身は本人にだけ見える）。<b>塔の番人</b>はダンジョンの山札の上5枚からコスト5以下の札を1枚、<b>星喰らい</b>は列の札を条件を無視して1枚、タダで手に入れる。<b>遅れて効く札</b>は出した手番には何も起きず、次の自分の手番の始めに効く（脱出・気絶したら消える）。<b>取り置き</b>は列の札1枚に印を置き、次の自分の手番の終わりまで、ほかの人はその札を買えず（怪物は倒せず）、自分は費用1安く買える。</li>
   <li data-pk="yohei"><b>傭兵団の契約</b>: <b>雇える怪物</b>は、剣で倒す代わりに金貨を払うと（市場の欄のボタン）「雇われ面」の仲間が捨て札に入る（報酬はなし）。<b>給金</b>のある札は、自分の山札をシャッフルするたびに自動で金貨を払う。全部は払えないときは、払って残す札を自分で選び、残りは除外される。<b>号令</b>は、この手番で次に出す仲間の効果をもう一度起こす。</li>
   <li data-pk="hokai"><b>崩れゆく竜窟</b>: <b>崩落</b>はいる部屋の通路を1本ふさぎ、ふさいだ人に2点（どの部屋も入口と行き来できるままの通路だけ選べる）。仕掛けの崩落（崩落の知らせ・竜窟の地鳴り・大崩落）は、ダンジョンのどこかの通路がくじでふさがる。岩喰らいの虫を倒すと、どこかにくじで抜け穴が掘られる。<b>抜け穴</b>はいる部屋から「壁ひとつ向こう」（通路で囲まれたすき間の向こう側）の部屋へ、ほかの通路と交差しない新しい通路を掘る（以後みんなが足1で通れる）。<b>秘宝が転がる</b>は2歩以内の取られていない秘宝を選び、隣の秘宝のない部屋のうち選んだ部屋へ動かす（予告状もついていく）。</li>
-  <li data-pk="joke"><b>道化のいたずら箱</b>（10枚・どれも1枚ずつ）: ふざけた札の詰め合わせで、<b>全部に竜の紋章</b>が付いている（この拡張を入れると、山札は竜の紋章の数をそろえずに組む）。<b>自動操縦の兜</b>を出すと、その手番の残りはCPUが操作する（あなたは見ているだけ）。<b>逆回りの砂時計</b>で手番の順が逆になると、上に「⟲ 逆回り」が出る。説明の書いていない札や、ほかの札に化けている札もある。</li></ul>
+  <li data-pk="joke"><b>道化のいたずら箱</b>（10枚・どれも1枚ずつ）: ふざけた札の詰め合わせで、<b>全部に竜の紋章</b>が付いている（この拡張を入れると、山札は竜の紋章の数をそろえずに組む）。<b>自動操縦の兜</b>を出すと、その手番の残りはCPUが操作する（あなたは見ているだけ。動かすのは、ふつうのCPUより少し弱い、前のCPU）。<b>逆回りの砂時計</b>で手番の順が逆になると、上に「⟲ 逆回り」が出る。説明の書いていない札や、ほかの札に化けている札もある。</li></ul>
 </div>
     </div><div class="pbtns"><button class="btn" id="btn-rall">すべての拡張の説明</button><button class="btn" data-close>閉じる</button></div>`, { cls: 'wide' });
   const act = new Set(activePacks()), only = act.size ? '今入っている拡張の説明だけ出しています。' : '拡張の説明は、ロビーで拡張か地図を選ぶと出ます。';
