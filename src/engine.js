@@ -28,6 +28,8 @@ export function fireRange(pool, isFire) {
 }
 function buildDeck(s, pool) {
   if (pool.length <= DECK_SIZE) return shuffle(s, pool.slice());
+  // 小拡張「道化のいたずら箱」を入れたときは、竜の紋章の比率を気にせずプールからそのまま100枚（2026.12.17 ユーザーの指定）
+  if (s.packs?.includes('joke')) return shuffle(s, pool.slice()).slice(0, DECK_SIZE);
   const isF = id => !!card(s, id).fire;
   const F = shuffle(s, pool.filter(isF)), O = shuffle(s, pool.filter(id => !isF(id)));
   // ふつうに100枚引いたときの紋章の数を、許される範囲に寄せる
@@ -96,6 +98,11 @@ export function newGame({ players, packs = [], mapId = 'random', seed = Date.now
   });
   // ダンジョン
   s.deck = buildDeck(s, D.deck);
+  if (D.cards.jk_monomane) { // ものまねの鏡が化ける札: 竜の紋章つきのふつうの札（鏡も紋章つき。費用2〜5・条件や特別な働きのないもの）
+    const NG = ['deepOnly', 'crystalOnly', 'roomOnly', 'starter', 'vote', 'react', 'arrive', 'acquire', 'onBuy', 'upkeep', 'hire', 'hired', 'bottom', 'stash', 'delay', 'guard', 'danger', 'tome', 'migrate', 'talk', 'disguise'];
+    const cand = [...new Set(D.deck)].filter(id => { const c = D.cards[id]; return c && c.type === 'card' && c.fire && c.cost >= 2 && c.cost <= 5 && !NG.some(k => c[k]) && !id.startsWith('jk_'); }).sort();
+    if (cand.length) s.mirror = { as: cand[Math.floor(rnd(s) * cand.length)], shown: false };
+  }
   s.ddiscard = [];
   s.row = Array(R.rowSize).fill(null);
   s.reserve = Object.fromEntries(D.reserve.map(r => [r.card, r.count]));
@@ -158,6 +165,7 @@ function drawCards(s, p, n) {
   for (let i = 0; i < n; i++) {
     if (!p.deck.length) { if (!p.discard.length) break; p.deck = toBottom(s, shuffle(s, p.discard)); p.discard = []; payUpkeep(s, p); if (!p.deck.length) break; }
     p.hand.push(p.deck.pop()); got++;
+    if (s.mirror && !s.mirror.shown && card(s, p.hand[p.hand.length - 1])?.disguise) revealMirror(s, s.players.indexOf(p));
   }
   return got;
 }
@@ -307,7 +315,10 @@ function startTurn(s) {
   for (let guard = 0; guard < 10; guard++) {
     if (s.over) return;
     const p = s.players[s.turn];
-    s.ts = { sk: 0, sw: 0, bt: 0, neg: 0, crystal: false, bought: 0, clankMade: 0, skPer: 0, skPerGiven: 0, goldBonus: 0, gemDiscount: 0, ignoreCrystal: false, ignoreMon: false };
+    // いたずら箱: 七色の光・天地逆さは、出した人の次の手番まで
+    if (p.rainbow) { delete p.rainbow; fx(s, { k: 'rainbow', pid: s.turn, on: false }); }
+    if (s.flip?.by === s.turn) { delete s.flip; fx(s, { k: 'flip', on: false }); }
+    s.ts = { rowStart: s.row.slice(), sk: 0, sw: 0, bt: 0, neg: 0, crystal: false, bought: 0, clankMade: 0, skPer: 0, skPerGiven: 0, goldBonus: 0, gemDiscount: 0, ignoreCrystal: false, ignoreMon: false };
     if (p.status === 'in') {
       // 水没した部屋で手番を始めたら、この手番のうちに乾いた部屋へ出ないと1ダメージ
       if (room(s, p.room)?.flooded && !p.items.diving) s.ts.wet = true;
@@ -334,8 +345,38 @@ function nextPlayer(s) {
   const n = s.players.length;
   if (s.players.every(p => p.status !== 'in')) return endGame(s, false);
   const order = s.order || s.players.map((_, i) => i);
-  s.turn = order[(order.indexOf(s.turn) + 1) % n];
+  s.turn = order[(order.indexOf(s.turn) + (s.rev ? n - 1 : 1)) % n]; // 逆回りの砂時計で逆回り
   if (s.turn === order[0]) s.round++;
+}
+
+// ---- 小拡張「道化のいたずら箱」の補助 ----
+export const ROULETTE = [[{ sk: 4 }], [{ sw: 4 }], [{ bt: 3 }], [{ gd: 6 }], [{ draw: 3 }], [{ cl: 3 }], [{ randDmg: 5 }]];
+export const ROULETTE_NAME = ['技+4', '剣+4', '足+3', '金貨+6', '3枚引く', '物音+3', 'だれかに5ダメージ'];
+// ものまねの鏡の化けの皮: 正体を現すまでは、列・山札・捨て札で化けた札として見え、費用も化けた札のまま
+export function seenId(s, id) { return s.mirror && !s.mirror.shown && !s.over && card(s, id)?.disguise ? s.mirror.as : id; }
+function revealMirror(s, pid) {
+  if (!s.mirror || s.mirror.shown) return; s.mirror.shown = true;
+  const as = card(s, s.mirror.as).name, me = card(s, 'jk_monomane').name;
+  fx(s, { k: 'mirror', pid, as: s.mirror.as }); log(s, `${s.players[pid].name} の手札の「${as}」の正体は「${me}」だった！`);
+}
+const TALK_PLAY = ['……。', '（じっとこちらを見ている）', 'ぼく、何もしないよ？', 'しーっ。', 'やあ。……それだけ。', '出してくれてありがとう！'];
+const TALK_ROW = ['ねえ、買わないの？ ……じゃあ、買われたことにするね！', 'だれも買わないなら、勝手について行きまーす！', 'もう待てない！ きみに決めた！'];
+// 手番の向きに次の、ダンジョンにいるほかの人（いなければ null）
+function nextInDungeon(s, pid) {
+  const order = s.order || s.players.map((_, i) => i), n = order.length, k = order.indexOf(pid);
+  for (let d = 1; d < n; d++) { const j = order[(k + (s.rev ? n - d : d)) % n]; if (s.players[j].status === 'in' && !s.players[j].atGate) return j; }
+  return null;
+}
+// 席替えの笛: ダンジョンにいるほかのだれか（くじ）と、いる部屋を入れ替える。自分は入れ替わった部屋に瞬間移動で入る（秘密・秘宝も取れる）
+function swapRand(s, pid) {
+  const p = s.players[pid]; if (p.atGate) return;
+  const cand = s.players.map((q, j) => j).filter(j => j !== pid && s.players[j].status === 'in' && !s.players[j].atGate && s.players[j].room !== p.room);
+  if (!cand.length) { log(s, `${p.name} は笛を吹いたが、入れ替わる相手がいなかった`); return; }
+  const j = cand[Math.floor(rnd(s) * cand.length)], q = s.players[j], mine = p.room, theirs = q.room;
+  fx(s, { k: 'swap', pid, with: j });
+  log(s, `${p.name} の笛で、${p.name} と ${q.name} の居場所が入れ替わった！`);
+  q.room = mine; fx(s, { k: 'move', pid: j, from: theirs, to: mine, how: 'tele' }); revealAround(s, mine, 1);
+  enterRoom(s, pid, theirs, 'tele');
 }
 
 // 物音
@@ -455,7 +496,7 @@ export function dangerCount(s) { return s.row.reduce((a, id) => a + (id ? card(s
 // 小拡張「星詠みの塔」の取り置き: 列の位置の印（札が入れ替わったら無効）
 export function holdOf(s, row) { const h = (s.holds || []).find(x => x.row === row); return h && s.row[row] === h.id ? h : null; }
 export function costOf(s, pid, id, row) {
-  const c = card(s, id), ts = s.ts;
+  const c = card(s, seenId(s, id)), ts = s.ts;
   let cost = c.cost || 0;
   if (row != null && holdOf(s, row)?.pid === pid) cost = Math.max(0, cost - 1);
   if (s.turn === pid && ts?.gemDiscount && c.tags?.includes('gem')) cost = Math.max(0, cost - ts.gemDiscount);
@@ -469,7 +510,7 @@ export function rowTakeable(s, pid, free) {
   return out;
 }
 export function canBuy(s, pid, id, row) {
-  const c = card(s, id), p = s.players[pid], ts = s.ts;
+  const c = card(s, seenId(s, id)), p = s.players[pid], ts = s.ts;
   if (row != null) { const h = holdOf(s, row); if (h && h.pid !== pid) return { ok: false, why: `${s.players[h.pid].name} が取り置き中` }; }
   if (c.deepOnly && !isDeep(s, p.room)) return { ok: false, why: '深層にいるときだけ' + (c.type === 'monster' ? '戦える' : '手に入る') };
   if (c.crystalOnly && !room(s, p.room)?.crystal) return { ok: false, why: '水晶洞にいるときだけ' + (c.type === 'monster' ? '戦える' : '手に入る') };
@@ -557,6 +598,21 @@ function run(s, pid, ops, src) {
     if (o.setMark != null) { (s.marks ||= {})[pid] = o.setMark; fx(s, { k: 'mark', pid, room: o.setMark }); log(s, `${p.name} は秘宝の部屋に予告状を置いた`); }
     if (o.holdRow != null) { s.holds = (s.holds || []).filter(h => h.pid !== pid && h.row !== o.holdRow); s.holds.push({ pid, row: o.holdRow, id: s.row[o.holdRow], left: 2 }); fx(s, { k: 'hold', pid, row: o.holdRow }); log(s, `${p.name} は列の「${card(s, s.row[o.holdRow]).name}」を取り置いた`); }
     if (o.echo && s.turn === pid) { ts.echo = (ts.echo || 0) + o.echo; log(s, '号令: 次に出す仲間の効果が2回起きる'); }
+    // ---- 小拡張「道化のいたずら箱」 ----
+    if (o.rainbow) { p.rainbow = 1; fx(s, { k: 'rainbow', pid, on: true }); log(s, `${p.name} が七色にまぶしく光りはじめた！（次の手番まで）`); }
+    if (o.autopilot && s.turn === pid && !ts.autopilot) { ts.autopilot = true; fx(s, { k: 'autopilot', pid }); log(s, `${p.name} の兜が勝手に動きだした！ この手番の残りはCPUが操作する`); }
+    if (o.reverse) { s.rev = !s.rev; fx(s, { k: 'reverse', rev: s.rev }); log(s, s.rev ? '砂時計がひっくり返った！ 手番の順が逆回りになった' : '砂時計が戻った。手番の順が元の向きに戻った'); }
+    if (o.swapRand) swapRand(s, pid);
+    if (o.roulette) { const k = Math.floor(rnd(s) * ROULETTE.length); fx(s, { k: 'roulette', pid, i: k }); log(s, `${p.name} の運命のルーレット: ${ROULETTE_NAME[k]}！`); run(s, pid, ROULETTE[k], src); }
+    if (o.flip) { s.flip = { by: pid }; fx(s, { k: 'flip', on: true, pid }); log(s, `${p.name} が地図をひっくり返した！ 盤面が上下逆さになった（${p.name} の次の手番まで）`); }
+    if (o.mimic) {
+      const last = [...(s.recent || [])].reverse().find(x => x.pid !== pid && !card(s, x.id)?.play?.some(q => q.mimic));
+      const d = last && card(s, last.id);
+      fx(s, { k: 'mimic', pid, card: last?.id || null });
+      if (d) { log(s, `${p.name} の鏡が「${d.name}」をまねた`); run(s, pid, d.play?.length ? d.play : d.delay || [], src); } else { log(s, `${p.name} の鏡には何も映らなかった（技+1）`); ts.sk += 1; }
+    }
+    if (o.randDmg) { const ins = s.players.map((q, j) => j).filter(j => s.players[j].status === 'in' && !s.players[j].atGate); if (ins.length) { const j = ins[Math.floor(rnd(s) * ins.length)]; log(s, `ルーレットの矢が ${s.players[j].name} に飛んでいった（${o.randDmg}ダメージ）`); damage(s, j, o.randDmg, 'roulette'); } }
+    if (o.randCl) { const ins = s.players.map((q, j) => j).filter(j => s.players[j].status === 'in' && !s.players[j].atGate); if (ins.length) { const j = ins[Math.floor(rnd(s) * ins.length)]; fx(s, { k: 'imp', pid: j }); log(s, `物音まきの小鬼が ${s.players[j].name} のそばで騒いだ（物音+${o.randCl}）`); addClank(s, j, o.randCl); } }
     if (o.payday) { p.noUpkeep = 1; log(s, `${p.name} は次のシャッフルの給金を払わなくてよい`); }
     if (o.blockTunnel != null) { (s.blocked ||= {})[o.blockTunnel] = pid + 1; p.vpTokens.push({ id: 'rubble', vp: 2 }); fx(s, { k: 'collapse', pid, tunnel: o.blockTunnel }); log(s, `${p.name} は通路を崩してふさいだ（2点）`); }
     // ランダムの崩落: ダンジョンのどこかの通路（ふさいでも全部の部屋が入口と行き来できるもの）をくじでふさぐ
@@ -1092,7 +1148,7 @@ function act(s, pid, a) {
       } else {
         p.discard.push(id); ts.bought++;
         fx(s, { k: 'buy', pid, card: id, row: a.row, res: a.res });
-        log(s, `${p.name} は「${c.name}」を手に入れた`);
+        log(s, `${p.name} は「${card(s, seenId(s, id)).name}」を手に入れた`);
         const acq = c.acquire || c.onBuy; // 買った瞬間の効果
         if (acq) run(s, pid, acq, id);
       }
@@ -1206,6 +1262,17 @@ function act(s, pid, a) {
 function endTurn(s) {
   const D = defs(s), R = D.rules, pid = s.turn, p = s.players[pid];
   if (s.holds) { s.holds = s.holds.filter(h => s.row[h.row] === h.id && (h.pid !== pid || --h.left > 0)); if (!s.holds.length) delete s.holds; }
+  // いたずら箱: 列にいるあいだの効果（物音まきの小鬼）と、1手番買われなかった無口な札
+  for (let i = 0; i < s.row.length && !s.over; i++) {
+    const id = s.row[i]; if (!id) continue; const c = card(s, id);
+    if (c.rowTick) run(s, pid, c.rowTick, id);
+    if (c.talk && s.ts?.rowStart?.[i] === id) {
+      s.row[i] = null; p.discard.push(id); s.talkN = (s.talkN || 0) + 1;
+      const text = TALK_ROW[s.talkN % TALK_ROW.length];
+      fx(s, { k: 'talk', card: id, pid, row: i, text }); fx(s, { k: 'buy', pid, card: id, row: i });
+      log(s, `「${c.name}」がしゃべった「${text}」→ ${p.name} が買ったことになった`);
+    }
+  }
   // 列の補充
   const fresh = [];
   for (let i = 0; i < s.row.length; i++) if (s.row[i] == null) { const c = drawDungeon(s); s.row[i] = c; if (c) fresh.push({ i, c }); }
@@ -1218,6 +1285,14 @@ function endTurn(s) {
   if (s.ts?.wet && p.status === 'in' && room(s, p.room)?.flooded && !p.items.diving) { log(s, `${p.name} は水の中で息が続かなかった（1ダメージ）`); damage(s, pid, 1, 'water'); }
   if (fresh.some(f => card(s, f.c).fire) && !s.over) dragonAttack(s, 0);
   for (let k = 0; k < (s.ts?.endFire || 0) && !s.over; k++) { log(s, `${p.name} の札の代償: 竜が火を吐く！`); dragonAttack(s, 0); }
+  // 渡り鳥の札: 場から、次の人（手番の向きに、ダンジョンにいる人）の捨て札へ飛んでいく
+  for (const id of p.play.filter(x => card(s, x)?.migrate)) {
+    const j = nextInDungeon(s, pid); if (j == null) break;
+    p.play.splice(p.play.indexOf(id), 1); s.players[j].discard.push(id);
+    const others = p.play.filter(x => !card(s, x)?.migrate), w = others.length ? others[Math.floor(rnd(s) * others.length)] : null;
+    if (w) { p.play.splice(p.play.indexOf(w), 1); s.players[j].discard.push(w); }
+    fx(s, { k: 'migrate', pid, to: j, card: id, with: w }); log(s, `「${card(s, id).name}」が${w ? `「${card(s, w).name}」をくわえて` : ''} ${s.players[j].name} の捨て札へ飛んでいった`);
+  }
   // 片付け
   if (p.status === 'in') {
     p.discard.push(...p.play, ...p.hand); p.play = []; p.hand = [];
@@ -1405,6 +1480,8 @@ function safeToBlock(s, j) {
 function playCard(s, pid, c) {
   const p = s.players[pid], d = card(s, c);
   p.play.push(c); fx(s, { k: 'play', pid, card: c });
+  (s.recent ||= []).push({ pid, id: c }); if (s.recent.length > 8) s.recent.shift();
+  if (d.talk) { s.talkN = (s.talkN || 0) + 1; fx(s, { k: 'talk', card: c, pid, text: TALK_PLAY[s.talkN % TALK_PLAY.length] }); }
   if (d.delay) { p.delayed.push(d.delay); log(s, `「${d.name}」は次の手番の始めに効く`); return; }
   let ops = d.play || [];
   if (s.ts?.echo > 0 && d.tags?.includes('companion')) { s.ts.echo--; ops = [...ops, ...ops]; log(s, `号令で「${d.name}」の効果が2回起きる`); }

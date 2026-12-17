@@ -14,6 +14,7 @@ import hoshiyomi from './hoshiyomi.js';
 import yohei from './yohei.js';
 import hokai from './hokai.js';
 import abyss from './abyss.js';
+import joke from './joke.js';
 import { generateMap, generateCatacomb, generateBlade } from '../mapgen.js';
 import { generateTide, generateTomb, generateMine, generateLair, generateJungle, generateTemple, generateAbyss } from '../mapgen_ex.js';
 // 設定（パックの一覧に 'opt:…' として混ぜて運ぶ。compose が読む）
@@ -27,7 +28,7 @@ export const OPTIONS = [
 ];
 export const isOpt = id => String(id).startsWith('opt:');
 
-export const PACKS = [base, catacomb, blade, tide, tomb, goldsilk, ape, abyss, party, veteran, ryugari, tozoku, hoshiyomi, yohei, hokai];
+export const PACKS = [base, catacomb, blade, tide, tomb, goldsilk, ape, abyss, party, veteran, ryugari, tozoku, hoshiyomi, yohei, hokai, joke];
 // 種から作る地図（'名前:種'）。pack はその地図を選ぶと必ず入る拡張
 export const GEN_MAPS = [
   { id: 'random', name: '基本マップ（ランダム・毎回変わる）', gen: generateMap },
@@ -46,7 +47,7 @@ export const MAP_PACK = Object.fromEntries(GEN_MAPS.filter(m => m.pack).map(m =>
 // mapOnly は地図の種類1つか、その配列
 export const mapOk = (only, kind) => !only || (Array.isArray(only) ? only.includes(kind) : only === kind);
 // ロビーでの区分け: 地図つきの拡張・札の拡張（小拡張もここ）
-export const SMALL_PACKS = ['ryugari', 'tozoku', 'hoshiyomi', 'yohei', 'hokai'];
+export const SMALL_PACKS = ['ryugari', 'tozoku', 'hoshiyomi', 'yohei', 'hokai', 'joke'];
 export function packGroup(id) { return Object.values(MAP_PACK).includes(id) ? 'map' : 'cards'; }
 export function packMaps(id) { return GEN_MAPS.filter(m => m.pack === id).map(m => m.name.replace(/（.*$/, '')); }
 export function mapKind(mapId) { return String(mapId).split(':')[0]; }
@@ -139,9 +140,10 @@ export function deckWarnings(packIds, mapId) {
   const D = compose(packIds, mapId), pool = D.deck, isF = id => !!D.cards[id].fire;
   if (pool.length > 100) {
     const f = pool.filter(isF).length, lo = Math.max(20, 100 - (pool.length - f)), hi = Math.min(24, f);
-    const out = []; if (lo > hi) out.push(`竜の紋章の札が${f < 20 ? '足りず' : '多すぎて'}、山札100枚の紋章を20〜24枚に収められない（${f < 20 ? f : lo}枚になる）。`);
+    const free = packIds.includes('joke'); // いたずら箱を入れると紋章の比率をそろえない
+    const out = []; if (!free && lo > hi) out.push(`竜の紋章の札が${f < 20 ? '足りず' : '多すぎて'}、山札100枚の紋章を20〜24枚に収められない（${f < 20 ? f : lo}枚になる）。`);
     if (pool.every(id => D.cards[id].noStart)) out.push('どの札も強めの小拡張の札で、最初の列から強い札が並ぶ。');
-    return { n: 100, pool: pool.length, fire: Math.min(Math.max(20, Math.round(f * 100 / pool.length)), 24), warnings: out };
+    return { n: 100, pool: pool.length, fire: free ? Math.round(f * 100 / pool.length) : Math.min(Math.max(20, Math.round(f * 100 / pool.length)), 24), warnings: out };
   }
   const n = pool.length, fire = pool.filter(isF).length, rate = n ? fire / n : 0;
   const out = [];

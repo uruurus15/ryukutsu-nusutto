@@ -101,6 +101,23 @@ export function cube(from, to, color, ms = 500) {
   setTimeout(() => d.remove(), ms / speed + 80);
 }
 
+// 運命のルーレット: 6つの枠を光が回って、k 番目で止まる
+export async function roulette(labels, k, title = '運命のルーレット') {
+  const ov = el(`<div class="rl-in"><div class="rl-t">${title}</div><div class="rl-row">${labels.map(l => `<div class="rl-c">${l}</div>`).join('')}</div></div>`, 'roulette');
+  const cs = [...ov.querySelectorAll('.rl-c')], n = cs.length, steps = n * 3 + k;
+  for (let i = 0; i <= steps; i++) {
+    cs.forEach((c, j) => c.classList.toggle('on', j === i % n));
+    await W(40 + Math.pow(i / steps, 3) * 260);
+  }
+  cs[k].classList.add('hit');
+  await W(900); ov.classList.add('out'); await W(300); ov.remove();
+}
+// しゃべる札の吹き出し
+export function speech(x, y, text, ms = 2600) {
+  const d = el(`<div class="sp-in">${text}</div>`, 'speech', x, y);
+  setTimeout(() => d.remove(), ms / speed);
+}
+
 // 竜の襲撃の大演出
 export async function dragonShow({ draws, n, colors, names, onHit, sfx }) {
   const ov = el(`<div class="dvig"></div><img class="dragonimg" src="assets/img/dragon.webp"><div class="dtitle">竜の襲撃！<small>袋から ${n} 個</small></div><div class="dbag"><div class="bagimg">袋</div><div class="drow"></div></div>`, 'dragonov');

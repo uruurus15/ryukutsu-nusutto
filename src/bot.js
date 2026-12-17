@@ -16,6 +16,7 @@ function artU(s, v) {
 }
 
 export function cardValue(s, id, p) {
+  if (s.mirror && !s.mirror.shown && card(s, id)?.disguise) return cardValue(s, s.mirror.as, p); // 化けた鏡は化けた札として見る
   const c = card(s, id);
   if (!c) return 0;
   let v = 0;
@@ -43,6 +44,8 @@ export function cardValue(s, id, p) {
         + (o.dragonCubesBack || 0) * 0.2 + (o.trashCard || o.trashBurgle ? 0.6 : 0) - (o.dragonAttack ? 2 : 0) - (o.allCl || 0) * 0.2
         + (o.topDeck ? 2.5 : 0) + (o.extraTurn ? 6 : 0) + (o.cycle ? 1.2 : 0) + (o.takeRow ? 4 : 0) + (o.othersDmg || 0) * 0.8
         - (o.othersDraw || 0) * 0.9 - (o.endFire || 0) * 2.2 + (o.medal || 0) * 4
+        // 道化のいたずら箱
+        + (o.roulette ? 2.6 : 0) + (o.mimic ? 2.4 : 0) + (o.swapRand ? 0.3 : 0) - (o.autopilot ? 0.5 : 0)
         - (o.curse || 0) * 1.8 + (o.othersCurse || 0) * 0.5 * (s.players.length - 1) + Math.min(o.uncurse || 0, (p?.curses || 0) + 0.3) * 1.7 + (o.uncurseHalf ? Math.ceil((p?.curses || 0) / 2) * 1.7 : 0)
         + (o.gainPart || 0) * (defs(s).map.jungle ? 1.3 : defs(s).map.temple ? 0.7 : 0) + (o.freeRotate && s.gears ? 0.8 : 0)
         + (o.ignoreWeb ? (defs(s).map.lair ? 0.6 : 0) : 0) + (o.gainCard ? 4 : 0) + (o.bagBack || 0) * 0.45 - (o.dmg || 0) * 1.2
@@ -61,6 +64,7 @@ export function cardValue(s, id, p) {
     }
   };
   walk(c.play);
+  if (c.migrate) v *= 0.45; // 渡り鳥の札: 1回出すと次の人へ飛んでいく
   if (c.delay) { const b = v; walk(c.delay); v = b + (v - b) * 0.85; }
   if (c.onEscape) { const b = v; walk(c.onEscape); v = b + (v - b) * 0.55; }
   if (c.stash) v += c.stash * 0.45;

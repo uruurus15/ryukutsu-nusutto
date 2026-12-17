@@ -8,7 +8,7 @@
 export default {
   id: 'ape',
   name: '拡張「古猿の神殿」',
-  desc: '【テスト中】地図が2つ。古猿の密林（通路のからくり部品・石の番兵・部品の組の点）と、古猿の神殿（回る歯車の部屋）。',
+  desc: '地図が2つ。古猿の密林（通路のからくり部品・石の番兵・部品の組の点）と、古猿の神殿（回る歯車の部屋）。',
   addDeck: true,
 
   reserveAdd: [{ card: 'banpei', count: 3, mapOnly: 'jungle' }],

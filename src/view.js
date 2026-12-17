@@ -1,5 +1,5 @@
 // 盤面（SVG）とカードの描画
-import { defs, card, exits, canMove, moveCost, secretDef, ZONE_NAME, tunnelOpen, PART_KINDS, PART_NAME, PUBLIC_TOKENS } from './engine.js';
+import { defs, card, exits, canMove, moveCost, secretDef, ZONE_NAME, tunnelOpen, PART_KINDS, PART_NAME, PUBLIC_TOKENS, seenId } from './engine.js';
 export const PART_ICON = { gear: '⚙', spring: '🌀', oil: '🏺' };
 import { cardText, opsText, TYPE_NAME, TAG_NAME, IC } from './text.js';
 
@@ -17,9 +17,14 @@ export function nameOf(s) {
     return card(s, x)?.name || x;
   };
 }
+// 七色の光の帯（14本）
+const RAYS = (() => { const C = ['#ff3b3b', '#ff9f1a', '#ffe23b', '#3bdc5a', '#3bb4ff', '#5a5aff', '#c03bff'], n = 14, r = 420; let h = '';
+  for (let k = 0; k < n; k++) { const a1 = (k / n) * Math.PI * 2, a2 = ((k + 1) / n) * Math.PI * 2; h += `<path d="M0 0L${(r * Math.cos(a1)).toFixed(1)} ${(r * Math.sin(a1)).toFixed(1)}A${r} ${r} 0 0 1 ${(r * Math.cos(a2)).toFixed(1)} ${(r * Math.sin(a2)).toFixed(1)}Z" fill="${C[k % 7]}"/>`; }
+  return h; })();
 export function cardArt(c) { return img('c_' + (c.art || c.id)); }
 
 export function cardHTML(s, id, opts = {}) {
+  if (!opts.real) id = seenId(s, id); // ものまねの鏡は正体を現すまで化けた札
   const c = card(s, id);
   if (!c) return '';
   const cls = ['card', 't-' + c.type, ...(c.tags || []).map(t => 'tag-' + t), c.fire ? 'fire' : '', opts.cls || ''].join(' ');
@@ -35,6 +40,7 @@ export function cardHTML(s, id, opts = {}) {
 
 // 場に出したカードなどの1行表示（絵・名前・効果）
 export function cardLine(s, id) {
+  id = seenId(s, id);
   const c = card(s, id);
   if (!c) return '';
   return `<div class="cline t-${c.type}"><div class="clart" style="background-image:url(${cardArt(c)})"></div><div class="cltx"><b>${esc(c.name)}</b> ${cardText(c, nameOf(s))}</div></div>`;
@@ -176,7 +182,7 @@ export class Board {
       </g>`;
     }
     t += marks;
-    t += `<g id="pawns"></g><g id="fxlayer"></g>`;
+    t += `<g id="pawns"></g><g id="glows"></g><g id="fxlayer"></g>`;
     this.el.innerHTML = `<svg viewBox="0 0 ${M.w} ${M.h}" class="boardsvg" preserveAspectRatio="xMidYMid meet">
       <defs>
         <linearGradient id="abyssg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a0630" stop-opacity="0.55"/><stop offset="1" stop-color="#05010c" stop-opacity="0.85"/></linearGradient>
@@ -265,7 +271,7 @@ export class Board {
     const byRoom = new Map();
     const MM = defs(s).map, spots = MM.entrances ? exitSpots(MM) : null;
     s.players.forEach((p, i) => { if (p.status === 'out') return; const k = p.status === 'escaped' ? (spots && p.exitVia ? 'x' + p.exitVia : 0) : p.atGate ? 0 : p.room; (byRoom.get(k) || byRoom.set(k, []).get(k)).push(i); });
-    let ph = '';
+    let ph = '', gh = '';
     for (const [rid, list] of byRoom) {
       const r = typeof rid === 'string' ? spots.find(o => 'x' + o.e === rid) : this.pos(s, rid);
       list.forEach((i, j) => {
@@ -273,6 +279,8 @@ export class Board {
         const rad = list.length > 1 ? 30 : 0;
         let x = r.x + Math.cos(ang) * rad, y = r.y - 18 + Math.sin(ang) * rad * 0.6;
         if (rid === 0 || typeof rid === 'string') { x = r.x + (j - (list.length - 1) / 2) * 40; y = r.y - 6; }
+        // 七色に光る秘薬: 盤面が見づらくなるほどの光（ゆっくり色が回る。点滅はしない）
+        if (s.players[i].rainbow) gh += `<g class="rainbow" data-p="${i}" style="transform:translate(${x}px,${y}px)"><g class="rbspin">${RAYS}</g><circle r="120" class="rbcore"/></g>`;
         ph += `<g class="pawn ${i === s.turn ? 'cur' : ''}" data-p="${i}" style="transform:translate(${x}px,${y}px)"><ellipse rx="18" ry="6" cy="30" class="pshadow"/><image href="${img('p' + i)}" x="-24" y="-32" width="48" height="64"/><circle r="7" cx="16" cy="-24" fill="${COLORS[i]}" stroke="#fff" stroke-width="2"/></g>`;
       });
     }
@@ -286,6 +294,14 @@ export class Board {
       else pw.appendChild(g);
     }
     for (const [k, g] of old) if (!seen.has(k)) g.remove();
+    // 光は続けて回るように、ある光は位置だけ変える
+    const gl = this.svg.querySelector('#glows'), gold = new Map([...gl.querySelectorAll('.rainbow')].map(g => [g.dataset.p, g]));
+    const gtmp = document.createElementNS('http://www.w3.org/2000/svg', 'g'); gtmp.innerHTML = gh;
+    const gseen = new Set();
+    for (const g of [...gtmp.children]) { const o = gold.get(g.dataset.p); gseen.add(g.dataset.p); if (o) o.setAttribute('style', g.getAttribute('style')); else gl.appendChild(g); }
+    for (const [k, g] of gold) if (!gseen.has(k)) g.remove();
+    // 天地逆さの地図
+    this.svg.classList.toggle('flipped', !!s.flip);
   }
   // 画面座標（演出用）
   screenPos(s, roomId, via) {

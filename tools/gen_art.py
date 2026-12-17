@@ -19,6 +19,17 @@ def add(name, prompt, aspect='1:1', w=None, h=None):
     SPECS.append((name, prompt, aspect, w, h))
 
 CARDS = {
+    # 小拡張「道化のいたずら箱」（2026.12.17）
+    'jk_niji': 'a small potion bottle bursting with dazzling rainbow light rays in seven colors, comically overbright',
+    'jk_jidou': 'a goofy brass helmet with clockwork gears and a little propeller, steering itself, eyes glowing',
+    'jk_kozou': 'a mischievous little goblin banging pots and pans and shouting in a cave, comical',
+    'jk_mukuchi': 'a plain blank playing card with tiny cartoon eyes and a sweating face, standing silently',
+    'jk_wataridori': 'a playing card with bird wings flying away over a cave tunnel, whimsical',
+    'jk_sakasa': 'an hourglass with sand flowing upward, swirling arrows going backwards around it',
+    'jk_sekigae': 'a small silver whistle with two adventurer silhouettes swapping places in puffs of smoke',
+    'jk_roulette': 'a colorful carnival fortune wheel spinning in a dark dungeon, glowing lights',
+    'jk_tenchi': 'an upside-down treasure map with the cave drawn flipped, a confused explorer standing on his head',
+    'jk_monomane': 'a magic hand mirror with a grinning face copying the gesture of an adventurer',
     # 奈落の山札（2026.12.16）
     'nr_hikarigoke': 'a glass jar of glowing green cave moss held up in a dark tunnel',
     'nr_sabiken': 'an old rusty sword with a chipped blade lying on black stones',

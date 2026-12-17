@@ -87,6 +87,14 @@ export function opsText(ops, nm = x => x) {
     if (o.hold) out.push('列の札を1枚取り置く');
     if (o.scry) out.push(`自分の山札の上${o.scry}枚を見て、好きな札を捨て札にする`);
     if (o.deckGain) out.push(`ダンジョンの山札の上${o.deckGain}枚を見て、${o.gainMax != null ? 'コスト' + o.gainMax + '以下の' : ''}札を1枚手に入れる`);
+    if (o.rainbow) out.push('次の自分の手番まで、自分のコマが七色にまぶしく光る');
+    if (o.autopilot) out.push('<b class="bad">この手番の残りはCPUが勝手に操作して、手番を終える</b>');
+    if (o.reverse) out.push('<b>手番の順が逆回りになる</b>（もう一度出ると元に戻る）');
+    if (o.swapRand) out.push('ダンジョンにいるほかのだれか（くじ）と、いる部屋を入れ替える');
+    if (o.roulette) out.push(`ルーレットを回す: ${['技+4', '剣+4', '足+3', '金+6', '3枚引く', '<span class="bad">物音+3</span>', '<span class="bad">だれか（くじ・自分も）に5ダメージ</span>'].join('／')} のどれか`);
+    if (o.flip) out.push('次の自分の手番まで、みんなの盤面が上下逆さになる');
+    if (o.mimic) out.push('ほかの人が最後に出した札の効果をまねる（なければ技+1）');
+    if (o.randCl) out.push(`ダンジョンにいるだれか（くじ）の${IC.cl}+${o.randCl}`);
     if (o.foresee) out.push(`ダンジョンの山札の上${o.foresee}枚を見て、好きな札を底へ送る`);
     if (o.echo) out.push('<b>号令</b>: 次に出す仲間の効果をもう一度');
     if (o.payday) out.push('次のシャッフルの給金を払わない');
@@ -120,6 +128,7 @@ export function cardText(c, nm = x => x) {
   if (lim) parts.push(`<div class="limit">${lim}${c.type === 'monster' ? '戦える' : '手に入る'}</div>`);
   if (c.bottom) parts.push('<div class="limit">山札の底に沈む。山札から手番中いつでも出せる</div>');
   if (c.danger) parts.push(`<div class="danger">危険${c.danger}: 列にある間、竜の攻撃回数+${c.danger}</div>`);
+  if (c.rowTick) parts.push(`<div class="danger">列にいるあいだ、手番が終わるたびに: ${opsText(c.rowTick, nm)}</div>`);
   if (c.arrive) parts.push(`<div class="arrive">登場時: ${opsText(c.arrive, nm)}</div>`);
   if (c.hire) parts.push(`<div class="limit">雇える: 金貨${c.hire.gold}を払うと「${nm(c.hire.as)}」が仲間になる（剣は要らない・報酬はなし）</div>`);
   if (c.hired) parts.push('<div class="limit">雇われ面（怪物を雇ったときだけ手に入る）</div>');
@@ -131,6 +140,8 @@ export function cardText(c, nm = x => x) {
   if (c.type === 'monster') parts.push(`<div>倒すと: ${opsText(c.reward, nm)}</div>`);
   else if (c.type === 'device') parts.push(`<div>使うと: ${opsText(c.reward, nm)}</div>`);
   else if (c.play?.length) parts.push(`<div>${opsText(c.play, nm)}</div>`);
+  if (c.migrate) parts.push('<div class="arrive">出した手番の終わりに、この札は次の人の捨て札へ飛んでいく（この手番に出したほかの札も1枚、くじで連れていく）</div>');
+  if (c.disguise) parts.push('<div class="arrive">列・山札・捨て札では別の札に化けている（手札に来ると正体を現す）</div>');
   if (c.delay) parts.push(`<div class="arrive">遅れて効く（出した手番は何も起きず、次の自分の手番の始めに）: ${opsText(c.delay, nm)}</div>`);
   if (c.onEscape) parts.push(`<div class="acq">脱出に成功したら（デッキにあれば）: ${opsText(c.onEscape, nm)}</div>`);
   if (c.stash) parts.push(`<div class="vprule">隠し金庫: 出す代わりに伏せて残すと終わりに${c.stash}点</div>`);

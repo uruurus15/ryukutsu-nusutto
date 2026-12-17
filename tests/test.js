@@ -12,11 +12,11 @@ let fails = 0;
 const bad = (m) => { fails++; if (fails < 15) console.log('NG', m); };
 
 // ---- データの検査 ----
-const ops = ['sk', 'sw', 'bt', 'cl', 'gd', 'draw', 'heal', 'tele', 'trash', 'choose', 'if', 'then', 'else', 'allCl', 'rage', 'dmg',
+const ops = ['rainbow', 'autopilot', 'reverse', 'swapRand', 'roulette', 'flip', 'mimic', 'randCl', 'randDmg', 'sk', 'sw', 'bt', 'cl', 'gd', 'draw', 'heal', 'tele', 'trash', 'choose', 'if', 'then', 'else', 'allCl', 'rage', 'dmg',
   'othersCl', 'passCl', 'lockPass', 'dragonAttack', 'dragonCubesBack', 'trashCard', 'trashBurgle', 'discardDraw', 'replaceRow', 'takeAdjacentSecret', 'buyCard', 'buyTomes',
   'ignoreCrystal', 'ignoreTunnelMonsters', 'gemDiscount', 'goldBonus', 'skPerClank', 'skPerClank2', 'skPerScale', 'tok', 'collapseRand', 'digRand', 'scry', 'deckGain', 'gainMax', 'free', 'give', 'aside', 'anyMarket', 'pick', 'reveal', 'ghostOut', 'addGhost', 'per', 'othersDraw', 'endFire', 'medal', 'altarUse', 'extraTurn', 'cycle', 'takeRow', 'othersDmg', 'topDeck', 'swim', 'curse', 'othersCurse', 'uncurse', 'uncurseHalf', 'wander', 'ignoreWeb', 'gainCard', 'cocoonCut', 'gainPart', 'freeRotate', 'guardPart', 'takeGuard', 'usePart', 'setGear', 'bagBack', 'wound', 'scale', 'glory', 'steal', 'stealFrom', 'mark', 'setMark', 'hold', 'holdRow', 'foresee', 'echo', 'payday', 'collapse', 'blockTunnel', 'dig', 'digTo', 'shift', 'shiftTo'];
 const conds = ['companion', 'artifact', 'deep', 'gem', 'key', 'crown', 'escaped', 'shrines', 'ghost', 'weapon', 'flooded', 'cursed', 'nocurse', 'vein', 'parts3', 'abyss'];
-const fields = ['name', 'type', 'limited', 'cost', 'sw', 'count', 'fire', 'tags', 'vp', 'vote', 'react', 'vpRule', 'play', 'reward', 'arrive', 'acquire', 'onBuy', 'starter', 'reserve', 'art', 'deepOnly', 'crystalOnly', 'danger', 'desc', 'cata', 'tome', 'mapOnly', 'noStart', 'roomOnly', 'guard', 'bottom', 'onEscape', 'stash', 'delay', 'upkeep', 'hire', 'hired'];
+const fields = ['name', 'type', 'limited', 'cost', 'sw', 'count', 'fire', 'tags', 'vp', 'vote', 'react', 'vpRule', 'play', 'reward', 'arrive', 'acquire', 'onBuy', 'starter', 'reserve', 'art', 'deepOnly', 'crystalOnly', 'danger', 'desc', 'cata', 'tome', 'mapOnly', 'noStart', 'roomOnly', 'guard', 'bottom', 'onEscape', 'stash', 'delay', 'upkeep', 'hire', 'hired', 'rowTick', 'talk', 'migrate', 'disguise'];
 const isCond = c => conds.includes(c) || /^(item|secret):\w+$/.test(c);
 function checkOps(where, list) {
   for (const o of list || []) {

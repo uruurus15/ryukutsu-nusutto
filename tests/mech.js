@@ -847,5 +847,93 @@ const playIds = (s, ids) => { const p = s.players[s.turn]; p.hand = ids.slice();
   }
   ok(IX.packCardList('base').sections.find(x => x.title.startsWith('常設')).items.find(i => i[0] === 'chizu')[2].includes('従来の常設セット'), 'cardlist base classic reserve note');
 }
+{ // 小拡張「道化のいたずら箱」
+  const B6 = await import('../src/bot.js');
+  const J = () => { const s = sm(['joke'], 91); s.players.forEach(p => { p.status = 'in'; p.atGate = false; }); return s; };
+  const hand = (s, id) => { const p = s.players[s.turn]; p.hand.push(id); return dispatch(s, s.turn, { t: 'play', i: p.hand.length - 1 }); };
+  const endT = s => { const p = s.players[s.turn]; p.hand = []; return dispatch(s, s.turn, { t: 'end' }); };
+  { // 七色の光: 次の自分の手番まで
+    const s = J(); hand(s, 'jk_niji'); ok(s.players[0].rainbow && s.ts.sk === 2 && s.ts.bt === 1, 'rainbow on');
+    endT(s); ok(s.turn === 1 && s.players[0].rainbow, 'rainbow lasts through others turn'); endT(s); ok(s.turn === 0 && !s.players[0].rainbow, 'rainbow off at own next turn');
+  }
+  { // 自動操縦: 旗が立ち、次の手番で消える
+    const s = J(); s.players[0].deck = ['shinobi', 'shinobi']; hand(s, 'jk_jidou'); ok(s.ts.autopilot && s.ts.sk === 3 && s.ts.sw === 3 && s.ts.bt === 3 && s.players[0].hand.length === 1, 'autopilot on');
+    ok(maskFor(s, 1).ts.autopilot === true, 'autopilot visible to others'); endT(s); ok(!s.ts.autopilot, 'autopilot ends with the turn');
+  }
+  { // 物音まきの小鬼: 列にいる間、手番の終わりにだれかの物音+1。現れた手番はまだ騒がない
+    const s = J(); s.row[0] = 'jk_kozou'; const c0 = s.players[0].clank + s.players[1].clank; endT(s);
+    ok(s.players[0].clank + s.players[1].clank === c0 + 1 && s.fx.some(e => e.k === 'imp'), 'imp adds a clank at turn end');
+    s.row[0] = 'jk_kozou'; s.ts.sw = 3; dispatch(s, s.turn, { t: 'buy', row: 0 }); ok(s.row[0] !== 'jk_kozou', 'imp can be fought');
+  }
+  { // 無口な札: 出しても何も起きない。1手番列で買われないと手番の人の捨て札へ
+    const s = J(); hand(s, 'jk_mukuchi'); ok(s.ts.sk === 0 && s.fx.some(e => e.k === 'talk'), 'mukuchi talks when played, nothing else');
+    s.row[1] = 'jk_mukuchi'; endT(s); ok(s.row[1] === 'jk_mukuchi', 'mukuchi waits the turn it arrived');
+    const who = s.turn; endT(s); ok([...s.players[who].discard, ...s.players[who].deck, ...s.players[who].hand].includes('jk_mukuchi') && s.row[1] !== 'jk_mukuchi' && s.row[1], 'mukuchi jumps into the turn player discard, slot refilled');
+  }
+  { // 渡り鳥: 手番の終わりに次の人の捨て札へ
+    const s = J(); hand(s, 'jk_wataridori'); ok(s.ts.sk === 2 && s.ts.bt === 1, 'wataridori stats'); endT(s);
+    ok(s.players[1].discard.includes('jk_wataridori') && ![...s.players[0].deck, ...s.players[0].discard, ...s.players[0].hand].includes('jk_wataridori'), 'wataridori flies to next player');
+  }
+  { // 渡り鳥: ほかの札も1枚連れていく
+    const s = J(); hand(s, 'shinobi'); hand(s, 'jk_wataridori'); endT(s); const q = s.players[1], all = [...q.discard, ...q.deck, ...q.hand];
+    ok(all.includes('jk_wataridori') && all.includes('shinobi') && ![...s.players[0].deck, ...s.players[0].discard, ...s.players[0].hand].includes('jk_wataridori'), 'wataridori takes one played card along');
+  }
+  { // ものまねの鏡: 列では化けた札（費用も）。手札に来ると正体
+    const s = J(); ok(s.mirror && s.mirror.as !== 'jk_monomane' && !s.mirror.shown, 'mirror disguise chosen');
+    const V = await import('../src/view.js'); s.row[0] = 'jk_monomane';
+    ok(V.cardHTML(s, 'jk_monomane').includes(card(s, s.mirror.as).name) && !V.cardHTML(s, 'jk_monomane').includes('ものまね'), 'row shows the disguise');
+    s.ts.sk = 9; const k0 = s.ts.sk; dispatch(s, 0, { t: 'buy', row: 0 }); ok(k0 - s.ts.sk === card(s, s.mirror.as).cost && !s.mirror.shown && s.log.at(-1).includes(card(s, s.mirror.as).name), 'pays disguise cost, log keeps the secret');
+    const p = s.players[0]; p.deck = ['jk_monomane']; p.discard = p.discard.filter(x => x !== 'jk_monomane'); p.hand = []; dispatch(s, 0, { t: 'end' });
+    ok(s.mirror.shown && s.fx.some(e => e.k === 'mirror') && V.cardHTML(s, 'jk_monomane').includes('ものまね'), 'revealed when drawn into hand');
+  }
+  { // 渡り鳥: ほかの札も1枚連れていく
+    const s = J(); hand(s, 'shinobi'); hand(s, 'jk_wataridori'); endT(s); const q = s.players[1], all = [...q.discard, ...q.deck, ...q.hand];
+    ok(all.includes('jk_wataridori') && all.includes('shinobi') && ![...s.players[0].deck, ...s.players[0].discard, ...s.players[0].hand].includes('jk_wataridori'), 'wataridori takes one played card along');
+  }
+  { // ものまねの鏡: 列では化けた札（費用も・紋章つき）。手札に来ると正体
+    const s = J(); ok(s.mirror && s.mirror.as !== 'jk_monomane' && !s.mirror.shown && card(s, s.mirror.as).fire, 'mirror disguise chosen (with emblem)');
+    const V = await import('../src/view.js'); s.row[0] = 'jk_monomane';
+    ok(V.cardHTML(s, 'jk_monomane').includes(card(s, s.mirror.as).name) && !V.cardHTML(s, 'jk_monomane').includes('ものまね'), 'row shows the disguise');
+    s.ts.sk = 9; const k0 = s.ts.sk; dispatch(s, 0, { t: 'buy', row: 0 }); ok(k0 - s.ts.sk === card(s, s.mirror.as).cost && !s.mirror.shown && s.log.at(-1).includes(card(s, s.mirror.as).name), 'pays disguise cost, log keeps the secret');
+    const p = s.players[0]; p.deck = ['jk_monomane']; p.discard = p.discard.filter(x => x !== 'jk_monomane'); p.hand = []; dispatch(s, 0, { t: 'end' });
+    ok(s.mirror.shown && s.fx.some(e => e.k === 'mirror') && V.cardHTML(s, 'jk_monomane').includes('ものまね'), 'revealed when drawn into hand');
+  }
+  { // 全部に竜の紋章。この拡張を入れると山札は紋章の比率をそろえない（ほかの拡張と混ぜて多くの種で、20〜24枚の外にも出る）
+    ok(Object.keys(E2.defs(J()).cards).filter(id => id.startsWith('jk_')).every(id => E2.defs(J()).cards[id].fire), 'all joke cards have the emblem');
+    let out = 0; for (let k = 0; k < 60; k++) { const s = newGame({ players: [{ name: 'A' }, { name: 'B' }], packs: ['joke', 'party', 'veteran'], seed: 900 + k }); const f = s.deck.concat(s.row.filter(Boolean)).filter(id => card(s, id).fire).length; if (f < 20 || f > 24) out++; }
+    ok(out > 0, 'joke: emblem ratio not forced (' + out + '/60 outside 20-24)');
+  }
+  { // 逆回り（3人）
+    const s = newGame({ players: [{ name: 'A' }, { name: 'B' }, { name: 'C' }], packs: ['joke'], seed: 5, shuffleOrder: false }); if (s.pend?.kind === 'bonus') s.pend = null; while (s.pend) dispatch(s, s.pend.pid, { i: 0 });
+    s.players.forEach(p => { p.hand = []; }); hand(s, 'jk_sakasa'); endT(s); ok(s.rev && s.turn === 2, 'reverse: 0 -> 2'); endT(s); ok(s.turn === 1, 'reverse: 2 -> 1');
+    hand(s, 'jk_sakasa'); endT(s); ok(!s.rev && s.turn === 2, 'reverse again: back to forward');
+  }
+  { // 席替え: ほかの人と部屋が入れ替わる
+    const s = J(), M = E2.defs(s).map; const rs = M.rooms.filter(r => r.id !== M.start && r.id !== 0 && !s.rooms[r.id]?.artifact).slice(0, 2);
+    s.players[0].room = rs[0].id; s.players[1].room = rs[1].id; hand(s, 'jk_sekigae'); ok(s.players[0].room === rs[1].id && s.players[1].room === rs[0].id, 'swap rooms');
+  }
+  { // ルーレット: 6つのどれか1つ。くじで全部出る
+    const seen = new Set(); for (let k = 0; k < 60; k++) { const s = J(); s.rng = 1000 + k * 7919; hand(s, 'jk_roulette'); const e = s.fx.find(x => x.k === 'roulette'); if (e) seen.add(e.i); }
+    ok(seen.size === 7, 'roulette hits every outcome (' + [...seen] + ')');
+    { let hurt = 0; for (let k = 0; k < 120 && !hurt; k++) { const s = J(); s.rng = 5000 + k * 7919; const d0 = s.players.map(p => p.dmg); hand(s, 'jk_roulette'); const e = s.fx.find(x => x.k === 'roulette'); if (e?.i === 6) hurt = s.players.some((p, j) => p.dmg - d0[j] === 5) ? 1 : -1; } ok(hurt === 1, 'roulette 7th: someone takes 5 damage'); }
+  }
+  { // 天地逆さ: 次の自分の手番まで
+    const s = J(); hand(s, 'jk_tenchi'); ok(s.flip?.by === 0 && s.ts.bt === 2, 'flip on'); endT(s); ok(s.flip, 'flip lasts'); endT(s); ok(!s.flip, 'flip off at own next turn');
+  }
+  { // ものまね: ほかの人が最後に出した札
+    const s = J(); hand(s, 'jk_monomane'); ok(s.ts.sk === 1, 'mimic nothing: sk+1'); endT(s);
+    hand(s, 'jk_wataridori'); endT(s); hand(s, 'jk_monomane'); ok(s.ts.sk === 2 && s.ts.bt === 1, 'mimic copies the other player card');
+  }
+  { // CPU 同士で最後まで（いたずら箱の札だけの山札でも止まらない）
+    let stuck = 0, errs = 0;
+    for (let g = 0; g < 12; g++) {
+      const s = newGame({ players: [{ name: 'a', cpu: true }, { name: 'b', cpu: true }, { name: 'c', cpu: true }], packs: ['joke'], seed: 300 + g });
+      s.deck = s.deck.concat(Object.keys(E2.defs(s).cards).filter(id => id.startsWith('jk_')).flatMap(id => [id, id, id]));
+      let steps = 0; while (!s.over && steps++ < 20000) { const pid = s.pend ? s.pend.pid : s.turn; const r = dispatch(s, pid, B6.botAction(s, pid)); if (r.err) { errs++; break; } }
+      if (!s.over) stuck++;
+    }
+    ok(!stuck && !errs, 'joke: bot games finish (' + stuck + ' stuck, ' + errs + ' errors)');
+  }
+}
 console.log(`${n - fails}/${n} OK`);
 process.exit(fails ? 1 : 0);
